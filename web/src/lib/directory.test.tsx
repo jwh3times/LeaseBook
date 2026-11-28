@@ -21,6 +21,7 @@ import {
   useTenantDetail,
   useTenants,
   useUnits,
+  useUpdateLease,
   useUpdateOwner,
   useUpdateProperty,
   useUpdateTenant,
@@ -413,6 +414,55 @@ describe('property writes', () => {
       dashboard: 1,
       'disbursement preview': 1,
       'rent preview': 1,
+    });
+  });
+});
+
+describe('lease edits', () => {
+  it('editing a lease refetches occupancy, rent and run reads, and leaves other tenants and owners alone', async () => {
+    server.use(
+      http.put('/api/directory/leases/:id', () => new HttpResponse(null, { status: 204 })),
+    );
+    const result = await mountWithReads(() => useUpdateLease('t1', 'o1'));
+    await result.current.mutation.mutateAsync({
+      id: 'l1',
+      tenantId: 't1',
+      unitId: 'u1',
+      startDate: '2025-06-01',
+      endDate: '2026-03-15',
+      rent: 1500,
+      depositRequired: 1450,
+      status: 'ended',
+    });
+
+    await waitFor(() =>
+      expect(reads).toMatchObject({
+        // The tenant's header and list row show the lease.
+        'tenant t1': 2,
+        tenants: 2,
+        // Ending a lease moves occupancy and vacancy; the tenant read names no property, so every
+        // property page and unit list refetches.
+        'property p1': 2,
+        'property p2': 2,
+        'units p1': 2,
+        'units p2': 2,
+        properties: 2,
+        'owner o1': 2,
+        dashboard: 2,
+        search: 2,
+        'rent roll': 2,
+        // The rent and late-fee runs value the lease rent, its term and its late-fee overrides.
+        'rent preview': 2,
+        'late-fee preview': 2,
+      }),
+    );
+    expect(reads).toMatchObject({
+      'tenant t2': 1,
+      'owner o2': 1,
+      owners: 1,
+      'statement o1': 1,
+      'disbursement preview': 1,
+      'rent coverage': 1,
     });
   });
 });

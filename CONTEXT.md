@@ -34,6 +34,11 @@ _Avoid_: active lease, current lease
 A non-pending lease whose inclusive term overlaps the inclusive period.
 _Avoid_: active lease, lease active in the period
 
+**Lease end date**:
+The last day of a lease's term. Ending a lease means setting its end date; setting its lifecycle
+status to ended without one leaves the term open, so the lease still applies to later dates.
+_Avoid_: move-out date, ended lease (when only the status is meant)
+
 **Tenant lifecycle status**:
 The operational relationship with a tenant party as current, evicting, or past. It is independent of
 the party's leases and financial standing.
@@ -61,7 +66,8 @@ _Avoid_: unit rent, scheduled rent, market rent
 
 **Lease rent**:
 The periodic rent a lease obliges its tenant to pay, and the amount rent charges are made from. It may
-differ from the unit's asking rent.
+differ from the unit's asking rent. A change to it applies to every rent charge not yet made; charges
+already made keep their amount.
 _Avoid_: unit rent, rent (when the asking rent could be meant)
 
 ### Access planes

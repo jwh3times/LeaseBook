@@ -161,9 +161,15 @@ type UpdateLeaseBody = UpdateLease;
 /**
  * Updates a lease (WP-6). `UpdateLease` replaces every field rather than patching, so callers must
  * send the lease back whole — the tenant-detail read returns everything needed for that round trip.
- * Invalidates the tenant detail so the header reflects the new policy immediately.
+ *
+ * An edit can end the lease or change its rent (#784), and either changes more than the tenant
+ * header: unit occupancy and vacancy on the property, unit and owner pages, the tenant list, the
+ * dashboard's scheduled rent, the rent roll, the rent and late-fee run previews, and what search
+ * finds. So it refreshes every one of those reads, as creating a lease does (#559). It changes no
+ * ledger row, balance or amount owed, so the tenant ledger is left alone. The tenant detail does not name the property, so its
+ * detail and unit lists are refreshed as a family.
  */
-export function useUpdateLease(tenantId: string) {
+export function useUpdateLease(tenantId: string, ownerId?: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...body }: UpdateLeaseBody & { id: string }) =>
@@ -175,7 +181,20 @@ export function useUpdateLease(tenantId: string) {
         'Failed to save the lease.',
         { allowNoContent: true },
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', tenantId] }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['tenant', tenantId] }),
+        qc.invalidateQueries({ queryKey: ['tenants'] }),
+        qc.invalidateQueries({ queryKey: ['property'] }),
+        qc.invalidateQueries({ queryKey: ['units'] }),
+        qc.invalidateQueries({ queryKey: ['properties'] }),
+        ...(ownerId ? [qc.invalidateQueries({ queryKey: ['owner', ownerId] })] : []),
+        qc.invalidateQueries({ queryKey: ['dashboard'] }),
+        qc.invalidateQueries({ queryKey: ['search'] }),
+        qc.invalidateQueries({ queryKey: ['report-preview'] }),
+        // Lease rent, the term and the late-fee overrides are what the rent and late-fee runs value.
+        qc.invalidateQueries({ predicate: runPreviewsOf(['rent', 'latefee']) }),
+      ]),
   });
 }
 

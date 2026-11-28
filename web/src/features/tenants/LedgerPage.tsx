@@ -26,6 +26,7 @@ import { AddLeaseDialog } from './AddLeaseDialog';
 import { ApplyModal } from './ApplyModal';
 import { AuditDrawer } from './AuditDrawer';
 import { EditTenantDialog } from './EditTenantDialog';
+import { EditLeaseDialog } from './EditLeaseDialog';
 import { LeaseLateFeeBadge, LeaseLateFeeModal } from './LeaseLateFeeModal';
 import { LedgerComposer } from './LedgerComposer';
 import { LedgerTable } from './LedgerTable';
@@ -77,6 +78,7 @@ export function LedgerPage() {
   const { data: session } = useSession();
 
   const [lateFeeOpen, setLateFeeOpen] = useState(false);
+  const [editLeaseOpen, setEditLeaseOpen] = useState(false);
   const [addLeaseOpen, setAddLeaseOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [flashId, setFlashId] = useState<string | null>(null);
@@ -215,6 +217,9 @@ export function LedgerPage() {
                     <LeaseLateFeeBadge lease={detail.data.lease} />
                     <Button variant="ghost" size="sm" onClick={() => setLateFeeOpen(true)}>
                       Late fees
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setEditLeaseOpen(true)}>
+                      Edit lease
                     </Button>
                   </span>
                 )}
@@ -438,6 +443,13 @@ export function LedgerPage() {
       )}
       {editOpen && detail.data && (
         <EditTenantDialog tenant={detail.data} onClose={() => setEditOpen(false)} />
+      )}
+      {editLeaseOpen && detail.data?.lease && (
+        <EditLeaseDialog
+          tenantId={id}
+          detail={detail.data}
+          onClose={() => setEditLeaseOpen(false)}
+        />
       )}
       {lateFeeOpen && detail.data?.lease && (
         <LeaseLateFeeModal

@@ -42,6 +42,11 @@ public sealed class CreateLeaseValidator : AbstractValidator<CreateLease>
         RuleFor(x => x.EndDate).GreaterThanOrEqualTo(x => x.StartDate)
             .When(x => x.StartDate.HasValue && x.EndDate.HasValue)
             .WithMessage("End date must be on or after the start date.");
+        // An ended lease with no end date keeps charging rent: its term, not its status, decides the
+        // dates it applies to (#784).
+        RuleFor(x => x.EndDate).NotNull()
+            .When(x => LeaseEndRule.IsEnded(x.Status))
+            .WithMessage(LeaseEndRule.Message);
 
         // Per-lease late-fee overrides (WP-6). Same rules as the org defaults in UpdateOrgSettings —
         // these are a write path into money policy and were previously unvalidated, so an unknown
@@ -52,6 +57,20 @@ public sealed class CreateLeaseValidator : AbstractValidator<CreateLease>
         RuleFor(x => x.LateFeeAmountOverride).LateFeeAmountValue();
         RuleFor(x => x.LateFeeRateBpsOverride).LateFeeRateBpsValue();
     }
+}
+
+/// <summary>
+/// The rule both lease validators share (#784): a lease saved as ended must say when its term ended.
+/// Setting the lifecycle status alone leaves the term open, so the lease still applies to later
+/// dates and the rent run keeps charging it.
+/// </summary>
+internal static class LeaseEndRule
+{
+    public const string Message =
+        "An ended lease needs an end date. Without one its term stays open and rent keeps charging.";
+
+    public static bool IsEnded(string? status) =>
+        string.Equals(status, LeaseStatusConverter.ToDb(LeaseStatus.Ended), StringComparison.Ordinal);
 }
 
 public sealed class UpdateLeaseValidator : AbstractValidator<UpdateLease>
@@ -68,6 +87,9 @@ public sealed class UpdateLeaseValidator : AbstractValidator<UpdateLease>
         RuleFor(x => x.EndDate).GreaterThanOrEqualTo(x => x.StartDate)
             .When(x => x.StartDate.HasValue && x.EndDate.HasValue)
             .WithMessage("End date must be on or after the start date.");
+        RuleFor(x => x.EndDate).NotNull()
+            .When(x => LeaseEndRule.IsEnded(x.Status))
+            .WithMessage(LeaseEndRule.Message);
 
         // Identical to CreateLeaseValidator's — see the note there. The two are kept in lockstep
         // deliberately: an override settable on update but not create (or vice versa) is the same
