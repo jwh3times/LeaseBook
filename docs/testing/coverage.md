@@ -3,7 +3,7 @@
 - **Audience:** Contributors, reviewers and maintainers
 - **Status:** Living measurement record
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-27
+- **Last reviewed:** 2026-11-28
 
 LeaseBook measures what its test suites exercise: which lines and branches of each module ran, and
 which API routes the browser tests called. This page records how that is measured, how to run each
@@ -385,7 +385,9 @@ The 22 routes no test reached, by what they have in common:
   `GET /api/directory/units` and `POST /api/directory/leases` (#781). The owner page now edits an
   owner, and a browser test reaches `PUT /api/directory/owners/{id}` (#782). The property page now
   edits a property's address and the tenant ledger edits a tenant, and a browser test reaches
-  `PUT /api/directory/properties/{id}` and `PUT /api/directory/tenants/{id}` (#783).
+  `PUT /api/directory/properties/{id}` and `PUT /api/directory/tenants/{id}` (#783). The tenant
+  ledger now also edits a lease's end date, lease rent, deposit required and status, through the
+  `PUT /api/directory/leases/{id}` route the late-fee override already reached (#784).
 - **Bank adjustments (1).** No screen recorded a bank fee, interest or a transfer between accounts
   when this was measured. The bank register now records a bank fee, a transfer, a PM contribution
   (#720), a fee sweep (#743), an owner contribution (#744) or a vendor payment (#745), and a browser
