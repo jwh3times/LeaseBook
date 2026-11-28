@@ -337,7 +337,6 @@ export type CreateProperty = {
     city: null | string;
     state: null | string;
     zip: null | string;
-    mgmtFeeBps: null | number | string;
 };
 
 export type CreateTenant = {
@@ -891,7 +890,6 @@ export type PropertyDetail = {
     zip: null | string;
     ownerId: string;
     ownerName: string;
-    mgmtFeeBps: null | number | string;
     units: Array<UnitRow>;
     tenants: Array<TenantListRow>;
 };
@@ -1472,7 +1470,6 @@ export type UpdateProperty = {
     city: null | string;
     state: null | string;
     zip: null | string;
-    mgmtFeeBps: null | number | string;
 };
 
 export type UpdateTenant = {

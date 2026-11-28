@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using FluentValidation.Results;
 using LeaseBook.Modules.Directory.Contracts;
@@ -9,11 +10,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaseBook.Modules.Directory.Features.Properties;
 
+// A property takes no management-fee rate (ADR-018, #785): a client still sending the removed
+// `mgmtFeeBps` gets a 400, not a property that silently drops it.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateProperty(
-    Guid OwnerId, string Address, string? City, string? State, string? Zip, int? MgmtFeeBps) : ICommand<Guid>;
+    Guid OwnerId, string Address, string? City, string? State, string? Zip) : ICommand<Guid>;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateProperty(
-    Guid Id, string Address, string? City, string? State, string? Zip, int? MgmtFeeBps) : ICommand<bool>;
+    Guid Id, string Address, string? City, string? State, string? Zip) : ICommand<bool>;
 
 public sealed record TransferPropertyOwnership(
     Guid PropertyId, Guid ToOwnerId, DateOnly EffectiveDate, string SourceRef)
@@ -31,7 +36,6 @@ public sealed class CreatePropertyValidator : AbstractValidator<CreateProperty>
         RuleFor(x => x.City).MaximumLength(100);
         RuleFor(x => x.State).MaximumLength(50);
         RuleFor(x => x.Zip).MaximumLength(20);
-        RuleFor(x => x.MgmtFeeBps).FeeBps();
     }
 }
 
@@ -44,7 +48,6 @@ public sealed class UpdatePropertyValidator : AbstractValidator<UpdateProperty>
         RuleFor(x => x.City).MaximumLength(100);
         RuleFor(x => x.State).MaximumLength(50);
         RuleFor(x => x.Zip).MaximumLength(20);
-        RuleFor(x => x.MgmtFeeBps).FeeBps();
     }
 }
 
@@ -76,7 +79,6 @@ internal sealed class CreatePropertyHandler(DbContext db) : ICommandHandler<Crea
             City = command.City,
             State = command.State,
             Zip = command.Zip,
-            MgmtFeeBps = command.MgmtFeeBps,
         };
         db.Set<Property>().Add(property);
         await db.SaveChangesAsync(ct);
@@ -98,7 +100,6 @@ internal sealed class UpdatePropertyHandler(DbContext db) : ICommandHandler<Upda
         property.City = command.City;
         property.State = command.State;
         property.Zip = command.Zip;
-        property.MgmtFeeBps = command.MgmtFeeBps;
         await db.SaveChangesAsync(ct);
         return true;
     }

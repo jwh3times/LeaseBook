@@ -72,7 +72,7 @@ public sealed class OrgCalendarHostTests(PostgresFixture fixture)
         {
             var sellerId = await sender.Send(new CreateOwner("Seller", null, null, null, 800, 0m), ct);
             buyerId = await sender.Send(new CreateOwner("Buyer", null, null, null, 800, 0m), ct);
-            propertyId = await sender.Send(new CreateProperty(sellerId, "2 Sale Street", "Raleigh", "NC", null, null), ct);
+            propertyId = await sender.Send(new CreateProperty(sellerId, "2 Sale Street", "Raleigh", "NC", null), ct);
         }, ct);
 
         var refused = await client.PostAsJsonAsync($"/api/directory/properties/{propertyId}/ownership-transfers",
@@ -112,7 +112,7 @@ public sealed class OrgCalendarHostTests(PostgresFixture fixture)
         await InOrgAsync(host, orgId, async sender =>
         {
             var ownerId = await sender.Send(new CreateOwner("Calendar Owner", null, null, null, 800, 0m), ct);
-            var propertyId = await sender.Send(new CreateProperty(ownerId, "1 Evening Row", "Raleigh", "NC", null, null), ct);
+            var propertyId = await sender.Send(new CreateProperty(ownerId, "1 Evening Row", "Raleigh", "NC", null), ct);
             var unitA = await sender.Send(new CreateUnit(propertyId, "A", 1000m, "available"), ct);
             var unitB = await sender.Send(new CreateUnit(propertyId, "B", 1000m, "available"), ct);
             ending = await sender.Send(new CreateTenant("Ending Tonight", null, null, "current"), ct);

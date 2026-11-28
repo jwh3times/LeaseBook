@@ -20,9 +20,16 @@ the `OwnerDisbursed` guard checks the reserve floor (`GuardReserveFloorAsync` se
 
 **Property-level fee override (Phase-1 simplification):** The disbursement aggregates the
 owner's entire equity across all properties; per-property equity decomposition is not performed.
-Therefore only the owner-level default bps (`owners.default_mgmt_fee_bps`) is used — the
-`propertyId = null` resolution path of `IManagementFeeConfig`. Property-level overrides require
-per-property equity decomposition (future work).
+Therefore only the owner-level default bps (`owners.default_mgmt_fee_bps`) is used. Property-level
+overrides require per-property equity decomposition (future work, #310).
+
+**Amendment (2026-11-28, #785): the property override is removed.** A `properties.mgmt_fee_bps`
+column and an `IManagementFeeConfig` resolver (property override, else owner default) were built in
+M2 ahead of this decision. No fee run ever read them, so an override set through the property API was
+stored, returned and silently ignored. The column, the field on the property commands and read, and
+the unused resolver were removed. The property create and edit requests now refuse an unknown
+`mgmtFeeBps` with a 400 rather than dropping it. #310 brings a per-property rate back together with
+the equity decomposition that gives it a meaning.
 
 **Owners with no configured bps** receive `fee = 0` (no fee entry posted).
 

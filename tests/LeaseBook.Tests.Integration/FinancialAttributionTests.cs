@@ -37,7 +37,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var ownerId = await sender.Send(
                 new CreateOwner("Historical Owner", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(ownerId, "1 History Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "1 History Way", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 500m, "available"), ct);
             var tenantId = await sender.Send(
@@ -86,7 +86,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var ownerId = await sender.Send(
                 new CreateOwner("Former Owner", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(ownerId, "2 History Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "2 History Way", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "B", 700m, "available"), ct);
             var tenantId = await sender.Send(
@@ -122,7 +122,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var ownerId = await sender.Send(
                 new CreateOwner("Future Owner", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(ownerId, "3 History Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "3 History Way", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "C", 900m, "available"), ct);
             var tenantId = await sender.Send(
@@ -161,7 +161,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var owner = await sender.Send(
                 new CreateOwner("Owner Alpha", null, null, null, 800, 0m), ct);
             var property = await sender.Send(
-                new CreateProperty(owner, "1 Alpha Ave", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(owner, "1 Alpha Ave", "Raleigh", "NC", null), ct);
             firstUnit = await sender.Send(
                 new CreateUnit(property, "A", 500m, "available"), ct);
             secondUnit = await sender.Send(
@@ -197,7 +197,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var owner = await sender.Send(
                 new CreateOwner("Owner Unit", null, null, null, 800, 0m), ct);
             var property = await sender.Send(
-                new CreateProperty(owner, "1 Unit Ave", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(owner, "1 Unit Ave", "Raleigh", "NC", null), ct);
             unitId = await sender.Send(
                 new CreateUnit(property, "A", 500m, "available"), ct);
             firstTenant = await sender.Send(
@@ -232,9 +232,9 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var ownerBeta = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyAlpha = await sender.Send(
-                new CreateProperty(ownerAlpha, "1 Alpha Ave", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerAlpha, "1 Alpha Ave", "Raleigh", "NC", null), ct);
             var propertyBeta = await sender.Send(
-                new CreateProperty(ownerBeta, "2 Beta Ave", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerBeta, "2 Beta Ave", "Raleigh", "NC", null), ct);
             var unitAlpha = await sender.Send(
                 new CreateUnit(propertyAlpha, "A", 500m, "available"), ct);
             var unitBeta = await sender.Send(
@@ -268,7 +268,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var owner = await sender.Send(
                 new CreateOwner("Overlap Owner", null, null, null, 800, 0m), ct);
             var property = await sender.Send(
-                new CreateProperty(owner, "4 History Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(owner, "4 History Way", "Raleigh", "NC", null), ct);
             var firstUnit = await sender.Send(
                 new CreateUnit(property, "A", 500m, "available"), ct);
             var secondUnit = await sender.Send(
@@ -302,7 +302,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var owner = await sender.Send(
                 new CreateOwner("Unit Owner", null, null, null, 800, 0m), ct);
             var property = await sender.Send(
-                new CreateProperty(owner, "5 History Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(owner, "5 History Way", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(property, "A", 500m, "available"), ct);
             var formerTenant = await sender.Send(
@@ -336,7 +336,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var owner = await sender.Send(
                 new CreateOwner("Sequential Owner", null, null, null, 800, 0m), ct);
             var property = await sender.Send(
-                new CreateProperty(owner, "6 History Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(owner, "6 History Way", "Raleigh", "NC", null), ct);
             var firstUnit = await sender.Send(
                 new CreateUnit(property, "A", 500m, "available"), ct);
             var secondUnit = await sender.Send(
@@ -367,7 +367,7 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var owner = await sender.Send(
                 new CreateOwner("Pending Owner", null, null, null, 800, 0m), ct);
             var property = await sender.Send(
-                new CreateProperty(owner, "7 History Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(owner, "7 History Way", "Raleigh", "NC", null), ct);
             var firstUnit = await sender.Send(
                 new CreateUnit(property, "A", 500m, "available"), ct);
             var secondUnit = await sender.Send(
@@ -399,9 +399,9 @@ public sealed class FinancialAttributionTests(PostgresFixture fixture)
             var ownerBeta = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyAlpha = await sender.Send(
-                new CreateProperty(ownerAlpha, "1 Alpha Ave", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerAlpha, "1 Alpha Ave", "Raleigh", "NC", null), ct);
             var propertyBeta = await sender.Send(
-                new CreateProperty(ownerBeta, "2 Beta Ave", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerBeta, "2 Beta Ave", "Raleigh", "NC", null), ct);
             var unitAlpha = await sender.Send(
                 new CreateUnit(propertyAlpha, "A", 500m, "available"), ct);
             var unitBeta = await sender.Send(

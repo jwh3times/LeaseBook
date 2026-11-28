@@ -73,7 +73,7 @@ public sealed class LeaseCreationPostsNothingTests(PostgresFixture fixture)
         {
             var ownerId = await sender.Send(new CreateOwner("Lease Owner", null, null, null, null, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(ownerId, "1 Lease St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "1 Lease St", "Raleigh", "NC", null), ct);
             unitId = await sender.Send(new CreateUnit(propertyId, "#1", 1350m, "available"), ct);
             tenantId = await sender.Send(new CreateTenant("Lease Tenant", null, null, "current"), ct);
             await sender.Send(new CreateBankAccount("Trust", null, null, "trust"), ct);

@@ -37,9 +37,9 @@ namespace LeaseBook.Modules.Operations.Runs;
 /// </para>
 /// <para>
 /// <b>Phase-1 simplification (owner-level bps — ADR-018):</b> The disbursement aggregates
-/// each owner's entire equity across all properties; property-level fee overrides are NOT
-/// applied. Only <c>owners.default_mgmt_fee_bps</c> is used (the <c>propertyId = null</c>
-/// resolution path). Property-precise fees require per-property equity decomposition (future work).
+/// each owner's entire equity across all properties at <c>owners.default_mgmt_fee_bps</c>, the only
+/// fee rate the system stores. Property-precise fees require per-property equity decomposition
+/// (#310); the property override that once existed without it was removed (#785).
 /// </para>
 /// <para>
 /// <b>Posting refusals, recorded per-item by the engine.</b> The strategy sees none of them: the

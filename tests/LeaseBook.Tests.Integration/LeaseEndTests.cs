@@ -282,7 +282,7 @@ public sealed class LeaseEndTests(PostgresFixture fixture)
             {
                 await sender.Send(new CreateBankAccount("Operating Trust", null, null, "trust"), ct);
                 var ownerId = await sender.Send(new CreateOwner("End Owner", null, null, null, 800, 0m), ct);
-                var propId = await sender.Send(new CreateProperty(ownerId, "1 End St", "Raleigh", "NC", null, null), ct);
+                var propId = await sender.Send(new CreateProperty(ownerId, "1 End St", "Raleigh", "NC", null), ct);
                 unitId = await sender.Send(new CreateUnit(propId, "#1", Rent, "available"), ct);
                 tenantId = await sender.Send(new CreateTenant("End Tenant", null, null, "current"), ct);
                 leaseId = await sender.Send(

@@ -38,7 +38,6 @@ export function EditPropertyDialog({
         city: optionalText(city),
         state: optionalText(state),
         zip: optionalText(zip),
-        mgmtFeeBps: property.mgmtFeeBps,
       });
       onClose();
     } catch (e) {

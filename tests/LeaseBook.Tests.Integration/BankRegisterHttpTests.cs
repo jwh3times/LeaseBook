@@ -250,7 +250,7 @@ public sealed class BankRegisterHttpTests(PostgresFixture fixture)
             {
                 seller = await sender.Send(new CreateOwner("Seller Holdings", null, null, null, null, 0m), ct);
                 buyer = await sender.Send(new CreateOwner("Buyer Partners", null, null, null, null, 0m), ct);
-                property = await sender.Send(new CreateProperty(seller, "1 Transfer Way", null, null, null, null), ct);
+                property = await sender.Send(new CreateProperty(seller, "1 Transfer Way", null, null, null), ct);
                 (await sender.Send(new TransferPropertyOwnership(property, buyer, new DateOnly(2026, 2, 10), Key()), ct))
                     .ShouldNotBeNull();
             }, ct);
@@ -340,7 +340,7 @@ public sealed class BankRegisterHttpTests(PostgresFixture fixture)
                 // The seller keeps a 500 reserve; a repair may still spend into it.
                 seller = await sender.Send(new CreateOwner("Seller Holdings", null, null, null, null, 500m), ct);
                 buyer = await sender.Send(new CreateOwner("Buyer Partners", null, null, null, null, 0m), ct);
-                property = await sender.Send(new CreateProperty(seller, "2 Transfer Way", null, null, null, null), ct);
+                property = await sender.Send(new CreateProperty(seller, "2 Transfer Way", null, null, null), ct);
                 (await sender.Send(new TransferPropertyOwnership(property, buyer, new DateOnly(2026, 2, 10), Key()), ct))
                     .ShouldNotBeNull();
             }, ct);

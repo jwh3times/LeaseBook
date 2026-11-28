@@ -387,7 +387,7 @@ public sealed class RunCapabilityPeriodTests(PostgresFixture fixture)
             {
                 var ownerId = await sender.Send(new CreateOwner("Period Owner", null, null, null, null, 0m), ct);
                 var propId = await sender.Send(
-                    new CreateProperty(ownerId, "1 Period St", "Raleigh", "NC", null, null), ct);
+                    new CreateProperty(ownerId, "1 Period St", "Raleigh", "NC", null), ct);
                 await sender.Send(new CreateBankAccount("Trust", null, null, "trust"), ct);
 
                 foreach (var n in new[] { 1, 2 })
