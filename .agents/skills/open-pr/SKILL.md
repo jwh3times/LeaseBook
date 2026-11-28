@@ -192,18 +192,25 @@ range="$(git merge-base origin/main HEAD)..HEAD"
 
 Tell it what changed and why, that it was invoked by `open-pr` on an unmerged branch, and that this
 skill writes the changelog and the `Version file`. It leaves its edits uncommitted and returns the
-human actions it found for step 6, its **drift fixed outside the change** list for step 9, and any
+human actions it found and the drift it reported in files outside the diff, each such line marked
+as outside it, both for step 6; its **drift fixed outside the change** list for step 9; and any
 wiki search it owes after the merge (the `Follow-up wiki`, or a `Doc map` item in a wiki).
 Companion edits are committed there as its own repository, never in this one: run the
 `## Procedure` in `.agents/skills/open-pr/settings/workspace.md`.
 
-## 6. Human follow-ups
+## 6. Human follow-ups and drift
 
 Run the `## Procedure` in `.agents/skills/open-pr/settings/human-follow-up.md` for every required human
 action this branch leaves, before the PR opens, including those `docs-updater` returned. Reconcile
 rather than duplicate; on a re-run, reuse the records already made. A follow-up never lives only
 in the changelog or the PR body. Its links go in the report and private records, never in the
 public PR.
+
+Then run **Filing drift**, under `## Procedure` in
+`.agents/skills/open-pr/settings/issue-tracker.md`, for the drift `docs-updater` reported in files
+outside the branch's diff, also before the PR opens. That drift is not this branch's to fix, and a
+report alone loses it. On a re-run, the procedure finds the record the first run made and adds
+only what is new.
 
 ## 7. Write the changelog (release)
 
@@ -308,7 +315,9 @@ verified, name the fast checks actually run and the checks left to CI. Include t
 `Release level:` line from step 2 and, with `per-merge`, the version this merge will mint. When
 step 5 returned a **drift fixed outside the change** list, the body gives it its own heading,
 `Drift fixed outside the change`, one line per fix, so a reviewer can tell those fixes from the
-branch's own change.
+branch's own change. When step 6 filed drift or added it to a record, one line beside the docs
+refresh's account names it, worded as the procedure's **Report** step says, so the merge closes
+nothing it does not mean to.
 
 **Issue link**, when the setting is not `none`. The body opens with the link line, in the slot the
 template leaves for it:
@@ -343,6 +352,8 @@ companion detail.
   entries written, and any sections backfilled. When
   docs-updater owes a wiki search after the merge, say so: the next `end-session` performs it.
 - Human follow-ups: verified issue and wiki links, what is unpublished and why, or that none remain.
+- Drift outside the branch's diff: each record filed or added to in step 6, and what was left
+  unfiled and why, or that there was none.
 - Fast-check results, checks left to CI, the test proof's verdict and findings when it ran,
   `Hook: before PR` findings, and issue-link warnings.
 - The companion: absent, or clean and in step, and any companion commit made. Never describe the
