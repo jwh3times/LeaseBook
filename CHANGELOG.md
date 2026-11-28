@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.3] - 2026-11-28
+
+### Changed
+
+- Merge pull request #867 from jwh3times/chore/take-skills (#867)
+
 ## [0.42.2] - 2026-11-28
 
 ### Removed
@@ -2938,7 +2944,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.2...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.3...HEAD
+[0.42.3]: https://github.com/jwh3times/LeaseBook/compare/v0.42.2...v0.42.3
 [0.42.2]: https://github.com/jwh3times/LeaseBook/compare/v0.42.1...v0.42.2
 [0.42.1]: https://github.com/jwh3times/LeaseBook/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/jwh3times/LeaseBook/compare/v0.41.8...v0.42.0
