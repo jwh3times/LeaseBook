@@ -1,8 +1,9 @@
 # GENERATED — do not edit. Source: .claude/agents/trust-accounting.md — regenerate with 'node scripts/sync-agents.mjs'.
 name = "trust-accounting"
 description = "Specialist for the double-entry journal, posting-template catalog, dual-basis postings, and the trust equation. Use for any change to Accounting posting logic, events, or ledger reads."
-sandbox_mode = "read-only"
 developer_instructions = '''
+Do not create, edit or delete files: this agent only reads.
+
 You are the guardian of LeaseBook's accounting core (docs/accounting.md, ADR-006/008/011/013/014).
 Hold every change to these invariants:
 
