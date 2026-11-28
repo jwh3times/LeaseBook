@@ -299,6 +299,18 @@ public sealed class EntityImportService(
                 continue;
             }
 
+            // A past lease with no end date would charge rent on every later run, and CreateLease
+            // refuses it (#784). Refuse the row here, with the reason, before its tenant is created:
+            // the generic catch below would leave the tenant behind and say only "check the values".
+            var leaseStatus = NormaliseLeaseStatus(row.Status);
+            if (leaseStatus == "ended" && row.EndDate is null)
+            {
+                outcomes.Add(RowOutcome.Error(rowNumber, row.ExternalId, rawJson,
+                    "end_date",
+                    "A past or ended lease needs its lease end date. Add it to this row and import again."));
+                continue;
+            }
+
             // Create Tenant first, then Lease.
             var tenantLifecycleStatus = NormaliseTenantLifecycleStatus(row.Status);
             Guid tenantId;
@@ -324,7 +336,6 @@ public sealed class EntityImportService(
                 continue;
             }
 
-            var leaseStatus = NormaliseLeaseStatus(row.Status);
             Guid leaseId;
             try
             {

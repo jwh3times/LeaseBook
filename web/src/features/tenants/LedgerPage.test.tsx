@@ -1113,5 +1113,24 @@ describe('LedgerPage edit the tenant (#783)', () => {
 
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Late fees' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit lease' })).toBeNull();
+  });
+
+  it('offers Edit lease beside Late fees, opens it by keyboard and returns focus on close', async () => {
+    serveEdit();
+    renderLedger();
+
+    const lateFees = await screen.findByRole('button', { name: 'Late fees' });
+    const editLease = screen.getByRole('button', { name: 'Edit lease' });
+    // Both lease actions sit together in the lease group of the header.
+    expect(editLease.parentElement).toBe(lateFees.parentElement);
+
+    editLease.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: 'Edit lease' })).toBeVisible();
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Edit lease' })).toBeNull();
+    expect(editLease).toHaveFocus();
   });
 });
