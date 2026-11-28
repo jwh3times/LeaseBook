@@ -3,7 +3,7 @@
 - **Audience:** Contributors, operators, and reviewers
 - **Status:** Living accounting guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-27
+- **Last reviewed:** 2026-11-28
 
 This is the canonical public explanation of the shipped trust-accounting model, written so a
 property manager, bookkeeper, or attorney can evaluate it without reading C#. The Accounting module
@@ -328,6 +328,15 @@ Create, update and activation reject overlapping non-pending terms for the same 
 PostgreSQL exclusion constraints enforce the same rule under concurrency. Pending terms may overlap
 until activation. Sequential records may both retain an `active` lifecycle status when their terms do
 not overlap.
+
+A lease is ended by its end date, set from the tenant's ledger page (**Tenants → tenant → Edit
+lease**), where its lease rent, deposit required and lifecycle status are edited too. A lease saved
+as `ended` must have an end date: the status alone leaves the term open, so the rent run would keep
+charging it. The entity import refuses a past or ended row with no lease end date for the same
+reason, before creating its tenant. A new end date reverses nothing already posted: the dialog lists
+the rent charged from the end date's month on, for the operator to void or credit. A changed lease
+rent overwrites the stored one and applies to every rent charge not yet made, earlier months
+included; charges already made keep their amount.
 
 The property owner is then resolved for the event's accounting date from append-only ownership
 transitions. Recording a transfer changes the current Directory owner and hands off only security
