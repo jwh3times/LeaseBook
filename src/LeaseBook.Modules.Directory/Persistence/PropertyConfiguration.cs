@@ -20,7 +20,6 @@ public sealed class PropertyConfiguration : IEntityTypeConfiguration<Property>
         builder.Property(e => e.City);
         builder.Property(e => e.State);
         builder.Property(e => e.Zip);
-        builder.Property(e => e.MgmtFeeBps);
         builder.Property(e => e.IsSystem).IsRequired().HasDefaultValue(false);
         builder.Property(e => e.CreatedAt).IsRequired();
 

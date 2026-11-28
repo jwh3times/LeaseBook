@@ -22,7 +22,6 @@ const PROPERTY = {
   zip: null,
   ownerId: SELLER.id,
   ownerName: SELLER.name,
-  mgmtFeeBps: null,
   units: [],
   tenants: [],
 };
@@ -565,26 +564,23 @@ interface PropertySent {
   city: string | null;
   state: string | null;
   zip: string | null;
-  mgmtFeeBps: number | string | null;
 }
 
 /**
- * Serves the property, carrying a management-fee override the page does not show, and records each
- * save. A successful save changes what the next property read returns, as the server does.
+ * Serves the property and records each save. A successful save changes what the next property read
+ * returns, as the server does. The read still carries a stale `mgmtFeeBps`, as a server from before
+ * #785 would send it: the dialog must not echo it back, because the server now refuses the key.
  */
 function serveEdit(
   options: {
-    mgmtFeeBps?: number | null;
     refuse?: { status: number; body: Record<string, unknown> };
     /** Holds the save's answer until it resolves, so a test can see the dialog while it saves. */
     hold?: Promise<void>;
   } = {},
 ) {
   const sent: PropertySent[] = [];
-  let property: Omit<typeof PROPERTY, keyof PropertySent> & PropertySent = {
-    ...PROPERTY,
-    mgmtFeeBps: options.mgmtFeeBps === undefined ? 650 : options.mgmtFeeBps,
-  };
+  let property: Omit<typeof PROPERTY, keyof PropertySent> & PropertySent & { mgmtFeeBps: number } =
+    { ...PROPERTY, mgmtFeeBps: 650 };
   server.use(
     http.get('/api/directory/properties/:id', () => HttpResponse.json(property)),
     http.put('/api/directory/properties/:id', async ({ request, params }) => {
@@ -618,7 +614,7 @@ describe('Edit a property (#783)', () => {
     expect(within(dialog).getByLabelText('City')).toHaveValue('Wilmington');
     expect(within(dialog).getByLabelText('State')).toHaveValue('NC');
     expect(within(dialog).getByLabelText('Zip')).toHaveValue('');
-    // The override is not offered: nothing applies it today.
+    // A property has no fee rate of its own: fees are assessed at the owner's rate (#785).
     expect(within(dialog).queryByLabelText(/fee/i)).toBeNull();
 
     const address = within(dialog).getByLabelText('Address');
@@ -635,14 +631,13 @@ describe('Edit a property (#783)', () => {
         city: 'Wilmington',
         state: 'NC',
         zip: '28401',
-        mgmtFeeBps: 650,
       },
     ]);
     expect(await screen.findByRole('heading', { name: '16 Harborview Ln' })).toBeVisible();
     expect(screen.getByText(/Wilmington, NC, 28401/)).toBeVisible();
   });
 
-  it('sends the management-fee override back exactly as stored, and clears an emptied field', async () => {
+  it('clears an emptied field, and sends no management-fee rate, which the server refuses (#785)', async () => {
     const sent = serveEdit();
     renderProperty();
 
@@ -651,18 +646,8 @@ describe('Edit a property (#783)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save property' }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ city: null, mgmtFeeBps: 650 });
-  });
-
-  it('keeps a property with no override at none, never a zero override', async () => {
-    const sent = serveEdit({ mgmtFeeBps: null });
-    renderProperty();
-
-    const dialog = await openEdit();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save property' }));
-
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]!.mgmtFeeBps).toBeNull();
+    expect(sent[0]).toMatchObject({ city: null });
+    expect(sent[0]).not.toHaveProperty('mgmtFeeBps');
   });
 
   it('says it is saving and takes no second save until the first is answered', async () => {

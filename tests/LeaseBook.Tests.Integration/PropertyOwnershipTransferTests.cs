@@ -47,7 +47,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 API St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 API St", "Raleigh", "NC", null), ct);
         }, ct);
 
         var client = await LoggedInClientAsync(orgId, ct);
@@ -91,7 +91,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Refusal St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Refusal St", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 1500m, "available"), ct);
             var tenantId = await sender.Send(
@@ -148,7 +148,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Reconciled St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Reconciled St", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 1500m, "available"), ct);
             var tenantId = await sender.Send(
@@ -191,7 +191,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Backdate St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Backdate St", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 1500m, "available"), ct);
             var tenantId = await sender.Send(
@@ -234,7 +234,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Later Deposit St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Later Deposit St", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 1500m, "available"), ct);
             var tenantId = await sender.Send(
@@ -274,7 +274,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Locked St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Locked St", "Raleigh", "NC", null), ct);
 
             var db = services.GetRequiredService<AppDbContext>();
             await new AccountingPeriods(db).CloseAsync(2026, 2, ct);
@@ -303,7 +303,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Future St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Future St", "Raleigh", "NC", null), ct);
 
             // Refused like any money dated after the organization's today (#642).
             (await Should.ThrowAsync<PostingDateInFutureException>(() => sender.Send(
@@ -330,7 +330,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 History St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 History St", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 1500m, "available"), ct);
             var tenantId = await sender.Send(
@@ -372,7 +372,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Rent Run St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Rent Run St", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 1500m, "available"), ct);
             var tenantId = await sender.Send(
@@ -406,10 +406,10 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var ownerId = await sender.Send(
                 new CreateOwner("Owner Alpha", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(ownerId, "1 Old St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "1 Old St", "Raleigh", "NC", null), ct);
 
             await sender.Send(new UpdateProperty(
-                propertyId, "2 New St", "Durham", "NC", "27701", 900), ct);
+                propertyId, "2 New St", "Durham", "NC", "27701"), ct);
 
             var property = await sender.Query(new GetPropertyDetail(propertyId), ct);
             property.ShouldNotBeNull();
@@ -431,7 +431,7 @@ public sealed class PropertyOwnershipTransferTests(PostgresFixture fixture)
             var buyerId = await sender.Send(
                 new CreateOwner("Owner Beta", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(sellerId, "1 Sale St", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(sellerId, "1 Sale St", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(
                 new CreateUnit(propertyId, "A", 1500m, "available"), ct);
             var tenantId = await sender.Send(

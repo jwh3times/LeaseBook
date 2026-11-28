@@ -155,7 +155,6 @@ describe('directory creates', () => {
       city: null,
       state: null,
       zip: null,
-      mgmtFeeBps: null,
     });
 
     await waitFor(() =>
@@ -381,7 +380,6 @@ describe('property writes', () => {
       city: 'Durham',
       state: 'NC',
       zip: '27701',
-      mgmtFeeBps: null,
     });
 
     await waitFor(() =>

@@ -19,6 +19,23 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.2] - 2026-11-28
+
+### Removed
+
+- The `mgmtFeeBps` field on a property: the `properties.mgmt_fee_bps` column (migration
+  `M8_DropPropertyMgmtFeeBps`), the field on the property create, edit and detail API, and the
+  unused Directory fee resolver. Property create and edit now answer an unknown field, a stale
+  `mgmtFeeBps` included, with a 400 `invalid_request` instead of dropping it.
+
+### Fixed
+
+- **A property's management-fee override is gone, because no fee run ever applied it** (#785). A
+  property could be given its own management-fee rate through the API, but the owner disbursement
+  run always assessed the fee at the owner's default rate, on the owner's whole equity (ADR-018). So
+  an override was stored, read back and silently ignored. The fee rate now lives only on the owner;
+  a per-property rate waits for per-property equity decomposition (#310).
+
 ## [0.42.1] - 2026-11-28
 
 ### Changed
@@ -2921,7 +2938,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.1...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.2...HEAD
+[0.42.2]: https://github.com/jwh3times/LeaseBook/compare/v0.42.1...v0.42.2
 [0.42.1]: https://github.com/jwh3times/LeaseBook/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/jwh3times/LeaseBook/compare/v0.41.8...v0.42.0
 [0.41.8]: https://github.com/jwh3times/LeaseBook/compare/v0.41.7...v0.41.8

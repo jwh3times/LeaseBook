@@ -103,7 +103,6 @@ function NewPropertyModal({
         city: city || null,
         state: state || null,
         zip: null,
-        mgmtFeeBps: null,
       });
       onCreated(result.id);
     } catch (e) {

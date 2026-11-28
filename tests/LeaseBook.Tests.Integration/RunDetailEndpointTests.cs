@@ -205,7 +205,7 @@ public sealed class RunDetailEndpointTests(PostgresFixture fixture)
         {
             var trust = await s.Send(new CreateBankAccount("Operating Trust", null, null, "trust"), ct);
             var ownerId = await s.Send(new CreateOwner("Test Owner", null, null, null, 800, 0m), ct);
-            var propertyId = await s.Send(new CreateProperty(ownerId, "100 Main St", "Asheville", "NC", null, null), ct);
+            var propertyId = await s.Send(new CreateProperty(ownerId, "100 Main St", "Asheville", "NC", null), ct);
             var unitA = await s.Send(new CreateUnit(propertyId, "#A", 1450m, "available"), ct);
             var unitB = await s.Send(new CreateUnit(propertyId, "#B", 1380m, "available"), ct);
             var unitC = await s.Send(new CreateUnit(propertyId, "#C", 1500m, "available"), ct);

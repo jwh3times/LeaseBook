@@ -347,7 +347,7 @@ public sealed class LateFeeRunTests(PostgresFixture fixture)
             trustBankId = trust.Id;
 
             ownerId = await s.Send(new CreateOwner("Fee Test Owner", null, null, null, 800, 0m), ct);
-            propId = await s.Send(new CreateProperty(ownerId, "100 Fee Ln", "Raleigh", "NC", null, null), ct);
+            propId = await s.Send(new CreateProperty(ownerId, "100 Fee Ln", "Raleigh", "NC", null), ct);
             unitId = await s.Send(new CreateUnit(propId, "#A", rent, "available"), ct);
             tenantId = await s.Send(new CreateTenant("Late Fee Tenant", null, null, "current"), ct);
 
@@ -375,7 +375,7 @@ public sealed class LateFeeRunTests(PostgresFixture fixture)
             var trust = await s.Send(new CreateBankAccount("Trust", null, null, "trust"), ct);
             trustBankId = trust.Id;
             ownerId = await s.Send(new CreateOwner("Two Lease Owner", null, null, null, 800, 0m), ct);
-            propId = await s.Send(new CreateProperty(ownerId, "200 Fee Ave", "Durham", "NC", null, null), ct);
+            propId = await s.Send(new CreateProperty(ownerId, "200 Fee Ave", "Durham", "NC", null), ct);
             var u1 = await s.Send(new CreateUnit(propId, "#1", 1200m, "available"), ct);
             var u2 = await s.Send(new CreateUnit(propId, "#2", 1300m, "available"), ct);
             t1 = await s.Send(new CreateTenant("Tenant Alpha", null, null, "current"), ct);

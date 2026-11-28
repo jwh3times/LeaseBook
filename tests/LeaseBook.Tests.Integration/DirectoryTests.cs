@@ -61,7 +61,7 @@ public sealed class DirectoryTests(PostgresFixture fixture)
         await DispatchScopeAsync(orgId, async (s, sp) =>
         {
             ownerId = await s.Send(new CreateOwner("Owner", null, null, null, 800, 0m), ct);
-            propertyId = await s.Send(new CreateProperty(ownerId, "412 Oakmont Ave", "Asheville", "NC", "28801", null), ct);
+            propertyId = await s.Send(new CreateProperty(ownerId, "412 Oakmont Ave", "Asheville", "NC", "28801"), ct);
             unitId = await s.Send(new CreateUnit(propertyId, "#2B", 1450m, "available"), ct);
             tenantId = await s.Send(new CreateTenant("Jasmine Carter", null, null, "current"), ct);
             await s.Send(new CreateLease(
@@ -108,7 +108,7 @@ public sealed class DirectoryTests(PostgresFixture fixture)
         {
             var ownerId = await sender.Send(new CreateOwner("Owner", null, null, null, 800, 0m), ct);
             var propertyId = await sender.Send(
-                new CreateProperty(ownerId, "19 Standing Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "19 Standing Way", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(new CreateUnit(propertyId, "A", 100m, "available"), ct);
             tenantId = await sender.Send(new CreateTenant("Standing Tenant", null, null, "current"), ct);
             var bank = await sender.Send(new CreateBankAccount("Operating Trust", null, "1001", "trust"), ct);
@@ -154,7 +154,7 @@ public sealed class DirectoryTests(PostgresFixture fixture)
         {
             var ownerId = await sender.Send(new CreateOwner("Owner", null, null, null, 800, 0m), ct);
             propertyId = await sender.Send(
-                new CreateProperty(ownerId, "20 Maintenance Way", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "20 Maintenance Way", "Raleigh", "NC", null), ct);
             var unitId = await sender.Send(new CreateUnit(propertyId, "A", 1000m, "unavailable"), ct);
             var tenantId = await sender.Send(new CreateTenant("Maintenance Tenant", null, null, "current"), ct);
             await sender.Send(new CreateLease(
@@ -189,7 +189,7 @@ public sealed class DirectoryTests(PostgresFixture fixture)
         {
             var ownerId = await s.Send(new CreateOwner("Future Owner", null, null, null, 800, 0m), ct);
             propertyId = await s.Send(
-                new CreateProperty(ownerId, "14 Tomorrow Lane", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "14 Tomorrow Lane", "Raleigh", "NC", null), ct);
             var unitId = await s.Send(new CreateUnit(propertyId, "1", 1200m, "available"), ct);
             tenantId = await s.Send(new CreateTenant("Future Resident", null, null, "current"), ct);
             await s.Send(new CreateLease(
@@ -239,7 +239,7 @@ public sealed class DirectoryTests(PostgresFixture fixture)
         {
             var ownerId = await s.Send(new CreateOwner("Historical Owner", null, null, null, 800, 0m), ct);
             var propertyId = await s.Send(
-                new CreateProperty(ownerId, "15 Yesterday Lane", "Raleigh", "NC", null, null), ct);
+                new CreateProperty(ownerId, "15 Yesterday Lane", "Raleigh", "NC", null), ct);
             var unitId = await s.Send(new CreateUnit(propertyId, "2", 1300m, "available"), ct);
             var tenantId = await s.Send(new CreateTenant("Former Resident", null, null, "past"), ct);
             leaseId = await s.Send(new CreateLease(

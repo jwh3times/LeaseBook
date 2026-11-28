@@ -69,7 +69,6 @@ public sealed class DirectorySchemaRoundTripTests(PostgresFixture fixture)
                 City = "Durham",
                 State = "NC",
                 Zip = "27701",
-                MgmtFeeBps = 750,
             });
             db.Set<Unit>().Add(new Unit
             {
@@ -121,7 +120,6 @@ public sealed class DirectorySchemaRoundTripTests(PostgresFixture fixture)
             var property = await db.Set<Property>().AsNoTracking().SingleAsync(p => p.Id == propertyId, ct);
             property.OwnerId.ShouldBe(ownerId);
             property.City.ShouldBe("Durham");
-            property.MgmtFeeBps.ShouldBe(750);
 
             var unit = await db.Set<Unit>().AsNoTracking().SingleAsync(u => u.Id == unitId, ct);
             unit.PropertyId.ShouldBe(propertyId);
