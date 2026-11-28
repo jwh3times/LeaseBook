@@ -196,7 +196,7 @@ public sealed class EntityImportService(
             try
             {
                 leaseBookId = await sender.Send(
-                    new CreateProperty(ownerId, row.Address, null, null, null, null), ct);
+                    new CreateProperty(ownerId, row.Address, null, null, null), ct);
             }
             catch (Exception ex)
             {

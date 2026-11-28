@@ -397,7 +397,7 @@ public sealed class RefundCheckHttpTests(PostgresFixture fixture)
             await executor.RunAsSystemAsync(orgId, "test-harness", async () =>
             {
                 var ownerId = await s.Send(new CreateOwner("Owner", null, null, null, 800, 0m), ct);
-                var propertyId = await s.Send(new CreateProperty(ownerId, "412 Oakmont Ave", "Asheville", "NC", "28801", null), ct);
+                var propertyId = await s.Send(new CreateProperty(ownerId, "412 Oakmont Ave", "Asheville", "NC", "28801"), ct);
                 var unitId = await s.Send(new CreateUnit(propertyId, "#2B", 1450m, "available"), ct);
                 tenantId = await s.Send(new CreateTenant("Jasmine Carter", null, null, "current"), ct);
                 await s.Send(new CreateLease(tenantId, unitId, new DateOnly(2025, 6, 1), new DateOnly(2026, 5, 31), 1450m, 1450m, "active"), ct);

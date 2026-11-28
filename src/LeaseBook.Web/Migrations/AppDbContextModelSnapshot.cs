@@ -17,7 +17,7 @@ namespace LeaseBook.Web.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1161,10 +1161,6 @@ namespace LeaseBook.Web.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("is_system");
-
-                    b.Property<int?>("MgmtFeeBps")
-                        .HasColumnType("integer")
-                        .HasColumnName("mgmt_fee_bps");
 
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid")

@@ -15,7 +15,7 @@ public sealed record GetPropertyDetail(Guid Id) : IQuery<PropertyDetail?>;
 
 public sealed record PropertyDetail(
     Guid Id, string Address, string? City, string? State, string? Zip,
-    Guid OwnerId, string OwnerName, int? MgmtFeeBps,
+    Guid OwnerId, string OwnerName,
     IReadOnlyList<UnitRow> Units, IReadOnlyList<TenantListRow> Tenants);
 
 internal sealed class GetPropertyDetailHandler(
@@ -64,7 +64,7 @@ internal sealed class GetPropertyDetailHandler(
 
         return new PropertyDetail(
             property.Id, property.Address, property.City, property.State, property.Zip,
-            property.OwnerId, ownerName, property.MgmtFeeBps, unitRows, tenants);
+            property.OwnerId, ownerName, unitRows, tenants);
     }
 
     private static readonly IReadOnlyDictionary<Guid, decimal> EmptyBalances =

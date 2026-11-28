@@ -67,6 +67,8 @@ describe('NewPropertyModal from the keyboard', () => {
     expect(await screen.findByText('property page')).toBeInTheDocument();
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({ ownerId: 'o1', address: '9 Cardinal Ct', city: 'Durham' });
+    // A property has no fee rate of its own (#785): the server refuses the key, even as null.
+    expect(posts[0]).not.toHaveProperty('mgmtFeeBps');
   });
 });
 

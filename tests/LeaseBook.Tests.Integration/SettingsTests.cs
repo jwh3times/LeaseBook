@@ -1,6 +1,4 @@
 using LeaseBook.Modules.Accounting.Features.Ledgers;
-using LeaseBook.Modules.Directory.Contracts;
-using LeaseBook.Modules.Directory.Domain;
 using LeaseBook.Modules.Directory.Features.BankAccounts;
 using LeaseBook.Modules.Directory.Features.Settings;
 using LeaseBook.SharedKernel;
@@ -8,7 +6,6 @@ using LeaseBook.SharedKernel.Cqrs;
 using LeaseBook.SharedKernel.Tenancy;
 using LeaseBook.Tests.Common;
 using LeaseBook.Tests.Integration.Fixtures;
-using LeaseBook.Web.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
@@ -19,7 +16,7 @@ namespace LeaseBook.Tests.Integration;
 
 /// <summary>
 /// WP-02: org settings (lazy get-or-create + round-trip), the bank-account → chart-of-accounts
-/// provisioning seam (ADR-007 port + host adapter), management-fee resolution, and cross-org isolation.
+/// provisioning seam (ADR-007 port + host adapter), and cross-org isolation.
 /// Drives the real CQRS pipeline (<see cref="ISender"/>) through the host's DI inside an org transaction,
 /// so validators, decorators and the cross-module adapter all run as in a real request.
 /// </summary>
@@ -110,31 +107,6 @@ public sealed class SettingsTests(PostgresFixture fixture)
         // MoneyNegativeDisplay was last set to "parens" and should also be preserved.
         settings.MoneyNegativeDisplay.ShouldBe("parens",
             "MoneyNegativeDisplay must be preserved when UpdateOrgSettings is called with null MoneyNegativeDisplay");
-    }
-
-    [Fact]
-    public async Task Effective_fee_resolves_property_override_over_owner_default()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var orgId = await NewOrgAsync(ct);
-
-        var ownerId = UuidV7.NewId();
-        var withOverride = UuidV7.NewId();
-        var noOverride = UuidV7.NewId();
-
-        await WithOrgScopeAsync(orgId, async sp =>
-        {
-            var db = sp.GetRequiredService<AppDbContext>();
-            db.Set<Owner>().Add(new Owner { Id = ownerId, Name = "Owner", DefaultMgmtFeeBps = 800 });
-            db.Set<Property>().Add(new Property { Id = withOverride, OwnerId = ownerId, Address = "Override", MgmtFeeBps = 750 });
-            db.Set<Property>().Add(new Property { Id = noOverride, OwnerId = ownerId, Address = "Default" });
-            await db.SaveChangesAsync(ct);
-
-            var fees = sp.GetRequiredService<IManagementFeeConfig>();
-            (await fees.GetEffectiveFeeBpsAsync(ownerId, withOverride, ct)).ShouldBe(750); // property override wins
-            (await fees.GetEffectiveFeeBpsAsync(ownerId, noOverride, ct)).ShouldBe(800);   // falls to owner default
-            (await fees.GetEffectiveFeeBpsAsync(ownerId, null, ct)).ShouldBe(800);          // no property → owner default
-        }, ct);
     }
 
     private async Task<Guid> NewOrgAsync(CancellationToken ct)

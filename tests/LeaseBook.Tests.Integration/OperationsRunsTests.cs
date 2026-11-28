@@ -300,8 +300,8 @@ public sealed class OperationsRunsTests(PostgresFixture fixture)
 
             // Owner + 2 properties.
             var ownerId = await s.Send(new CreateOwner("Test Owner", null, null, null, 800, 0m), ct);
-            var propId1 = await s.Send(new CreateProperty(ownerId, "100 Main St", "Asheville", "NC", null, null), ct);
-            var propId2 = await s.Send(new CreateProperty(ownerId, "200 Oak Ave", "Asheville", "NC", null, null), ct);
+            var propId1 = await s.Send(new CreateProperty(ownerId, "100 Main St", "Asheville", "NC", null), ct);
+            var propId2 = await s.Send(new CreateProperty(ownerId, "200 Oak Ave", "Asheville", "NC", null), ct);
 
             // 3 units.
             var unitId1 = await s.Send(new CreateUnit(propId1, "#A", 1450m, "available"), ct);

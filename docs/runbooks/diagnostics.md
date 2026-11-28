@@ -3,7 +3,7 @@
 - **Audience:** Operators and maintainers
 - **Status:** Living runbook; canonical error-diagnosis reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-13
+- **Last reviewed:** 2026-11-28
 
 How to turn the reference an operator sees on screen into the full server-side detail in
 Application Insights. See [ADR-025](../adr/ADR-025-error-contract-and-observability.md) for the
@@ -198,7 +198,10 @@ required parameter, or an unknown field on a request that rejects them) answers 
 `invalid_request` and logs the binder's exception. Its message names the parameter and, for a body,
 the JSON path, and it can quote the offending token or query-string value; it never reaches the
 response. The commonest unknown field is a stale client still sending `memo` to a ledger route that
-now takes `description` (ADR-047). Before 2026-09-29 an unreadable request got a bare, body-less 400
+now takes `description` (ADR-047). A property create or edit (`POST /api/directory/properties`,
+`PUT /api/directory/properties/{id}`) still sending `mgmtFeeBps` gets the same 400: a property has
+no fee rate of its own, and the owner's rate is the only one a run applies (ADR-018, 2026-11-28
+amendment). Before 2026-09-29 an unreadable request got a bare, body-less 400
 outside Development, so a report from an earlier build has no reference and must be found by route
 and window (ADR-025, 2026-09-29 amendment).
 

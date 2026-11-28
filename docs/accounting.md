@@ -699,13 +699,13 @@ the run decides whether that rent remains open, so an unrelated open charge cann
 rent eligibility (ADR-033).
 
 **Owner disbursement run (with folded management fee).** For each owner, posts two events
-atomically: `ManagementFeeAssessed` (equity × effective bps, half-up — ADR-018) followed by
+atomically: `ManagementFeeAssessed` (equity × the owner's bps, half-up — ADR-018) followed by
 `OwnerDisbursed` (net equity after fee, subject to the configured reserve floor). The management fee
 is assessed on **owner equity available at run time** on the cash basis — not on rent collected —
 so it reflects real distributable cash, not accruals. If the net after fee would fall below the
 owner's `ReserveAmount`, the owner is excluded with a stated reason and the posting is not
-attempted. Per-owner property overrides are deferred to a later milestone; M6 uses the
-owner-level `DefaultMgmtFeeBps` only (documented in ADR-018).
+attempted. The owner-level `DefaultMgmtFeeBps` is the only fee rate: a property has no rate of its
+own, and a per-property rate waits for per-property equity decomposition (ADR-018, #310).
 
 ### Source-ref idempotency convention (ADR-019)
 
