@@ -148,7 +148,9 @@ public sealed partial class StripeSandboxHostTests
     {
         var ct = TestContext.Current.CancellationToken;
         var sandbox = new Sandbox { Status = "processing", Events = _ => StripeSandboxProcessorTests.Page(false) };
-        await using var h = await Setup(sandbox.Replay, ct);
+        // The two sweep passes cross UTC midnight, as they did in CI.
+        var beforeMidnight = new DateTimeOffset(2026, 11, 18, 23, 57, 0, TimeSpan.Zero);
+        await using var h = await Setup(sandbox.Replay, ct, clockStart: beforeMidnight);
         var first = await Paid(h, 200m, ct);
         var second = await Paid(h, 300m, ct);
         await Sweep(h, ct);
@@ -159,7 +161,8 @@ public sealed partial class StripeSandboxHostTests
         var failing = "reference:" + Sandbox.IdFor(first.Id);
         if (reason == "technical_failure") { await HoldFees(h, 10m, ct); h.Commands.FailingLocks[failing] = 0; }
 
-        (await Bank(h, Payout, 496.00m, ct)).ShouldBe(0);
+        var bankDate = Today(h);
+        (await Bank(h, Payout, 496.00m, ct, bankDate)).ShouldBe(0);
 
         var held = (await Stored(h, Payout, ct)).Payout;
         (held.Status, held.Reason, held.Banked).ShouldBe(("NeedsReview", reason, true));
@@ -174,14 +177,18 @@ public sealed partial class StripeSandboxHostTests
             else { (await h.Deliver(paid, ct)).Status.ShouldBe(HttpStatusCode.NoContent); }
         }
 
-        if (how == "swept") { sandbox.Sweeps.Count.ShouldBe(3); }
+        if (how == "swept")
+        {
+            sandbox.Sweeps.Count.ShouldBe(3);
+            Today(h).ShouldBe(bankDate.AddDays(1));
+        }
         var after = (await Stored(h, Payout, ct)).Payout;
         (after.Status, after.Reason, after.PostedAt, after.PostedBy).ShouldBe(("NeedsReview", reason, null, null));
         (await h.JournalEntries(ct)).ShouldBe(entries);
         (await Effects(h, ct)).ShouldBe(0);
         (await h.Operation(first.Id, ct)).Status.ShouldBe("Processing");
-        // The same bank evidence again does not recheck it either.
-        (await Bank(h, Payout, 496.00m, ct)).ShouldBe(0);
+        // The same bank evidence keeps its original date even after the sweep crosses midnight.
+        (await Bank(h, Payout, 496.00m, ct, bankDate)).ShouldBe(0);
         (await h.JournalEntries(ct)).ShouldBe(entries);
 
         // An administrator does, and it posts under their name: the cause really had gone.

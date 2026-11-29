@@ -918,13 +918,14 @@ public sealed partial class StripeSandboxHostTests(PostgresFixture fixture)
     // The worker is taken out, so that a test says when a pass runs, unless a test is about the worker's own loop.
     // A second account, when a test names one, is a second fixture organization on the same host, bound after the first.
     private async Task<Harness> Setup(StripeReplay stripe, CancellationToken ct, Func<FixtureBinding, FixtureBinding>? configured = null,
-        bool worker = false, string? secondAccount = null, Observability.CapturingLoggerProvider? logs = null)
+        bool worker = false, string? secondAccount = null, Observability.CapturingLoggerProvider? logs = null,
+        DateTimeOffset? clockStart = null)
     {
         var binding = new FixtureBinding(UuidV7.NewId(), UuidV7.NewId(), UuidV7.NewId(), Account) { Mode = PaymentModes.StripeSandbox };
         var suffix = UuidV7.NewId().ToString("N");
         await PaymentFixtureBootstrap.SeedAsync(fixture.Api.Services, binding, suffix, ct);
         binding = configured?.Invoke(binding) ?? binding;
-        var clock = new StripeSandboxProcessorTests.Clock(DateTimeOffset.UtcNow);
+        var clock = new StripeSandboxProcessorTests.Clock(clockStart ?? DateTimeOffset.UtcNow);
         var commands = new CallbackCommands();
         var second = secondAccount is null ? null
             : new FixtureBinding(UuidV7.NewId(), UuidV7.NewId(), UuidV7.NewId(), secondAccount) { Mode = PaymentModes.StripeSandbox };
