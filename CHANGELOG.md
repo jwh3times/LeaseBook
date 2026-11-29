@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.4] - 2026-11-29
+
+### Fixed
+
+- The audit event drawer shows money amounts with two decimal places, including zero, for past and new events.
+
 ## [0.42.3] - 2026-11-28
 
 ### Changed
@@ -2944,7 +2950,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.3...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.4...HEAD
+[0.42.4]: https://github.com/jwh3times/LeaseBook/compare/v0.42.3...v0.42.4
 [0.42.3]: https://github.com/jwh3times/LeaseBook/compare/v0.42.2...v0.42.3
 [0.42.2]: https://github.com/jwh3times/LeaseBook/compare/v0.42.1...v0.42.2
 [0.42.1]: https://github.com/jwh3times/LeaseBook/compare/v0.42.0...v0.42.1
