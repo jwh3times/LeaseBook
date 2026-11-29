@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.8] - 2026-11-29
+
+### Fixed
+
+- The tenant ledger cancels the row highlight timer when you leave the page. A newer highlight for the same entry stays visible for its full interval.
+
 ## [0.42.7] - 2026-11-29
 
 ### Fixed
@@ -2968,7 +2974,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.7...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.8...HEAD
+[0.42.8]: https://github.com/jwh3times/LeaseBook/compare/v0.42.7...v0.42.8
 [0.42.7]: https://github.com/jwh3times/LeaseBook/compare/v0.42.6...v0.42.7
 [0.42.6]: https://github.com/jwh3times/LeaseBook/compare/v0.42.5...v0.42.6
 [0.42.5]: https://github.com/jwh3times/LeaseBook/compare/v0.42.4...v0.42.5
