@@ -537,9 +537,8 @@ test('edits an owner by keyboard: the fee rate as a percent, the reserve and the
   const field = (name: string) => drawer.locator('tbody tr').filter({ hasText: name });
   await expect(field('DefaultMgmtFeeBps').locator('td').nth(1)).toHaveText('800');
   await expect(field('DefaultMgmtFeeBps').locator('td').nth(2)).toHaveText('825');
-  // A money column is recorded as the whole money value, so its amount is read out of it.
-  await expect(field('ReserveAmount').locator('td').nth(1)).toHaveText(/"Amount": 0(\.00)?,/);
-  await expect(field('ReserveAmount').locator('td').nth(2)).toHaveText(/"Amount": 500(\.00)?,/);
+  await expect(field('ReserveAmount').locator('td').nth(1)).toHaveText('0.00');
+  await expect(field('ReserveAmount').locator('td').nth(2)).toHaveText('500.00');
   await expect(field('Name').locator('td').nth(2)).toHaveText(renamed);
 });
 
