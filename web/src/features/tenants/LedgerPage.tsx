@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   NavigationType,
   useLocation,
@@ -81,7 +81,7 @@ export function LedgerPage() {
   const [editLeaseOpen, setEditLeaseOpen] = useState(false);
   const [addLeaseOpen, setAddLeaseOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [flashId, setFlashId] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ entryId: string } | null>(null);
   // #377: the most recent post, whose issued-statement coverage the notice reports. The composer and
   // dialogs close on success, so the notice lives here; it persists until dismissed or navigation.
   const [noticeEntryId, setNoticeEntryId] = useState<string | null>(null);
@@ -99,18 +99,24 @@ export function LedgerPage() {
   const refundOptions = useRefundCheckOptions(id);
   const nothingToRefund = refundOptions.isSuccess && refundOptions.data.funds.length === 0;
 
+  useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(
+      () => setFlash((current) => (current === flash ? null : current)),
+      1600,
+    );
+    return () => window.clearTimeout(timer);
+  }, [flash]);
+
   // A successful post refetches the ledger (and the header balance/deposit) and flashes the new row —
   // the "appears without navigation" contract (P59).
   const handlePosted = useCallback(
     (entryId: string) => {
       void queryClient.invalidateQueries({ queryKey: tenantLedgerKey(id) });
       void queryClient.invalidateQueries({ queryKey: ['tenant', id] });
-      setFlashId(entryId);
+      // A repeated response for the same entry starts a fresh highlight.
+      setFlash({ entryId });
       setNoticeEntryId(entryId);
-      window.setTimeout(
-        () => setFlashId((current) => (current === entryId ? null : current)),
-        1600,
-      );
     },
     [id, queryClient],
   );
@@ -388,7 +394,7 @@ export function LedgerPage() {
             />
           </div>
         ) : (
-          <LedgerTable rows={display} flashId={flashId} rowActions={rowActions} />
+          <LedgerTable rows={display} flashId={flash?.entryId} rowActions={rowActions} />
         )}
       </Card>
 
