@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-24
+- **Last reviewed:** 2026-11-29
 
 What reviewing a Dependabot pull request takes here, read by the `dependabot` skill in a session
 and in the scheduled review. These facts apply to this repository only. How a dependency PR merges
@@ -132,11 +132,13 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
   `npm run api:generate` from `web/` with no change under `web/src/api/generated`, which is the
   `API client matches OpenAPI contract` job.
 - **A PostgreSQL major (18 to N).** Bumping the tag does not migrate data. Move every pin in
-  `Where to look` together. Locally, `./scripts/dev.ps1 reset-db` wipes the volume and
-  re-bootstraps; then apply the migrations and seed the demo org with the commands under Database
-  in `AGENTS.md`. Use `pg_dump` and a restore if local data must survive. The postgres 18 images
-  keep `PGDATA` under `/var/lib/postgresql/<major>/docker`, so the data directory changes across a
-  major and a clean reset is simplest. The Flexible Server's `version` in `database.bicep` waits
+  `Where to look` together. For a clean local reset, have the user run `./scripts/dev.ps1 reset-db`
+  or explicitly approve the agent's request. See the [reset guidance](../runbooks/local-dev.md#scripts).
+  The reset wipes and re-bootstraps the volume. Then apply migrations and seed the demo org with
+  the Database commands in `AGENTS.md`. Use `pg_dump` and a restore if local data must survive.
+  The postgres 18 images keep `PGDATA` under `/var/lib/postgresql/<major>/docker`, so the data
+  directory changes across a major and a clean reset is simplest. The Flexible Server's
+  `version` in `database.bicep` waits
   until something is deployed. Verify: the app boots, the migrations apply, and
   `check-invariants` passes on the demo org.
 - **A .NET major, once #761 lifts the ignores**, and only for a breaking change step 5 found: move

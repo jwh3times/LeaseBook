@@ -51,11 +51,19 @@ is one setting.
 - **Stop** (keeps the data volume): `./scripts/dev.ps1 down`, or `./scripts/dev.sh down` where
   PowerShell is absent. Both run `docker compose --profile full down`, stopping the database and the
   full stack together; `app-down` is the same command.
-- **Never run:** `./scripts/dev.ps1 reset-db` or `./scripts/dev.sh reset-db`,
-  `docker compose down -v`, or any `docker volume rm` or `prune` — each wipes `leasebook-pgdata`,
-  with the seeded organizations, the payment-fixture databases and the e2e template;
-  `./scripts/payment-fixture.ps1 reset` and `node scripts/stripe-sandbox-run.mjs discard <run>` —
-  each discards a fixture or a sandbox run.
+- **Ask first.** Use these commands for the cases in the linked runbooks. The user runs them
+  directly or explicitly approves the agent's request. When the [guard](guard.md#ask-commands)
+  prompts, the user approves there. Each command discards local state that the scripts cannot restore.
+  - `./scripts/dev.ps1 reset-db` or `./scripts/dev.sh reset-db` wipes `leasebook-pgdata`, including
+    the seeded organizations, payment-fixture databases, and e2e template. See the
+    [fixture refresh](../runbooks/local-dev.md#seeded-fixture-organizations) and
+    [PostgreSQL upgrade](dependabot.md#playbook) guidance.
+  - `./scripts/payment-fixture.ps1 reset` discards the selected fixture database and manifest.
+    See [Restart, reset and failure recovery](../runbooks/payment-simulation.md#restart-reset-and-failure-recovery).
+  - `node scripts/stripe-sandbox-run.mjs discard <run>` drops the named sandbox run's database copy.
+    See [Run the Stripe sandbox fixture](../runbooks/payment-simulation.md#run-the-stripe-sandbox-fixture).
+- **Never run:** `docker compose down -v`, `docker volume rm`, or Docker volume pruning. These
+  commands can wipe `leasebook-pgdata`.
 
 ## Generated-config check
 
@@ -69,7 +77,7 @@ is one setting.
 1. When the sync changed `.config/dotnet-tools.json`, run `dotnet tool restore`.
 2. When it brought new files under `src/LeaseBook.Web/Migrations/` and the local database is
    running, say so and offer the migrator-role `dotnet ef database update` from `AGENTS.md`
-   ("Database"). Never `reset-db`.
+   ("Database").
 
 ## Hook: end-session cleanup
 
