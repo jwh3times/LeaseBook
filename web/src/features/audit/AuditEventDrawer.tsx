@@ -15,7 +15,7 @@ function Value({ value }: { value: string | null }) {
   return value === null ? (
     <span className="t3">—</span>
   ) : (
-    <span className="pf-audit-value">{value}</span>
+    <span className="pf-audit-value pf-num">{value}</span>
   );
 }
 

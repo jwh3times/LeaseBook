@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LeaseBook.SharedKernel;
 using LeaseBook.SharedKernel.Tenancy;
 using LeaseBook.Web.Persistence;
 using LeaseBook.Web.Tenancy;
@@ -393,9 +394,8 @@ public sealed class AuditLogReader(AppDbContext db, IOrgContext tenant)
     }
 
     /// <summary>
-    /// A scalar as the reviewer should read it; anything structured keeps its JSON text — except a
-    /// <c>Money</c>, which is a one-field struct and would otherwise render as <c>{"Amount":1200.00}</c>
-    /// in a column a person is reading figures out of.
+    /// A scalar as the reviewer should read it. Structured values keep their JSON text, except a
+    /// serialized <see cref="Money"/>, which displays its amount with two decimal places.
     /// </summary>
     private static string? Render(JsonElement value) => value.ValueKind switch
     {
@@ -405,14 +405,31 @@ public sealed class AuditLogReader(AppDbContext db, IOrgContext tenant)
         _ => value.GetRawText(),
     };
 
-    /// <summary>The amount inside a serialized <c>Money</c>, or null when this is some other object.</summary>
+    /// <summary>Recognizes both amount-only snapshots and snapshots with Money's computed flags.</summary>
     private static string? MoneyAmount(JsonElement value)
     {
-        var properties = value.EnumerateObject().ToList();
-        return properties is [{ Name: "Amount", Value.ValueKind: JsonValueKind.Number } only]
-            ? only.Value.GetRawText()
-            : null;
+        if (!value.TryGetProperty(nameof(Money.Amount), out var amount)
+            || amount.ValueKind != JsonValueKind.Number
+            || !amount.TryGetDecimal(out var number)
+            || decimal.Round(number, 2) != number)
+        {
+            return null;
+        }
+
+        var money = new Money(number);
+        return value.EnumerateObject().Count() switch
+        {
+            1 => money.ToString(),
+            4 when HasMoneyFlag(value, nameof(Money.IsZero), money.IsZero)
+                && HasMoneyFlag(value, nameof(Money.IsNegative), money.IsNegative)
+                && HasMoneyFlag(value, nameof(Money.IsPositive), money.IsPositive) => money.ToString(),
+            _ => null,
+        };
     }
+
+    private static bool HasMoneyFlag(JsonElement value, string name, bool expected) =>
+        value.TryGetProperty(name, out var flag)
+        && flag.ValueKind == (expected ? JsonValueKind.True : JsonValueKind.False);
 
     private readonly record struct ActorIdentity(string? DisplayName, string? Email);
 }
