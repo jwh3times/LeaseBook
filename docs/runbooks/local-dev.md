@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-27
+- **Last reviewed:** 2026-11-29
 
 ## Prerequisites
 
@@ -57,6 +57,9 @@ Cross-platform helpers in `scripts/` (`dev.ps1` for Windows/pwsh, `dev.sh` for P
 | `./scripts/dev.ps1 app-up`   | Build + run the **whole product** in Docker (db → migrate → seed → app on :8082)              |
 | `./scripts/dev.ps1 app-down` | Stop the full stack, keep the data volume                                                     |
 | `./scripts/dev.ps1 app-logs` | Follow the app container's logs                                                               |
+
+Both `./scripts/dev.ps1 reset-db` and `./scripts/dev.sh reset-db` wipe the shared local volume.
+Run the reset yourself or [explicitly approve the agent's request](../agents/workspace.md#dev-stack).
 
 ## Two ways to run
 
@@ -285,11 +288,10 @@ deposit that the balance excludes, and a voided second disbursement. Staff pages
 portal show access denied to an owner.
 
 Re-running the fixture leaves existing organizations intact, so a database seeded with an older
-`portal` fixture keeps its original shape. To add missing logins such as the owners, reset the
-database with `./scripts/dev.ps1 reset-db`, apply migrations, and re-seed the fixtures you need. Like
-the other fixture
-seeders, it refuses Production. These synthetic credentials are not a customer enrollment procedure;
-production invitations and enrollment are deferred. The browser suite requires this fixture alongside
+`portal` fixture keeps its original shape. To add missing logins such as the owners, follow the
+[reset approval steps](#scripts), then apply migrations and re-seed the fixtures you need. Like
+the other fixture seeders, it refuses Production. The credentials are synthetic, and production
+invitations and enrollment are deferred. The browser suite requires this fixture alongside
 `demo` and `cutover`.
 
 The **scenario** org is provisioned post-sign-off through the real migration import path (opening

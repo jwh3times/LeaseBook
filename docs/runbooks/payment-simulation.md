@@ -3,7 +3,7 @@
 - **Audience:** Developers and test operators
 - **Status:** Implemented, non-live only
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-03
+- **Last reviewed:** 2026-11-29
 
 The simulator exercises the real Payments and Accounting path. It has no provider network client
 and cannot move real money. Production and Staging reject Simulation; live/provider configuration
@@ -142,7 +142,9 @@ seven days after it was created goes to review with the reason `outcome_overdue`
 runs. It does not return to **Processing**: a bank credit emitted for it afterwards posts nothing, and
 a payout that names it is held. Close the review, or reset the fixture.
 
-To discard all payment-fixture data, stop the API and any fixture CLI processes, then run:
+To discard all payment-fixture data, stop the API and any fixture CLI processes. Run the reset
+yourself or [explicitly approve the agent's request](../agents/workspace.md#dev-stack).
+The Stripe sandbox and stand-in reset commands below each require approval when an agent runs them.
 
 ```powershell
 ./scripts/payment-fixture.ps1 reset
@@ -355,9 +357,10 @@ Two more commands, neither of which needs the key:
 
 - `node scripts/stripe-sandbox-run.mjs list` shows the runs' copies, when each started and how its
   last `resume` ended.
-- `node scripts/stripe-sandbox-run.mjs discard <run>` drops a copy. It refuses while a host answers
-  on port 5090 or anything is connected to the copy. Payments the copy made stay at Stripe; until
-  Stripe has paid them out, the next `start` refuses to charge.
+- `node scripts/stripe-sandbox-run.mjs discard <run>` drops a copy. Run it yourself or
+  [explicitly approve the agent's request](../agents/workspace.md#dev-stack). It refuses while a host
+  answers on port 5090 or anything is connected to the copy. Payments the copy made stay at Stripe.
+  Until Stripe has paid them out, the next `start` refuses to charge.
 
 ### What to expect
 
@@ -545,9 +548,9 @@ dotnet run --project src/LeaseBook.Web --no-launch-profile -- check-invariants -
 
 It should print `all clean` for the fixture's organizations. To see the payout reconcile, import a
 statement on **Banking** as [Drive a payout](#drive-a-payout) describes for the simulator: one line
-for the bank amount on the bank date matches the payout as a group. Then stop the host and drop the
-copy with `node scripts/stripe-sandbox-run.mjs discard <run>`, so that the run leaves no database
-behind.
+for the bank amount on the bank date matches the payout as a group. Then stop the host. Run
+`node scripts/stripe-sandbox-run.mjs discard <run>` yourself or
+[explicitly approve the agent's request](../agents/workspace.md#dev-stack) to remove the copy.
 
 #### In review
 
@@ -834,8 +837,9 @@ its payout land in the next run's payout, which then goes to review, as it would
 
 ### Discard it
 
-Stop the host and the stand-in. `./scripts/payment-fixture.ps1 reset -StandIn` discards the fixture
-and makes a new one. To remove it altogether, drop the database
+Stop the host and the stand-in. Run `./scripts/payment-fixture.ps1 reset -StandIn` yourself or
+[explicitly approve the agent's request](../agents/workspace.md#dev-stack) to discard and recreate
+the fixture. To remove it altogether, drop the database
 `leasebook_payment_fixture_standin` and delete `payment-fixture-standin.local`. Neither command
 touches the simulation fixture or a sandbox fixture.
 
