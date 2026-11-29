@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { StrictMode } from 'react';
@@ -190,7 +190,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-function composerHandlers() {
+function composerHandlers(entryId = 'pay1') {
   return [
     http.get('/api/settings/banks', () =>
       HttpResponse.json([
@@ -205,13 +205,62 @@ function composerHandlers() {
       ]),
     ),
     http.get('/api/auth/csrf', () => new HttpResponse(null, { status: 204 })),
-    http.post('/api/accounting/tenants/:tenantId/payments', () =>
-      HttpResponse.json({ entryId: 'pay1' }),
-    ),
+    http.post('/api/accounting/tenants/:tenantId/payments', () => HttpResponse.json({ entryId })),
   ];
 }
 
+async function postPaymentForFlash() {
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+  await vi.waitFor(() => expect(screen.getByText('Operating Trust')).toBeInTheDocument());
+  const amount = screen.getByLabelText('Amount');
+  fireEvent.change(amount, { target: { value: '1450' } });
+  const posts = vi.mocked(trackInteraction).mock.calls.length;
+  await act(async () => {
+    fireEvent.keyDown(amount, { key: 'Enter' });
+    await vi.waitFor(() => expect(trackInteraction).toHaveBeenCalledTimes(posts + 1));
+  });
+}
+
 describe('LedgerPage', () => {
+  it('cancels the pending row flash before the browser environment is torn down', async () => {
+    server.use(detailHandler(), ledgerHandler(), ...composerHandlers('e3'));
+    const { unmount } = renderLedger();
+    const row = (await screen.findByText('Rent payment')).closest('[role="row"]');
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await postPaymentForFlash();
+    expect(row).toHaveClass('flash');
+    unmount();
+
+    // Model Vitest removing the jsdom global before the original callback runs.
+    const windowProperty = Object.getOwnPropertyDescriptor(globalThis, 'window')!;
+    try {
+      expect(Reflect.deleteProperty(globalThis, 'window')).toBe(true);
+      expect(() => vi.advanceTimersByTime(1600)).not.toThrow();
+    } finally {
+      Object.defineProperty(globalThis, 'window', windowProperty);
+    }
+  });
+
+  it('restarts the row flash when a later response names the same entry', async () => {
+    server.use(detailHandler(), ledgerHandler(), ...composerHandlers('e3'));
+    renderLedger();
+    const row = (await screen.findByText('Rent payment')).closest('[role="row"]');
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await postPaymentForFlash();
+    expect(row).toHaveClass('flash');
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    await postPaymentForFlash();
+
+    // Cross the first flash's deadline while the second flash still has time left.
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(row).toHaveClass('flash');
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(row).not.toHaveClass('flash');
+  });
+
   // #408: the palette's "Record payment → X" spends ⌘K + the pick before this page exists and
   // hands the count over in history state. The page is the seam that has to read it back out — and
   // it must open the composer even though it is not remounting.
