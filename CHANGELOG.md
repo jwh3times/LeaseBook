@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.5] - 2026-11-29
+
+### Changed
+
+- Container smoke tests now render a blank-stock refund-check sample to catch failures in the deployed image.
+
 ## [0.42.4] - 2026-11-29
 
 ### Fixed
@@ -2950,7 +2956,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.4...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.5...HEAD
+[0.42.5]: https://github.com/jwh3times/LeaseBook/compare/v0.42.4...v0.42.5
 [0.42.4]: https://github.com/jwh3times/LeaseBook/compare/v0.42.3...v0.42.4
 [0.42.3]: https://github.com/jwh3times/LeaseBook/compare/v0.42.2...v0.42.3
 [0.42.2]: https://github.com/jwh3times/LeaseBook/compare/v0.42.1...v0.42.2
