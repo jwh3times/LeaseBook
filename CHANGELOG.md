@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.7] - 2026-11-29
+
+### Fixed
+
+- Clarify when agents need explicit approval to reset the local database or payment fixtures, or to discard a Stripe sandbox run.
+
 ## [0.42.6] - 2026-11-29
 
 ### Fixed
@@ -2962,7 +2968,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.6...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.7...HEAD
+[0.42.7]: https://github.com/jwh3times/LeaseBook/compare/v0.42.6...v0.42.7
 [0.42.6]: https://github.com/jwh3times/LeaseBook/compare/v0.42.5...v0.42.6
 [0.42.5]: https://github.com/jwh3times/LeaseBook/compare/v0.42.4...v0.42.5
 [0.42.4]: https://github.com/jwh3times/LeaseBook/compare/v0.42.3...v0.42.4
