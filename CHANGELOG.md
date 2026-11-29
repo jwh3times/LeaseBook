@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.6] - 2026-11-29
+
+### Fixed
+
+- Stripe sandbox payout-review tests replay the original bank evidence across UTC midnight, preventing time-dependent CI failures.
+
 ## [0.42.5] - 2026-11-29
 
 ### Changed
@@ -2956,7 +2962,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.5...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.6...HEAD
+[0.42.6]: https://github.com/jwh3times/LeaseBook/compare/v0.42.5...v0.42.6
 [0.42.5]: https://github.com/jwh3times/LeaseBook/compare/v0.42.4...v0.42.5
 [0.42.4]: https://github.com/jwh3times/LeaseBook/compare/v0.42.3...v0.42.4
 [0.42.3]: https://github.com/jwh3times/LeaseBook/compare/v0.42.2...v0.42.3
