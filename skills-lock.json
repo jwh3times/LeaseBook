@@ -12,7 +12,7 @@
     },
     "ci-triage": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/ci-triage/SKILL.md",
       "computedHash": "839bc6894ee78567deebd18426c6445a69b992ca3f3671074430e097f389d548",
@@ -38,7 +38,7 @@
     },
     "dependabot": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/dependabot/SKILL.md",
       "computedHash": "7d401d6e5d895fa2271abf0b4da6f5dd9093f3556ea4400af6593952bc7359ed",
@@ -55,10 +55,10 @@
     },
     "docs-updater": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/docs-updater/SKILL.md",
-      "computedHash": "ddd591d8e09856dd3ef62a9fb9a717281b9d85cef0d231d7fed390dc384b1d13",
+      "computedHash": "7a27831c64dfdc89e722338ab5a984bbcdee361426053c5e621814b174fcf113",
       "installMode": "copy"
     },
     "domain-modeling": {
@@ -72,10 +72,10 @@
     },
     "end-session": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/end-session/SKILL.md",
-      "computedHash": "e6eda3e5306566b3c8f7b9a97a3a6cd31f57ec23a880689f10ba58e400061b8f",
+      "computedHash": "f94e253aedf9b65a6835ac519c453bc146728947259d921aaf515633878a41ef",
       "installMode": "copy"
     },
     "grill-me": {
@@ -107,7 +107,7 @@
     },
     "handoff": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/handoff/SKILL.md",
       "computedHash": "c9e91ae4779a4988293ee514efda67fa0934933beabc3a53ad909ec1a663903e",
@@ -133,15 +133,15 @@
     },
     "land": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/land/SKILL.md",
-      "computedHash": "033cf3986699cb35372d8e0dab1f6e0ec75379ea0df94061b34a0b60b89416bc",
+      "computedHash": "6017c54e04c8c0472a672356f3fff2070e47c812d13962523ba6c2cd8664161a",
       "installMode": "copy"
     },
     "lets-go": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/lets-go/SKILL.md",
       "computedHash": "b50039426aa17d1a88ec47db33cf8b11a8559c08690bed069f90ff9f64d7bcd9",
@@ -149,10 +149,10 @@
     },
     "open-pr": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/open-pr/SKILL.md",
-      "computedHash": "c64fc5ccacee446ad8b3ba2d2f01fd0be148c7ced0a5b71fea116a930376fdaa",
+      "computedHash": "0f9f2cb84b1e247c1b83f4753ebdde9da7d303603c43d5172030f9b7967e9b88",
       "installMode": "copy"
     },
     "prototype": {
@@ -166,10 +166,10 @@
     },
     "records-audit": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/records-audit/SKILL.md",
-      "computedHash": "26a8da02d5fd8f8b6f2662fe1b3227cd73a0279b4473f45d58068e1b89ce75c2",
+      "computedHash": "6da614e854e80f83a3cb4f79db38f905fac13041ccc4a658d223e823ed404da8",
       "installMode": "copy"
     },
     "research": {
@@ -210,7 +210,7 @@
     },
     "test-prover": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/test-prover/SKILL.md",
       "computedHash": "1965afb75d4b4b3378c584a9611ebb7b36abc797331fdfd749fb3cdde0ae534f",
@@ -218,7 +218,7 @@
     },
     "tldr": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/tldr/SKILL.md",
       "computedHash": "32df33740e9664c89d165ca5d6b5ed91224a18a241685ba5e0777018ee9c1eaf",
@@ -280,10 +280,10 @@
     },
     "what-next": {
       "source": "jwh3times/skills",
-      "commit": "d0aa2dfdb1cb503210ba9da9610dea3328a92fdf",
+      "commit": "4609834a270334f91360b7990a13125477b63eb4",
       "sourceType": "github",
       "skillPath": "skills/what-next/SKILL.md",
-      "computedHash": "b4805e021c5e7c4dc0cca4cd1ddeb045b86e40ecc759c95348ca9526b389ccad",
+      "computedHash": "fe672c6edf470cde8b3066338afb84ea5fa8d74225900c6d68432ee73abb4ba8",
       "installMode": "copy"
     },
     "wizard": {
