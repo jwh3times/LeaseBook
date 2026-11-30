@@ -48,7 +48,7 @@ public sealed class MiddlewareErrorContractTests(PostgresFixture fixture)
     {
         var ct = TestContext.Current.CancellationToken;
         var (_, client) = await AuthTestSupport.SignedInToNewOrgAsync(fixture, Roles.PMAdmin, ct);
-        const string name = "Statement glyph fixture 李明";
+        const string name = $"Statement glyph fixture {PdfGlyphFixture.Unsupported}";
         var created = await client.PostAsJsonAsync("/api/directory/owners",
             new CreateOwner(name, null, null, null, null, 0m), ct);
         created.StatusCode.ShouldBe(HttpStatusCode.OK, await created.Content.ReadAsStringAsync(ct));

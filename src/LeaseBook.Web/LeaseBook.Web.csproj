@@ -49,6 +49,9 @@
     <PackageReference Include="CsvHelper" />
   </ItemGroup>
 
+  <!-- The PDF fallback fonts behind Lato (#876): committed or fetched by pinned hash, then embedded. -->
+  <Import Project="Reporting\Fonts\PdfFonts.targets" />
+
   <ItemGroup>
     <!-- Scheduled jobs (ADR-001 / WP-11). Host-only by design: no module references the scheduler —
          a job body reaches module work through ISender exactly like an endpoint does. -->

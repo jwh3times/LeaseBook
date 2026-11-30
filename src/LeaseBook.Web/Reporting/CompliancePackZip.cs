@@ -178,7 +178,7 @@ public static class CompliancePackZip
             {
                 page.Size(PageSizes.Letter);
                 page.Margin(40);
-                page.DefaultTextStyle(TextStyle.Default.FontSize(10).FontColor(Colors.Black));
+                page.DefaultTextStyle(TextStyle.Default.FontSize(10).FontColor(Colors.Black).WithFallbacks());
 
                 page.Header().PaddingBottom(12).BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Row(row =>
                 {

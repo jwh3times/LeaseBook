@@ -416,11 +416,16 @@ public sealed class MyFeatureTests(PostgresFixture fixture)
 
 ### The production image
 
-- **The chiseled runtime image has no system fonts.** QuestPDF uses its bundled font and fails the
-  render when a glyph or font family is missing. Draw unsupported symbols as vectors (`.Svg()`).
-  The container smoke job renders the owner statement, compliance-pack cover, and blank-stock
+- **The chiseled runtime image has no system fonts.** QuestPDF draws with its bundled Lato and the
+  Arabic, Hebrew and CJK fallbacks embedded in `LeaseBook.Web.dll` (`PdfFonts`, #876), and fails the
+  render when a glyph or font family is missing. A new document's page style takes
+  `.WithFallbacks()`, or it can draw only Latin text. Draw symbols as vectors (`.Svg()`), not as
+  text. The container smoke job renders the owner statement, compliance-pack cover, and blank-stock
   refund-check alignment sample inside the image. The sample exercises the check face, stubs, and
-  MICR line.
+  MICR line, and a fallback face not embedded in the image's assembly fails every one of them.
+- **The first build on a machine downloads the CJK fonts** (about 33 MB) and checks their pinned
+  hashes, so it needs network access; later builds reuse the per-machine cache
+  (`src/LeaseBook.Web/Reporting/Fonts/README.md`).
 - **The chiseled base has no time zone database.** The Dockerfile copies `/usr/share/zoneinfo` from
   the SDK stage into the runtime image. Under Windows `InvariantGlobalization`, the host resolves
   supported zones through their Windows IDs (ADR-037).

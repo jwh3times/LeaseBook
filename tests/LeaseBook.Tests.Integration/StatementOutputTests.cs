@@ -155,12 +155,13 @@ public sealed class StatementOutputTests(PostgresFixture fixture)
     [Fact]
     public void Text_no_deployed_font_can_draw_fails_the_render_rather_than_printing_a_hole()
     {
-        // U+2713 — the very character this issue removed from the fiduciary panel. Lato has no
-        // coverage for it and system fonts are off, so no fallback can rescue it.
-        var view = BuildTestView() with { OwnerName = "Ridgeline ✓ Investments" };
+        // Neither Lato nor any bundled fallback covers the fixture, and system fonts are off, so no
+        // fallback can rescue it. (U+2713, which this test used before #876, now renders: Noto Sans
+        // CJK SC draws it.)
+        var view = BuildTestView() with { OwnerName = $"Ridgeline {PdfGlyphFixture.Unsupported} Investments" };
 
         Should.Throw<Exception>(() => StatementPdf.Render(view))
-            .Message.ShouldContain("✓");
+            .Message.ShouldContain(PdfGlyphFixture.Unsupported);
     }
 
     [Fact]
@@ -182,6 +183,8 @@ public sealed class StatementOutputTests(PostgresFixture fixture)
 
         // Fonts resolve identically in dev, CI and the chiseled runtime image.
         QuestPDF.Settings.UseSystemFonts.ShouldBeFalse();
+        // No font file found beside the app is registered: only Lato and the embedded fallbacks (#876).
+        QuestPDF.Settings.FontDiscoveryPath.ShouldBeNull();
 
         // A document with holes in it never ships.
         QuestPDF.Settings.ThrowOnMissingTextGlyphs.ShouldBeTrue();
@@ -643,7 +646,7 @@ public sealed class StatementOutputTests(PostgresFixture fixture)
     /// the database. Uses the golden figures (ending = 22,640.30) to validate the renderer.
     /// Arithmetic: 20,345.30 + 2,900.00 − 605.00 = 22,640.30 ✓
     /// </summary>
-    private static StatementView BuildTestView()
+    internal static StatementView BuildTestView()
     {
         var branding = new LeaseBook.Modules.Reporting.Contracts.PmBrandingRow(
             CompanyName: "Harbour Front PM",

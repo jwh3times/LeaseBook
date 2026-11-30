@@ -417,7 +417,7 @@ public sealed class StatementDeliveryTests(PostgresFixture fixture)
         (await AuthTestSupport.LoginAsync(client, email, ct)).Status.ShouldBe(LoginStatus.Ok);
         await client.PrimeCsrfAsync(ct);
 
-        const string name = "Owner glyph fixture 李明";
+        const string name = $"Owner glyph fixture {PdfGlyphFixture.Unsupported}";
         var created = await client.PostAsJsonAsync("/api/directory/owners",
             new CreateOwner(name, null, "owner@example.com", null, null, 0m), ct);
         created.StatusCode.ShouldBe(HttpStatusCode.OK, await created.Content.ReadAsStringAsync(ct));

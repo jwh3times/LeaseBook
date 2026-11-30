@@ -60,7 +60,7 @@ public static class RefundCheckPdf
         {
             page.Size(PageSizes.Letter);
             page.Margin(0);
-            page.DefaultTextStyle(FieldStyle);
+            page.DefaultTextStyle(FieldStyle.WithFallbacks());
             // One offset moves the whole page, so every field shifts by exactly the calibration
             // offset; anything pushed past the sheet edge is simply clipped.
             page.Content().OffsetX(dx).OffsetY(dy).Layers(layers =>
@@ -129,7 +129,7 @@ public static class RefundCheckPdf
         {
             page.Size(PageSizes.Letter);
             page.Margin(0);
-            page.DefaultTextStyle(FieldStyle);
+            page.DefaultTextStyle(FieldStyle.WithFallbacks());
             page.Content().Layers(layers =>
             {
                 layers.PrimaryLayer().Height(PageHeight).Width(PageWidth);

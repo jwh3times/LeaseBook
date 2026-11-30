@@ -21,8 +21,9 @@ namespace LeaseBook.Web.Reporting;
 internal static class QuestPdfSetup
 {
     /// <summary>
-    /// Applies the settings. Idempotent and safe to call from any thread: each assignment is a
-    /// write of the same constant, so concurrent callers cannot observe a torn configuration.
+    /// Applies the settings and registers the fallback fonts. Idempotent and safe to call from any
+    /// thread: each assignment is a write of the same constant, so concurrent callers cannot observe a
+    /// torn configuration, and <see cref="PdfFonts.EnsureRegistered"/> registers the fonts exactly once.
     /// </summary>
     internal static void Ensure()
     {
@@ -30,11 +31,18 @@ internal static class QuestPdfSetup
         // qualifies at launch. Must be set before the first document is rendered.
         QuestPDF.Settings.License = LicenseType.Community;
 
-        // Fonts come from the library's bundled Lato and nothing else. The application image is
-        // `aspnet:10.0-noble-chiseled`, which carries no fonts at all, so anything that resolved
-        // against the host font set would render one way in dev and another way in production.
-        // Off in both places is the only setting that makes those two agree.
+        // Fonts come from the library's bundled Lato and the fallbacks embedded in this assembly
+        // (PdfFonts, #876), and nothing else. The application image is `aspnet:10.0-noble-chiseled`,
+        // which carries no fonts at all, so anything that resolved against the host font set would
+        // render one way in dev and another way in production. Off in both places is the only
+        // setting that makes those two agree.
         QuestPDF.Settings.UseSystemFonts = false;
+
+        // No directory scan either. QuestPDF would otherwise register any font file it finds under the
+        // application directory, so a stray file deployed beside the app could change what a document
+        // looks like. This must be set before the first registration below, which triggers the scan.
+        QuestPDF.Settings.FontDiscoveryPath = null;
+        PdfFonts.EnsureRegistered();
 
         // Fail the render rather than emit a document with holes in it. A statement that silently
         // drops a character is worse than one that does not generate: the caller still gets a

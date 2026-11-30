@@ -59,7 +59,7 @@ public sealed class CompliancePackEndpointTests(PostgresFixture fixture)
         var setup = await SetupAsync(admin: true, ct);
         var client = await LoggedInClientAsync(setup.Email, ct);
         await FinalizeZeroReconciliationAsync(client, setup.TrustBankId, 2025, 12, ct);
-        const string bankName = "Trust glyph fixture 李明";
+        const string bankName = $"Trust glyph fixture {PdfGlyphFixture.Unsupported}";
         var renamed = await client.PutAsJsonAsync($"/api/settings/banks/{setup.TrustBankId}",
             new { name = bankName }, ct);
         renamed.StatusCode.ShouldBe(HttpStatusCode.OK, await renamed.Content.ReadAsStringAsync(ct));
