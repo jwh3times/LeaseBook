@@ -19,6 +19,15 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.42.9] - 2026-11-30
+
+### Fixed
+
+- Refund checks are verified against the bank account's current stock and print settings before
+  issuance. If the check can't render, the refund stays held and staff can retry after fixing the cause.
+- Unsupported text in a refund check, owner statement, or compliance pack now produces an actionable
+  message with a support reference.
+
 ## [0.42.8] - 2026-11-29
 
 ### Fixed
@@ -2974,7 +2983,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.8...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.9...HEAD
+[0.42.9]: https://github.com/jwh3times/LeaseBook/compare/v0.42.8...v0.42.9
 [0.42.8]: https://github.com/jwh3times/LeaseBook/compare/v0.42.7...v0.42.8
 [0.42.7]: https://github.com/jwh3times/LeaseBook/compare/v0.42.6...v0.42.7
 [0.42.6]: https://github.com/jwh3times/LeaseBook/compare/v0.42.5...v0.42.6
