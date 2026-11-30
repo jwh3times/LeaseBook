@@ -19,6 +19,23 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.0] - 2026-11-30
+
+### Added
+
+- Names in Simplified and Traditional Chinese, Japanese, Korean, Arabic and Hebrew now render in
+  owner statements, compliance-pack covers and refund checks on both pre-printed and blank stock,
+  instead of being refused as unsupported text. Arabic and Hebrew read right to left beside Latin
+  text and numbers, and shared Han characters use Simplified Chinese forms.
+
+### Changed
+
+- Text that none of the bundled fonts can draw is still refused with the actionable
+  unsupported-text message; emoji are not yet covered.
+- Arabic in a fixed-height check field, such as the payee line, prints smaller so that it fits.
+- The first build on a machine downloads the Chinese, Japanese and Korean font (about 33 MB) and
+  checks it against a pinned hash, so it needs network access; later builds reuse a local cache.
+
 ## [0.42.12] - 2026-11-30
 
 ### Changed
@@ -3001,7 +3018,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.42.12...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/jwh3times/LeaseBook/compare/v0.42.12...v0.43.0
 [0.42.12]: https://github.com/jwh3times/LeaseBook/compare/v0.42.11...v0.42.12
 [0.42.11]: https://github.com/jwh3times/LeaseBook/compare/v0.42.10...v0.42.11
 [0.42.10]: https://github.com/jwh3times/LeaseBook/compare/v0.42.9...v0.42.10
