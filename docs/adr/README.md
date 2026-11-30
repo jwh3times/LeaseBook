@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living decision index
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-20
+- **Last reviewed:** 2026-11-30
 
 An **Architecture Decision Record** captures a single significant or non-obvious engineering
 decision — the context that forced it, the choice made, and the consequences accepted — so it can be
@@ -74,8 +74,8 @@ form, write it, and add a row to the index below. When a decision is replaced, m
 | [047](ADR-047-owner-facing-description-and-internal-note.md)         | A journal entry's description is owner-facing; staff notes are separate         | Accepted                                        | 2026-09-29 |
 | [048](ADR-048-per-persona-row-level-security.md)                     | Per-persona row-level security inside the organization                          | Accepted                                        | 2026-09-29 |
 | [049](ADR-049-portal-invitations-and-enrollment.md)                  | Portal invitations bind an explicit identity before granting access             | Accepted                                        | 2026-09-30 |
-| [050](ADR-050-refund-checks.md)                                      | Refund checks post at issue and derive their status from the bank register      | Accepted                                        | 2026-10-01 |
-| [051](ADR-051-blank-stock-micr-details.md)                           | Blank-stock checks draw their own E-13B glyphs, and bank numbers are write-only | Accepted                                        | 2026-10-02 |
+| [050](ADR-050-refund-checks.md)                                      | Refund checks post at issue and derive their status from the bank register      | Accepted (amended by ADR-059)                   | 2026-10-01 |
+| [051](ADR-051-blank-stock-micr-details.md)                           | Blank-stock checks draw their own E-13B glyphs, and bank numbers are write-only | Accepted (amended by ADR-059)                   | 2026-10-02 |
 | [052](ADR-052-guarded-simulated-payment-return.md)                   | A returned simulated payment posts only as a guarded full reversal              | Accepted                                        | 2026-10-04 |
 | [053](ADR-053-processor-fees-and-batched-settlement.md)              | Processor fees stay out of the trust journal; a payout posts as one tied batch  | Accepted                                        | 2026-10-05 |
 | [054](ADR-054-stripe-sandbox-adapter.md)                             | A Stripe sandbox adapter proves the seam; a payout waits for bank evidence      | Proposed                                        | 2026-10-07 |
@@ -83,6 +83,7 @@ form, write it, and add a row to the index below. When a decision is replaced, m
 | [056](ADR-056-scenario-catalogue.md)                                 | Every journal event type and route has a scenario or a recorded exemption       | Accepted                                        | 2026-10-12 |
 | [057](ADR-057-changelog-section-per-merge.md)                        | Give every merge its own changelog section                                      | Superseded by ADR-058                           | 2026-11-03 |
 | [058](ADR-058-stamp-changelog-on-tag.md)                             | Stamp each merge's changelog section after it lands                             | Accepted                                        | 2026-11-20 |
+| [059](ADR-059-refund-check-printability.md)                          | Prove refund checks are printable before issuance commits                       | Accepted                                        | 2026-11-29 |
 
 ## Status legend
 

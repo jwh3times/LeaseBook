@@ -53,6 +53,23 @@ public sealed class CompliancePackEndpointTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task Unsupported_cover_text_refuses_the_compliance_pack_without_a_generation_audit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var setup = await SetupAsync(admin: true, ct);
+        var client = await LoggedInClientAsync(setup.Email, ct);
+        await FinalizeZeroReconciliationAsync(client, setup.TrustBankId, 2025, 12, ct);
+        const string bankName = "Trust glyph fixture 李明";
+        var renamed = await client.PutAsJsonAsync($"/api/settings/banks/{setup.TrustBankId}",
+            new { name = bankName }, ct);
+        renamed.StatusCode.ShouldBe(HttpStatusCode.OK, await renamed.Content.ReadAsStringAsync(ct));
+
+        var url = $"/api/reports/compliance-pack?bankAccountId={setup.TrustBankId}&from=2025-12-01&to=2025-12-31";
+        await PdfProblemAssertions.UnsupportedTextAsync(await client.GetAsync(url, ct), "compliance pack cover", bankName, ct);
+        (await CountPackAuditsAsync(setup.OrgId, ct)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_period_with_any_open_month_is_rejected_with_422()
     {
         var ct = TestContext.Current.CancellationToken;

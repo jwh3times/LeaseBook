@@ -381,6 +381,14 @@ export type DashboardResponse = {
     actionItems: Array<ActionItem>;
 };
 
+export type DeliveryAttemptResult = {
+    artifactId: string;
+    attemptId: string;
+    status: DeliveryEventKind;
+};
+
+export type DeliveryEventKind = number;
+
 export type DepositRegisterResponse = {
     rows: Array<DepositRegisterRow>;
 };
@@ -2902,6 +2910,15 @@ export type GetApiReportsCompliancePackData = {
     url: '/api/reports/compliance-pack';
 };
 
+export type GetApiReportsCompliancePackErrors = {
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+};
+
+export type GetApiReportsCompliancePackError = GetApiReportsCompliancePackErrors[keyof GetApiReportsCompliancePackErrors];
+
 export type GetApiReportsCompliancePackResponses = {
     /**
      * OK
@@ -2945,6 +2962,15 @@ export type GetApiStatementsByOwnerIdPdfData = {
     };
     url: '/api/statements/{ownerId}/pdf';
 };
+
+export type GetApiStatementsByOwnerIdPdfErrors = {
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+};
+
+export type GetApiStatementsByOwnerIdPdfError = GetApiStatementsByOwnerIdPdfErrors[keyof GetApiStatementsByOwnerIdPdfErrors];
 
 export type GetApiStatementsByOwnerIdPdfResponses = {
     /**
@@ -3039,12 +3065,23 @@ export type PostApiStatementsByOwnerIdDeliverData = {
     url: '/api/statements/{ownerId}/deliver';
 };
 
+export type PostApiStatementsByOwnerIdDeliverErrors = {
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+};
+
+export type PostApiStatementsByOwnerIdDeliverError = PostApiStatementsByOwnerIdDeliverErrors[keyof PostApiStatementsByOwnerIdDeliverErrors];
+
 export type PostApiStatementsByOwnerIdDeliverResponses = {
     /**
      * OK
      */
-    200: unknown;
+    200: DeliveryAttemptResult;
 };
+
+export type PostApiStatementsByOwnerIdDeliverResponse = PostApiStatementsByOwnerIdDeliverResponses[keyof PostApiStatementsByOwnerIdDeliverResponses];
 
 export type GetApiPortalOwnerSummaryData = {
     body?: never;
@@ -3601,6 +3638,19 @@ export type PostApiRefundChecksData = {
     url: '/api/refund-checks';
 };
 
+export type PostApiRefundChecksErrors = {
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+};
+
+export type PostApiRefundChecksError = PostApiRefundChecksErrors[keyof PostApiRefundChecksErrors];
+
 export type PostApiRefundChecksResponses = {
     /**
      * OK
@@ -3649,7 +3699,17 @@ export type PostApiRefundChecksByIdPdfErrors = {
      * Not Found
      */
     404: unknown;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
 };
+
+export type PostApiRefundChecksByIdPdfError = PostApiRefundChecksByIdPdfErrors[keyof PostApiRefundChecksByIdPdfErrors];
 
 export type PostApiRefundChecksByIdPdfResponses = {
     /**
@@ -3738,6 +3798,19 @@ export type PostApiRefundChecksPrintSettingsByBankAccountIdAlignmentData = {
     query?: never;
     url: '/api/refund-checks/print-settings/{bankAccountId}/alignment';
 };
+
+export type PostApiRefundChecksPrintSettingsByBankAccountIdAlignmentErrors = {
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+};
+
+export type PostApiRefundChecksPrintSettingsByBankAccountIdAlignmentError = PostApiRefundChecksPrintSettingsByBankAccountIdAlignmentErrors[keyof PostApiRefundChecksPrintSettingsByBankAccountIdAlignmentErrors];
 
 export type PostApiRefundChecksPrintSettingsByBankAccountIdAlignmentResponses = {
     /**

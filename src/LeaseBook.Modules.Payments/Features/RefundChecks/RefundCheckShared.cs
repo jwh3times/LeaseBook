@@ -36,7 +36,7 @@ public sealed class RefundCheckConflictException(string code, string message) : 
     public static RefundCheckConflictException BlankStockIncomplete() => new(
         "blank_stock_incomplete",
         "Checks on blank stock print the organization's legal name and the bank's name. " +
-        "Add the legal name in organization settings and the bank's name on this bank account, then print again.");
+        "Add the legal name in organization settings and the institution name on this bank account, then try again.");
 }
 
 internal static class RefundCheckReads

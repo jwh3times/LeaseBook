@@ -3,7 +3,7 @@
 - **Audience:** Contributors, operators, and reviewers
 - **Status:** Living accounting guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-28
+- **Last reviewed:** 2026-11-30
 
 This is the canonical public explanation of the shipped trust-accounting model, written so a
 property manager, bookkeeper, or attorney can evaluate it without reading C#. The Accounting module
@@ -199,6 +199,11 @@ the one that **holds the liability** — the deposit's exact collection bucket (
 ADR-026) or the bank holding the prepayment — never a bank the user picks. When a tenant's held funds
 sit in more than one bucket, the user chooses the bucket. The check number is part of the posted
 description (`Refund check #1043 — security deposit`), and is unique per bank account.
+
+Before the issue commits, LeaseBook renders the check using that bank account's current stock and
+print settings. A failed render leaves the funds held and the check number available. Printing is
+separate and uses the settings in effect when staff print or reprint
+([ADR-059](adr/ADR-059-refund-check-printability.md)).
 
 Until the bank pays it, the check is an outstanding withdrawal in the register; it clears and reconciles
 like any other line. A refund check is voided **from the check**, not with the generic void (which

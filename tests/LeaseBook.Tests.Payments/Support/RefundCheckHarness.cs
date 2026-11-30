@@ -120,6 +120,7 @@ internal sealed class RefundCheckHarness : IAsyncDisposable
         services.AddSingleton(LedgerAdapter);
         services.AddSingleton(sp => new CountingRefundLedger((IRefundCheckLedger)sp.GetRequiredService(LedgerAdapter)));
         services.AddSingleton<IRefundCheckLedger>(sp => sp.GetRequiredService<CountingRefundLedger>());
+        services.AddSingleton<IRefundCheckPrintability>(new PrintableRefundChecks());
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
     }
 
@@ -231,6 +232,12 @@ internal sealed class RefundCheckHarness : IAsyncDisposable
         cmd.Parameters.AddWithValue("org", orgId);
         await cmd.ExecuteNonQueryAsync(ct);
     }
+}
+
+// Host HTTP tests exercise the actual PDF verification. This harness isolates the Payments module.
+internal sealed class PrintableRefundChecks : IRefundCheckPrintability
+{
+    public Task VerifyAsync(RefundCheckView check, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>The refund-check ledger, passed through, counting the status reads Payments makes.</summary>

@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-02
 - **Deciders:** Maintainers
+- **Amended by:** [ADR-059](ADR-059-refund-check-printability.md). The issue operation also renders the check.
 
 ## Context
 
@@ -61,13 +62,14 @@ field and line ends at least 11 pt above the clear band.
 - The print offsets do not apply on blank stock. They exist to line fields up with pre-printed boxes,
   and blank stock has none; applied, they could push a field into the band, and QuestPDF cannot clip.
   Only the MICR offset moves anything, and it moves only the MICR line.
-- A print is refused with `blank_stock_incomplete` (409) while the organization's legal name or the
-  bank's name is missing. A refused print records nothing.
+- Issue and print return `blank_stock_incomplete` (409) while the organization's legal name or the
+  bank's institution name is missing. A refused issue leaves the liability held. A refused print
+  records nothing.
 - The alignment page on blank stock is a specimen marked non-negotiable and void. It carries the
   account's real transit and On-Us fields and an all-zero serial, so it can serve as the bank's test
   sample.
-- The full numbers are decrypted in Payments for the two print routes alone and go nowhere but the
-  renderer. On the page they are paths, never text.
+- The full numbers are decrypted in Payments only for the shared refund check renderer, which is
+  used at issue and print. On the page they are paths, never text.
 - Pre-printed output is unchanged. QuestPDF stamps a creation date into every file, so the bytes never
   repeat; the page's drawing operations do, and a test pins them by hash.
 
