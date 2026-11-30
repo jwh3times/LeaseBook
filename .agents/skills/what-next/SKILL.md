@@ -107,13 +107,13 @@ gh project item-list "$board_number" --owner "$board_owner" --format json --limi
 ```
 
 Items come back in the board's manual order, top first, which is what `board order` in
-`Priority order` reads. Each item's field values are keys named by the field in lower case
-(`priority`, `blocked by`); `content.number` and `content.repository` join it to an issue, and an
-item whose `content.type` is `DraftIssue` is a board draft. A deadline is the `Due` date field
-(`due`, as `YYYY-MM-DD`), or the date field `Board fields` names as the deadline: an item whose date
-is before today is **overdue**. Reading a board needs the token's `read:project` scope
-(`gh auth status`). Without it, or on any other failure, rank without the board and say so in the
-report; never stop over it.
+`Priority order` reads. Each item's field values are keys named by the field with only its first
+character lowercased (`priority`, and `blocked By` for a `Blocked By` field); `content.number` and
+`content.repository` join it to an issue, and an item whose `content.type` is `DraftIssue` is a
+board draft. A deadline is the `Due` date field (`due`, as `YYYY-MM-DD`), or the date field
+`Board fields` names as the deadline: an item whose date is before today is **overdue**. Reading a
+board needs the token's `read:project` scope (`gh auth status`). Without it, or on any other
+failure, rank without the board and say so in the report; never stop over it.
 
 **The last records audit**, which `records-audit` saves in the repository's git folder:
 

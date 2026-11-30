@@ -26,9 +26,9 @@
 // object, and exits 1 with `{ "error": ... }` on failure.
 //
 // What it handles, so no skill has to:
-//   - A field is named as the board shows it, in any case: `item-list` reports custom fields
-//     lowercased ("blocked by") and built-ins in camelCase, and a wrong accessor makes every write
-//     look failed.
+//   - A field is named as the board shows it, in any case: `item-list` lowercases only the first
+//     character of a custom field's name (`Blocked By` reads "blocked By", `ADR` reads "aDR") and
+//     gives built-ins in camelCase, and a wrong accessor makes every write look failed.
 //   - A single-select value is an option's name, matched with case, spacing and the kind of dash
 //     ignored, or a unique prefix of one (`P2` finds `P2 - Normal` on one board and `P2 — Soon` on
 //     another). Option and field ids are looked up on every run, never stored. The audit's
