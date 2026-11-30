@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.1] - 2026-11-30
+
+### Changed
+
+- The local-runs guide now says invariant globalization is set for every project in
+  `Directory.Build.props`, and that compatibility normalization folds nothing in the test host, so
+  PDF read-back tests compare exact code points.
+
 ## [0.43.0] - 2026-11-30
 
 ### Added
@@ -3018,7 +3026,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.1...HEAD
+[0.43.1]: https://github.com/jwh3times/LeaseBook/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/jwh3times/LeaseBook/compare/v0.42.12...v0.43.0
 [0.42.12]: https://github.com/jwh3times/LeaseBook/compare/v0.42.11...v0.42.12
 [0.42.11]: https://github.com/jwh3times/LeaseBook/compare/v0.42.10...v0.42.11
