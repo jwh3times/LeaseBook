@@ -155,4 +155,35 @@ test('issues, prints and voids a deposit refund check within the ≤ 4 interacti
   await page.goto(ledgerUrl);
   await expect(page.getByRole('heading', { name: 'Jasmine Carter' })).toBeVisible();
   await expect(depositHeld(page)).toHaveText(heldBefore);
+
+  // Reject unsupported text before issuing. The same check number can be used after correction.
+  await page.getByRole('button', { name: 'Refund…' }).click();
+  await expect(dialog.getByLabel('Amount')).toBeVisible();
+  if (await funds.isVisible()) {
+    await funds.getByRole('radio', { name: /Security deposit/ }).check();
+  }
+  const payee = dialog.getByLabel('Pay to the order of');
+  const retryNumber = (await number.inputValue()) || FIRST_STOCK_NUMBER;
+  await number.fill(retryNumber);
+  await dialog.getByLabel('City').fill('Asheville');
+  await dialog.getByLabel('State').fill('NC');
+  await dialog.getByLabel('ZIP').fill('28801');
+  await payee.fill('Unsupported payee ✓');
+  await dialog.getByRole('button', { name: 'Issue check' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('refund check PDF contains text');
+  await expect(dialog.getByRole('alert')).toContainText(/Reference: [a-f0-9]{32}/i);
+  await expect(number).toHaveValue(retryNumber);
+  await expect(depositHeld(page)).toHaveText(heldBefore);
+
+  await payee.fill('Jasmine Carter');
+  await dialog.getByRole('button', { name: 'Issue check' }).click();
+  await expect(issued.getByRole('status')).toContainText(`Check #${retryNumber}`);
+  await issued.getByRole('button', { name: 'Done' }).click();
+  await page.goto('/banking');
+  await page.getByRole('button', { name: /Security Deposit Trust/ }).click();
+  await checks.getByRole('button', { name: `Void check #${retryNumber}` }).click();
+  const retryVoid = page.getByRole('dialog', { name: `Void check #${retryNumber}` });
+  await retryVoid.getByLabel('Reason (internal note)').fill('e2e retry cleanup');
+  await retryVoid.getByRole('button', { name: 'Void check' }).click();
+  await expect(retryVoid).toBeHidden();
 });

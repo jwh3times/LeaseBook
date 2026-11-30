@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LeaseBook.Modules.Directory.Endpoints;
+using LeaseBook.Modules.Directory.Features.Owners;
 using LeaseBook.SharedKernel;
 using LeaseBook.Tests.Common;
 using LeaseBook.Tests.Integration.Fixtures;
@@ -40,6 +42,21 @@ public sealed class MiddlewareErrorContractTests(PostgresFixture fixture)
 {
     // A protected, non-exempt PMStaff-or-above endpoint, used as the probe for both 403 shapes.
     private const string ProtectedPath = "/api/accounting/banks/balances";
+
+    [Fact]
+    public async Task The_unsupported_statement_text_422_carries_the_contract()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (_, client) = await AuthTestSupport.SignedInToNewOrgAsync(fixture, Roles.PMAdmin, ct);
+        const string name = "Statement glyph fixture 李明";
+        var created = await client.PostAsJsonAsync("/api/directory/owners",
+            new CreateOwner(name, null, null, null, null, 0m), ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.OK, await created.Content.ReadAsStringAsync(ct));
+        var ownerId = (await created.Content.ReadFromJsonAsync<CreatedId>(ct))!.Id;
+
+        var response = await client.GetAsync($"/api/statements/{ownerId}/pdf?year=2026&month=5&basis=cash", ct);
+        await PdfProblemAssertions.UnsupportedTextAsync(response, "owner statement", name, ct);
+    }
 
     /// <summary>
     /// The cookie handler's 401 (`OnRedirectToLogin`), written by a framework event before any

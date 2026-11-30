@@ -43,7 +43,8 @@ public sealed class IssueRefundCheckValidator : AbstractValidator<IssueRefundChe
     }
 }
 
-internal sealed class IssueRefundCheckHandler(DbContext db, IOrgContext org, IRefundCheckLedger ledger)
+internal sealed class IssueRefundCheckHandler(
+    DbContext db, IOrgContext org, IRefundCheckLedger ledger, IRefundCheckPrintability printability)
     : ICommandHandler<IssueRefundCheck, RefundCheckView>
 {
     public async Task<RefundCheckView> Handle(IssueRefundCheck c, CancellationToken ct)
@@ -109,13 +110,17 @@ internal sealed class IssueRefundCheckHandler(DbContext db, IOrgContext org, IRe
             throw RefundCheckConflictException.NumberTaken();
         }
 
+        var view = (await RefundCheckReads.ViewsAsync(db, ledger, [check], ct))[0];
+        // Rendering can reject the new check. The ambient transaction rolls back both writes.
+        await printability.VerifyAsync(view, ct);
+
         // No payee data in telemetry: the check and entry ids are enough to find it.
         Activity.Current?.AddEvent(new ActivityEvent("payments.refund_check_issued", tags: new ActivityTagsCollection
         {
             { "check_id", check.Id },
             { "entry_id", check.EntryId },
         }));
-        return (await RefundCheckReads.ViewsAsync(db, ledger, [check], ct))[0];
+        return view;
     }
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

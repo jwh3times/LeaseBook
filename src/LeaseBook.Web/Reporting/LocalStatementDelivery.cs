@@ -64,8 +64,8 @@ public sealed class LocalStatementDelivery(
                 "A statement view must record when its figures were read before it can be issued.", nameof(view));
         }
 
-        // 1. Render the PDF (stateless — StatementPdf.Render is thread-safe).
-        var pdfBytes = StatementPdf.Render(view);
+        // 1. Render the PDF before writing the artifact or delivery history.
+        var pdfBytes = StatementPdf.RenderForStaff(view);
 
         // 2. Derive an immutable artifact key: UUID-v7 for collision resistance.
         var artifactId = UuidV7.NewId();

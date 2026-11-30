@@ -704,8 +704,10 @@ decided to record, while a layout dump is unbounded prose whose contents nobody 
 draw a character must fail the render rather than print a hole, which is the defect #396 was filed
 against. That thrown message does name the offending run of text, which can be document content. It is
 accepted because it is bounded to the failing run, it is the only thing that makes the fault
-actionable, and it stays server-side: the terminal handler still returns the generic 500 and its
-reference, never the message.
+actionable, and it stays server-side. [ADR-059](ADR-059-refund-check-printability.md) gives staff a
+typed `pdf_text_unsupported` (422) response for missing glyphs in refund checks, owner statements,
+and compliance packs. The handler logs the code and reference without the renderer's message. The
+terminal handler still returns a generic 500 and its reference for unexpected drawing failures.
 
 **Revisit trigger:** a statement layout fault that cannot be diagnosed from the stack trace plus the
 statement identifiers already on the error path. The response is to enable detail locally against a

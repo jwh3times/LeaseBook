@@ -1,6 +1,4 @@
 using System.Text.Json.Serialization;
-using LeaseBook.Modules.Directory.Features.BankAccounts;
-using LeaseBook.Modules.Directory.Features.Settings;
 using LeaseBook.Modules.Payments.Contracts;
 using LeaseBook.Modules.Payments.Features.RefundChecks;
 using LeaseBook.SharedKernel.Cqrs;
@@ -60,7 +58,9 @@ public sealed class RefundCheckEndpoints : IEndpointModule
             TypedResults.Ok(await sender.Send(new IssueRefundCheck(
                 body.Key, body.TenantId, body.Source, body.Amount, body.Date, body.CheckNumber, body.PayeeName,
                 body.AddressLine1, body.AddressLine2, body.City, body.State, body.PostalCode, body.Memo,
-                body.InternalNote, body.Bucket), ct)));
+                body.InternalNote, body.Bucket), ct)))
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         group.MapPost("/{id:guid}/void", async Task<Results<Ok<RefundCheckView>, NotFound>> (
             Guid id, VoidRefundCheckBody body, ISender sender, CancellationToken ct) =>
@@ -69,7 +69,7 @@ public sealed class RefundCheckEndpoints : IEndpointModule
                 : TypedResults.NotFound());
 
         group.MapPost("/{id:guid}/pdf", async Task<Results<FileContentHttpResult, NotFound>> (
-            Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
+            Guid id, ISender sender, RefundCheckDocuments documents, HttpContext http, CancellationToken ct) =>
         {
             if (await sender.Send(new RecordRefundCheckPrint(id), ct) is not { } check)
             {
@@ -77,10 +77,12 @@ public sealed class RefundCheckEndpoints : IEndpointModule
             }
 
             // A refusal while rendering rolls the request's transaction back, print record included.
-            var pdf = await RenderAsync(sender, check.BankAccountId, ToDocument(check), ct);
+            var pdf = await documents.RenderAsync(check, ct);
             http.Response.Headers.CacheControl = "no-store";
             return TypedResults.File(pdf, "application/pdf", $"refund-check-{check.CheckNumber}.pdf");
-        }).Produces(200, contentType: "application/pdf");
+        }).Produces(200, contentType: "application/pdf")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         group.MapGet("/print-settings/{bankAccountId:guid}", async (Guid bankAccountId, ISender sender, CancellationToken ct) =>
             TypedResults.Ok(await sender.Query(new GetCheckPrintSettings(bankAccountId), ct)));
@@ -102,57 +104,15 @@ public sealed class RefundCheckEndpoints : IEndpointModule
             .RequireAuthorization(AuthPolicies.RequirePMAdmin);
 
         group.MapPost("/print-settings/{bankAccountId:guid}/alignment", async (
-            Guid bankAccountId, ISender sender, HostOrgCalendar calendar, HttpContext http, CancellationToken ct) =>
+            Guid bankAccountId, RefundCheckDocuments documents, HostOrgCalendar calendar, HttpContext http, CancellationToken ct) =>
         {
             // Dated the organization's today, as a real check would be (#642).
             var sample = RefundCheckPdf.AlignmentSample(await calendar.TodayAsync(ct));
-            var pdf = await RenderAsync(sender, bankAccountId, sample, ct);
+            var pdf = await documents.RenderAsync(bankAccountId, sample, ct);
             http.Response.Headers.CacheControl = "no-store";
             return TypedResults.File(pdf, "application/pdf", "check-alignment-test.pdf");
-        }).Produces(200, contentType: "application/pdf");
-    }
-
-    /// <summary>
-    /// Renders a check or the alignment page for the bank account's stock (#474). Pre-printed stock gets the
-    /// variable fields, moved by the print offsets. Blank stock gets the whole face from the organization's
-    /// settings and the bank account, and the MICR line from the account's numbers, which go from Payments
-    /// straight into the renderer; it is refused while the legal name or the bank's name is missing.
-    /// </summary>
-    private static async Task<byte[]> RenderAsync(
-        ISender sender, Guid bankAccountId, RefundCheckDocument document, CancellationToken ct)
-    {
-        if (await sender.Query(new GetBankMicrPrint(bankAccountId), ct) is not { } micr)
-        {
-            var settings = await sender.Query(new GetCheckPrintSettings(bankAccountId), ct);
-            return RefundCheckPdf.Render(document, settings.OffsetXPoints, settings.OffsetYPoints);
-        }
-
-        var org = await sender.Query(new GetOrgSettings(), ct);
-        var bank = await sender.Query(new GetBankAccount(bankAccountId), ct);
-        if (string.IsNullOrWhiteSpace(org.LegalName) || string.IsNullOrWhiteSpace(bank?.Institution))
-        {
-            throw RefundCheckConflictException.BlankStockIncomplete();
-        }
-
-        // "18 Haywood St", "Asheville, NC 28801", "(828) 555-0142" — each part only where it was saved.
-        static string Join(string separator, params string?[] parts) =>
-            string.Join(separator, parts.Where(p => !string.IsNullOrWhiteSpace(p)));
-        var address = new[] { org.Address, Join(" ", Join(", ", org.City, org.State), org.Zip), org.Phone }
-            .Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line!).ToList();
-
-        return RefundCheckPdf.RenderBlank(document, new BlankCheckStock(org.LegalName, address, bank.Institution, micr));
-    }
-
-    internal static RefundCheckDocument ToDocument(RefundCheckView check)
-    {
-        var address = new List<string> { check.PayeeName, check.AddressLine1 };
-        if (!string.IsNullOrWhiteSpace(check.AddressLine2))
-        {
-            address.Add(check.AddressLine2);
-        }
-
-        address.Add($"{check.City}, {check.State} {check.PostalCode}");
-        return new RefundCheckDocument(check.CheckNumber, check.IssueDate, check.PayeeName, check.Amount, address,
-            check.Memo, check.Source == "deposit" ? "Security deposit refund" : "Prepaid credit refund");
+        }).Produces(200, contentType: "application/pdf")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
     }
 }

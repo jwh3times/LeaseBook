@@ -68,6 +68,8 @@ builder.Services.AddScoped<IPaymentLedger, PaymentLedgerAdapter>();
 builder.Services.AddScoped<IPaymentEligibility, PaymentEligibilityAdapter>();
 builder.Services.AddScoped<IPaymentFeeRules, PaymentFeeRulesAdapter>();
 builder.Services.AddScoped<IRefundCheckLedger, RefundCheckLedgerAdapter>();
+builder.Services.AddScoped<RefundCheckDocuments>();
+builder.Services.AddScoped<IRefundCheckPrintability>(sp => sp.GetRequiredService<RefundCheckDocuments>());
 simulation.AddProcessor(builder.Services);
 builder.Services.AddSingleton<BankEvidenceSigner>();
 builder.Services.AddSingleton<PaymentRunner>();
@@ -105,6 +107,7 @@ builder.Services.AddExceptionHandler<AccountingExceptionHandler>();
 // would turn a recoverable rejection into an opaque failure.
 builder.Services.AddExceptionHandler<OperationsExceptionHandler>();
 builder.Services.AddExceptionHandler<PaymentExceptionHandler>();
+builder.Services.AddExceptionHandler<DocumentExceptionHandler>();
 // An unreadable request (bad JSON, an unknown member on a strict DTO, a missing required parameter)
 // → a coded 400. The binder only throws for this handler to catch when ThrowOnBadRequest is on; the
 // framework enables it in Development alone and elsewhere writes a bare, bodyless 400 itself (ADR-025).

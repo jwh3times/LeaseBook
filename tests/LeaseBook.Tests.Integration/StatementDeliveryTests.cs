@@ -5,6 +5,7 @@ using LeaseBook.Modules.Directory.Features.Owners;
 using LeaseBook.Modules.Reporting.Delivery;
 using LeaseBook.Tests.Common;
 using LeaseBook.Tests.Integration.Fixtures;
+using LeaseBook.Web.Audit;
 using LeaseBook.Web.Auth;
 using LeaseBook.Web.Reporting;
 using LeaseBook.Web.Seeding;
@@ -396,6 +397,56 @@ public sealed class StatementDeliveryTests(PostgresFixture fixture)
     }
 
     // ─── POST /api/statements/{ownerId}/deliver (HTTP) ───────────────────────
+
+    [Fact]
+    public async Task Unsupported_statement_text_refuses_issuance_without_storing_an_artifact_or_delivery()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var orgId = Guid.NewGuid();
+        const string email = "unsupported-pdf@example.com";
+        await AuthTestSupport.CreateOrgAsync(fixture, orgId, "Statement PDF organization", ct);
+        await AuthTestSupport.CreateUserAsync(fixture, orgId, email, "Administrator", Roles.PMAdmin, ct);
+        var store = new RecordingArtifactStore();
+        using var factory = fixture.Api.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IArtifactStore>();
+            services.AddSingleton<IArtifactStore>(store);
+        }));
+        using var client = factory.CreateClient();
+        await client.PrimeCsrfAsync(ct);
+        (await AuthTestSupport.LoginAsync(client, email, ct)).Status.ShouldBe(LoginStatus.Ok);
+        await client.PrimeCsrfAsync(ct);
+
+        const string name = "Owner glyph fixture 李明";
+        var created = await client.PostAsJsonAsync("/api/directory/owners",
+            new CreateOwner(name, null, "owner@example.com", null, null, 0m), ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.OK, await created.Content.ReadAsStringAsync(ct));
+        var ownerId = (await created.Content.ReadFromJsonAsync<CreatedId>(ct))!.Id;
+
+        await PdfProblemAssertions.UnsupportedTextAsync(
+            await client.PostAsync($"/api/statements/{ownerId}/deliver?year=2026&month=5&basis=cash", null, ct),
+            "owner statement", name, ct);
+
+        store.Writes.ShouldBe(0);
+        foreach (var entityType in new[] { "statement_artifacts", "statement_delivery_attempts" })
+        {
+            var audit = await client.GetFromJsonAsync<AuditLogResponse>($"/api/audit/events?entityType={entityType}", ct);
+            audit!.Total.ShouldBe(0);
+        }
+    }
+
+    private sealed class RecordingArtifactStore : IArtifactStore
+    {
+        public int Writes { get; private set; }
+
+        public Task PutAsync(byte[] bytes, string key, CancellationToken ct)
+        {
+            Writes++;
+            return Task.CompletedTask;
+        }
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken ct) => Task.FromResult<byte[]?>(null);
+    }
 
     [Fact]
     public async Task Deliver_endpoint_balanced_statement_returns_200_with_queued_state()

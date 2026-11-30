@@ -18,6 +18,10 @@ namespace LeaseBook.Web.Reporting;
 /// </summary>
 public static class StatementPdf
 {
+    internal static byte[] RenderForStaff(StatementView view) => UnsupportedPdfTextException.Render(
+        () => Render(view),
+        "The owner statement PDF contains text that the available fonts cannot print. Review the names, addresses, and descriptions on the statement.");
+
     private static readonly TextStyle BrandStyle = TextStyle.Default.FontSize(18).Bold().FontColor(Colors.Grey.Darken3);
     private static readonly TextStyle SubStyle = TextStyle.Default.FontSize(10).FontColor(Colors.Grey.Medium);
     private static readonly TextStyle LabelStyle = TextStyle.Default.FontSize(10).FontColor(Colors.Grey.Darken2);

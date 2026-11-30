@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-01
 - **Deciders:** Jerry Holland
+- **Amended by:** [ADR-059](ADR-059-refund-check-printability.md). Issuance commits after the check PDF renders.
 
 ## Context
 

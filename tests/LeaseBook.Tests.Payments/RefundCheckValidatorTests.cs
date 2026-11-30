@@ -191,12 +191,11 @@ public sealed class RefundCheckValidatorTests
     [Fact]
     public void Blank_stock_missing_its_names_is_refused_with_a_code_and_what_to_do()
     {
-        // Thrown by the host's print route; the code is what the screen switches on, the message what it shows.
         var refused = RefundCheckConflictException.BlankStockIncomplete();
 
         refused.Code.ShouldBe("blank_stock_incomplete");
         refused.Message.ShouldBe("Checks on blank stock print the organization's legal name and the bank's name. " +
-            "Add the legal name in organization settings and the bank's name on this bank account, then print again.");
+            "Add the legal name in organization settings and the institution name on this bank account, then try again.");
     }
 
     [Fact]

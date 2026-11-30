@@ -1,4 +1,12 @@
+using LeaseBook.Modules.Payments.Features.RefundChecks;
+
 namespace LeaseBook.Modules.Payments.Contracts;
+
+/// <summary>Verifies a new check can render with the bank's current stock in the issue transaction.</summary>
+public interface IRefundCheckPrintability
+{
+    Task VerifyAsync(RefundCheckView check, CancellationToken ct);
+}
 
 /// <summary>A tenant's positive held balance in one bucket (deposit: bank + property + owner; prepayment: bank).</summary>
 public sealed record RefundableFunds(

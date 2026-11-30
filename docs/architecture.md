@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living architecture guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-27
+- **Last reviewed:** 2026-11-30
 
 This is the canonical public map of the system **as implemented**. It explains how the pieces fit
 together and links the decisions that shaped them without reproducing every invariant. Accepted
@@ -106,7 +106,10 @@ Refund checks use a separate `IRefundCheckLedger` port into Accounting. Accounti
 bank from the held deposit or prepayment bucket, writes the posted text, guards the void and reports
 each check's status from its bank line; Payments stores only the check record, written in the same org
 transaction as the `RefundIssued` entry. A per-organization advisory lock serializes issue ahead of
-Accounting's posting lock.
+Accounting's posting lock. The Payments issue handler calls a host port to render the full check PDF
+before committing. Print failures propagate out of the organization transaction and roll back issue
+or print history as applicable. The same renderer serves both operations
+([ADR-059](adr/ADR-059-refund-check-printability.md)).
 
 Directory does not persist snapshots of facts already owned by those sources. Tenant financial
 standing is a batch projection from Accounting's journal-derived aging and held-prepayment reads, and

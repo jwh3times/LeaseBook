@@ -6,7 +6,7 @@ namespace LeaseBook.Tests.Architecture;
 /// <summary>
 /// <c>GetBankMicrPrint</c> hands back a bank account's full routing number and On-Us field, decrypted, for
 /// the check renderer (#474, ADR-051). Every other read of those numbers carries only their last four digits,
-/// so the query is dispatched from the refund-check print routes and nowhere else.
+/// so the query is dispatched only by the shared check renderer used at issue and print.
 /// </summary>
 public sealed class BankMicrPrintCallSiteTests
 {
@@ -14,11 +14,11 @@ public sealed class BankMicrPrintCallSiteTests
 
     private static readonly string[] AllowedCallers =
     [
-        Path.Combine("src", "LeaseBook.Web", "Payments", "RefundCheckEndpoints.cs"),
+        Path.Combine("src", "LeaseBook.Web", "Payments", "RefundCheckDocuments.cs"),
     ];
 
     [Fact]
-    public void Only_the_refund_check_print_routes_read_the_full_micr_numbers()
+    public void Only_the_refund_check_renderer_reads_the_full_micr_numbers()
     {
         var offenders = RepositorySource.Current
             .CodeFilesUnder("src")
@@ -29,7 +29,7 @@ public sealed class BankMicrPrintCallSiteTests
 
         offenders.ShouldBeEmpty(
             "GetBankMicrPrint returns the full, decrypted MICR numbers and is restricted to the refund-check " +
-            "print routes; anything else reads the masked GetBankMicrDetails view" +
+            "renderer; anything else reads the masked GetBankMicrDetails view" +
             (offenders.Count == 0 ? "" : Environment.NewLine + string.Join(Environment.NewLine, offenders)));
     }
 

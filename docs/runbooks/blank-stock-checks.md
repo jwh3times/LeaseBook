@@ -3,7 +3,7 @@
 - **Audience:** Administrators and operators who print refund checks
 - **Status:** Implemented; each bank account's approval by its bank is an operator gate
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-10-02
+- **Last reviewed:** 2026-11-30
 
 On blank check stock LeaseBook prints the whole check: the organization, the words "Trust Account",
 the bank, the check number, the payee and amount fields, and the MICR line along the bottom edge.
@@ -51,8 +51,10 @@ An administrator does each step.
 
    Saved numbers are never shown again, only their last four digits. To correct one, type it again.
 
-Until both the legal name and the bank's name are saved, printing a check or the alignment page on
-this account is refused with `blank_stock_incomplete`, and nothing is recorded as printed.
+Until both the legal name and the institution name are saved, issuing a refund check, printing a
+check, and printing the alignment page are refused with `blank_stock_incomplete`. A refused issue
+leaves the liability held, and a refused print leaves the print history intact. If an issued check
+fails to print after a settings change, correct the settings and retry that check.
 
 The print offsets in the same dialog apply only to pre-printed stock. On blank stock they do nothing,
 because there are no pre-printed boxes to line up with.

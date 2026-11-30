@@ -1,0 +1,51 @@
+# ADR-059: Prove refund checks are printable before issuance commits
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Deciders:** Jerry Holland
+- **Amends:** [ADR-050](ADR-050-refund-checks.md) and [ADR-051](ADR-051-blank-stock-micr-details.md).
+  Issuing a new check requires a successful render with the current stock.
+
+## Context
+
+[ADR-050](ADR-050-refund-checks.md) posts a refund check at issue and treats printing as a separate
+action. Issue [#646](https://github.com/jwh3times/LeaseBook/issues/646) exposed a gap between those
+steps. A check can post even when its PDF cannot render. Missing glyphs and incomplete blank-stock
+settings are two ways this can happen. Name validation alone would miss text such as check memos,
+mailing addresses, and the institution name on blank stock.
+
+## Decision
+
+Before a new refund check's issue transaction commits, render the full PDF using the actual check
+number, printable text, and current stock and settings for the bank account Accounting derives from
+the held liability. If setup is incomplete or rendering fails, roll back the check and journal
+posting together. The liability remains held. Printing is a separate action and uses the current
+settings, so printability is verified at issue and again when staff print or reprint. Existing
+issued checks use the same print path. Staff can correct print settings and retry, or use the
+existing void-and-reissue workflow to correct the payee.
+
+Keep names as entered and keep [ADR-025](ADR-025-error-contract-and-observability.md)'s missing-glyph
+guard. For unsupported text, identify the blocked document and, when reliably known, the affected
+field. Include a support reference. Keep the source text in its record and raw renderer diagnostics
+out of the response.
+
+The issuance safeguard and actionable errors are the first slice. [#876](https://github.com/jwh3times/LeaseBook/issues/876)
+will add bundled fallback fonts for
+Simplified and Traditional Chinese, Japanese, Korean, Arabic, and Hebrew, with Simplified Chinese
+glyph forms for shared Han characters in untagged text. Verify the rendered output for owner
+statements, the compliance pack cover, and both refund-check formats. Emoji coverage is deferred.
+The text fonts are separate from the MICR geometry in [ADR-051](ADR-051-blank-stock-micr-details.md).
+Previously issued statements still use their immutable artifacts under
+[ADR-040](ADR-040-statement-delivery-history.md).
+
+## Consequences
+
+Issuance does a full render within its transaction. The resulting PDF is used for verification.
+The separate print request renders again and records printing. Configuration changes after issue
+can still stop a later print with an actionable error.
+
+## Revisit trigger
+
+Reopen this decision if production measurements show that rendering holds the issuance transaction
+long enough to cause timeouts, or if a customer needs language-specific forms for shared Han
+characters on financial documents.

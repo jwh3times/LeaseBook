@@ -8,6 +8,8 @@ using LeaseBook.Tests.Integration.Fixtures;
 using LeaseBook.Web.Auth;
 using LeaseBook.Web.Reporting;
 using LeaseBook.Web.Seeding;
+using QuestPDF.Drawing.Exceptions;
+using QuestPDF.Fluent;
 using Shouldly;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
@@ -159,6 +161,18 @@ public sealed class StatementOutputTests(PostgresFixture fixture)
 
         Should.Throw<Exception>(() => StatementPdf.Render(view))
             .Message.ShouldContain("✓");
+    }
+
+    [Fact]
+    public void A_missing_font_family_stays_an_unexpected_drawing_failure()
+    {
+        QuestPdfSetup.Ensure();
+        var document = Document.Create(container => container.Page(page =>
+            page.Content().Text("LeaseBook PDF test").FontFamily("LeaseBook deliberately unavailable test font")));
+
+        Should.Throw<DocumentDrawingException>(() => UnsupportedPdfTextException.Render(
+            () => document.GeneratePdf(), "The owner statement contains unsupported text."))
+            .Message.ShouldContain("uses font families that are not available");
     }
 
     [Fact]

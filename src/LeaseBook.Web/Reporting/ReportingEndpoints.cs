@@ -170,7 +170,9 @@ public sealed class ReportingEndpoints : IEndpointModule
 
                     var company = (await branding.GetAsync(ct)).CompanyName ?? "Property Manager";
                     var generatedAt = DateTime.UtcNow;
-                    var bytes = CompliancePackZip.Render(pack, company, generatedAt);
+                    var bytes = UnsupportedPdfTextException.Render(
+                        () => CompliancePackZip.Render(pack, company, generatedAt),
+                        "The compliance pack cover contains text that the available fonts cannot print. Review the organization branding and trust account name.");
 
                     db.Set<AuditEvent>().Add(new AuditEvent
                     {
@@ -186,7 +188,9 @@ public sealed class ReportingEndpoints : IEndpointModule
                     var fileName = $"compliance-pack-{bankAccountId:N}-{from:yyyyMMdd}-{to:yyyyMMdd}.zip";
                     return Results.File(bytes, "application/zip", fileName);
                 })
-            .RequireAuthorization("RequirePMAdmin");
+            .RequireAuthorization("RequirePMAdmin")
+            .Produces(200, contentType: "application/zip")
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         // GET /api/statements/{ownerId}?propertyId=&year=&month=&basis=
         // Always returns 200 with zero figures for an owner with no journal activity in the period
@@ -217,10 +221,12 @@ public sealed class ReportingEndpoints : IEndpointModule
                     var views = await assembler.BuildAsync(
                         [ownerId], propertyId, resolvedYear, resolvedMonth, resolvedBasis, ct);
 
-                    var bytes = StatementPdf.Render(views[0]);
+                    var bytes = StatementPdf.RenderForStaff(views[0]);
                     var fileName = $"statement-{ownerId:N}-{resolvedYear}-{resolvedMonth:D2}-{resolvedBasis}.pdf";
                     return Results.File(bytes, "application/pdf", fileName);
-                });
+                })
+            .Produces(200, contentType: "application/pdf")
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         // GET /api/statements/{ownerId}/csv?propertyId=&year=&month=&basis=
         group.MapGet("/statements/{ownerId:guid}/csv",
@@ -338,7 +344,9 @@ public sealed class ReportingEndpoints : IEndpointModule
                                 ["variance"] = ex.Variance,
                             });
                     }
-                });
+                })
+            .Produces<DeliveryAttemptResult>()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
     }
 
     // ─── helper: enumerate the (year, month) pairs a from..to range spans (inclusive) ─────

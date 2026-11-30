@@ -33,7 +33,7 @@ public sealed record BankMicrPrint(BankMicrNumbers Numbers, decimal MicrOffsetXP
 
 /// <summary>
 /// The MICR details a check print needs (#474): null for an account on pre-printed stock, whose stock already
-/// carries its MICR line. Only the host's print routes dispatch it, and only into the renderer.
+/// carries its MICR line. Only the shared refund-check renderer dispatches it.
 /// </summary>
 public sealed record GetBankMicrPrint(Guid BankAccountId) : IQuery<BankMicrPrint?>;
 

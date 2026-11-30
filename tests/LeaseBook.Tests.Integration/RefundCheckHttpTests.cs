@@ -212,6 +212,102 @@ public sealed class RefundCheckHttpTests(PostgresFixture fixture)
         await ShouldBeProblemAsync(response, HttpStatusCode.BadRequest, "validation_failed", ct);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unsupported_payee_text_rolls_back_issuance(bool blankStock)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var setup = await SetupAsync(ct);
+        var staff = await LoggedInClientAsync(setup.StaffEmail, ct);
+        if (blankStock)
+        {
+            var admin = await LoggedInClientAsync(await CreateUserAsync(setup.OrgId, "admin", Roles.PMAdmin, ct), ct);
+            await SelectBlankStockAsync(admin, setup.DepositBankId, ct);
+            await CompleteBlankStockSettingsAsync(admin, setup.DepositBankId, ct);
+        }
+        var body = Body(setup, 1043);
+        const string payee = "Payee glyph fixture 李明";
+
+        var refusal = await staff.PostAsJsonAsync("/api/refund-checks", body with { PayeeName = payee }, ct);
+        await PdfProblemAssertions.UnsupportedTextAsync(refusal, "refund check", payee, ct);
+        await CheckStillHeldAsync(staff, setup, ct);
+
+        var issued = await PostOkAsync<RefundCheckView>(staff, "/api/refund-checks", body, ct);
+        issued.PrintCount.ShouldBe(0);
+        (await staff.PostAsync($"/api/refund-checks/{issued.Id}/pdf", null, ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Incomplete_blank_stock_rolls_back_issuance_and_the_same_request_can_be_retried(bool missingLegalName)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var setup = await SetupAsync(ct);
+        var staff = await LoggedInClientAsync(setup.StaffEmail, ct);
+        var admin = await LoggedInClientAsync(await CreateUserAsync(setup.OrgId, "admin", Roles.PMAdmin, ct), ct);
+        await SelectBlankStockAsync(admin, setup.DepositBankId, ct);
+        if (missingLegalName)
+        {
+            await SaveBankInstitutionAsync(admin, setup.DepositBankId, ct);
+        }
+        else
+        {
+            await SaveOrgLegalNameAsync(admin, ct);
+        }
+
+        const string issueUrl = "/api/refund-checks";
+        var body = Body(setup, 1043);
+        var refusal = await staff.PostAsJsonAsync(issueUrl, body, ct);
+        await ShouldBeProblemAsync(refusal, HttpStatusCode.Conflict, "blank_stock_incomplete", ct);
+        await CheckStillHeldAsync(staff, setup, ct);
+
+        await CompleteBlankStockSettingsAsync(admin, setup.DepositBankId, ct);
+
+        var issued = await PostOkAsync<RefundCheckView>(staff, issueUrl, body, ct);
+        issued.PrintCount.ShouldBe(0);
+        (await staff.PostAsync($"{issueUrl}/{issued.Id}/pdf", null, ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PostOkAsync<RefundCheckView>(staff, issueUrl, body, ct)).Id.ShouldBe(issued.Id);
+    }
+
+    private static async Task SelectBlankStockAsync(HttpClient admin, Guid bankId, CancellationToken ct)
+    {
+        var saved = await admin.PutAsJsonAsync($"/api/refund-checks/micr/{bankId}", new
+        {
+            stockKind = "blank",
+            routingNumber = "111000012",
+            onUsAccountNumber = "123456789U",
+            micrOffsetXPoints = 0m,
+            micrOffsetYPoints = 0m,
+        }, ct);
+        saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(ct));
+    }
+
+    private static async Task CompleteBlankStockSettingsAsync(HttpClient admin, Guid bankId, CancellationToken ct)
+    {
+        await SaveOrgLegalNameAsync(admin, ct);
+        await SaveBankInstitutionAsync(admin, bankId, ct);
+    }
+
+    private static async Task SaveOrgLegalNameAsync(HttpClient admin, CancellationToken ct) =>
+        (await admin.PutAsJsonAsync("/api/settings/org", new { legalName = "Blue Ridge Property Management LLC" }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+    private static async Task SaveBankInstitutionAsync(HttpClient admin, Guid bankId, CancellationToken ct) =>
+        (await admin.PutAsJsonAsync($"/api/settings/banks/{bankId}",
+            new { name = "Deposit Trust", institution = "First Mountain Bank" }, ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+    private static async Task CheckStillHeldAsync(HttpClient staff, Setup setup, CancellationToken ct)
+    {
+        var checks = await GetAsync<CheckPage>(staff, $"/api/refund-checks?tenantId={setup.TenantId}", ct);
+        checks.Items.ShouldBeEmpty();
+        var funds = await GetAsync<RefundCheckOptions>(staff, $"/api/refund-checks/options?tenantId={setup.TenantId}", ct);
+        funds.Funds.ShouldHaveSingleItem().Held.ShouldBe(1450m);
+        var register = await GetAsync<RegisterResponse>(staff, $"/api/accounting/banks/{setup.DepositBankId}/register", ct);
+        register.Rows.ShouldNotContain(row => row.Withdrawal > 0m);
+    }
+
     [Fact]
     public async Task A_blank_stock_account_prints_its_own_face_and_micr_line_once_it_has_what_the_face_needs()
     {
@@ -223,7 +319,8 @@ public sealed class RefundCheckHttpTests(PostgresFixture fixture)
         var setup = await SetupAsync(ct);
         var staff = await LoggedInClientAsync(setup.StaffEmail, ct);
         var admin = await LoggedInClientAsync(await CreateUserAsync(setup.OrgId, "admin", Roles.PMAdmin, ct), ct);
-        var issued = await PostOkAsync<RefundCheckView>(staff, "/api/refund-checks", Body(setup, 1043), ct);
+        var body = Body(setup, 1043);
+        var issued = await PostOkAsync<RefundCheckView>(staff, "/api/refund-checks", body, ct);
 
         var saved = await admin.PutAsJsonAsync($"/api/refund-checks/micr/{setup.DepositBankId}", new
         {
@@ -284,6 +381,15 @@ public sealed class RefundCheckHttpTests(PostgresFixture fixture)
         PdfText(await specimen.Content.ReadAsByteArrayAsync(ct)).ShouldContain("SPECIMEN");
         (await GetAsync<CheckPage>(staff, $"/api/refund-checks?tenantId={setup.TenantId}", ct)).Items
             .ShouldHaveSingleItem().PrintCount.ShouldBe(1);
+
+        const string renamedInstitution = "Bank glyph fixture 李明";
+        (await admin.PutAsJsonAsync($"/api/settings/banks/{setup.DepositBankId}",
+            new { name = "Deposit Trust", institution = renamedInstitution }, ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var rejectedPrint = await staff.PostAsync($"/api/refund-checks/{issued.Id}/pdf", null, ct);
+        await PdfProblemAssertions.UnsupportedTextAsync(rejectedPrint, "blank-stock refund check", renamedInstitution, ct);
+        var retained = await PostOkAsync<RefundCheckView>(staff, "/api/refund-checks", body, ct);
+        retained.Id.ShouldBe(issued.Id);
+        retained.PrintCount.ShouldBe(1);
 
         // Back on pre-printed stock it prints as before, the stock carrying the face.
         (await admin.PutAsJsonAsync($"/api/refund-checks/micr/{setup.DepositBankId}",
