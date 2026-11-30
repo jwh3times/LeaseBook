@@ -3,7 +3,7 @@
 - **Audience:** Contributors, maintainers, and the external compliance reviewer
 - **Status:** Draft — pending external GLBA/NCREC compliance review
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-09-22
+- **Last reviewed:** 2026-11-30
 
 > **Draft status.** This document is engineering-authored and **not yet accepted**. What blocks
 > acceptance is the external trust-accounting and privacy compliance review — the NCREC-facing review
@@ -171,9 +171,10 @@ PostgreSQL data above for the retention window.
   store with ASP.NET Data Protection, above the database's own at-rest encryption.
 - **Live —** a bank account's routing number and On-Us field (which carries the account number),
   held for printing checks on blank stock, are encrypted with ASP.NET Data Protection under their own
-  purpose. Every read returns their last four digits only; they are decrypted solely to draw the MICR
-  line of a printed blank-stock check or specimen, which carries them as any check does. Only an
-  administrator may change them, and audit rows record that they changed without the values
+  purpose. The MICR settings API returns only their last four digits. The shared refund-check renderer
+  uses the decrypted values solely to draw the MICR line during issuance verification or when
+  rendering a check or alignment specimen for printing. Only an administrator may change these
+  values, and audit rows record the change without including them
   ([ADR-051](../adr/ADR-051-blank-stock-micr-details.md)).
 - **Live —** the Data Protection keyring itself persists to PostgreSQL rather than to a container
   filesystem, and is wrapped by a Key Vault key wherever deployment configuration names one, so the
