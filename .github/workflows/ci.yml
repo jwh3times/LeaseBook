@@ -733,6 +733,9 @@ jobs:
       # that let #396 ship blank statement marks. With QuestPDF's glyph and font-family guards pinned
       # on (`QuestPdfSetup`), anything the image cannot supply fails the render as a 5xx, so "a real
       # PDF came back out of the container" is enough to catch the class without inspecting it.
+      # That includes the embedded fallback fonts (#876): the first render of any document registers
+      # every face and throws on one not embedded in the assembly, so each render below fails without
+      # them.
       # Logs in exactly as the SPA does (antiforgery cookie echoed as X-XSRF-TOKEN), then renders
       # all three QuestPDF documents from the demo org the `seed` service loaded: the golden O5
       # statement for May 2026 (cash basis), the compliance-pack cover for Operating Trust in April

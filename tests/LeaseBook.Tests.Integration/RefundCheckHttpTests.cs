@@ -227,7 +227,7 @@ public sealed class RefundCheckHttpTests(PostgresFixture fixture)
             await CompleteBlankStockSettingsAsync(admin, setup.DepositBankId, ct);
         }
         var body = Body(setup, 1043);
-        const string payee = "Payee glyph fixture 李明";
+        const string payee = $"Payee glyph fixture {PdfGlyphFixture.Unsupported}";
 
         var refusal = await staff.PostAsJsonAsync("/api/refund-checks", body with { PayeeName = payee }, ct);
         await PdfProblemAssertions.UnsupportedTextAsync(refusal, "refund check", payee, ct);
@@ -382,7 +382,7 @@ public sealed class RefundCheckHttpTests(PostgresFixture fixture)
         (await GetAsync<CheckPage>(staff, $"/api/refund-checks?tenantId={setup.TenantId}", ct)).Items
             .ShouldHaveSingleItem().PrintCount.ShouldBe(1);
 
-        const string renamedInstitution = "Bank glyph fixture 李明";
+        const string renamedInstitution = $"Bank glyph fixture {PdfGlyphFixture.Unsupported}";
         (await admin.PutAsJsonAsync($"/api/settings/banks/{setup.DepositBankId}",
             new { name = "Deposit Trust", institution = renamedInstitution }, ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var rejectedPrint = await staff.PostAsync($"/api/refund-checks/{issued.Id}/pdf", null, ct);

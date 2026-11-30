@@ -1,0 +1,65 @@
+<Project>
+  <!--
+    The PDF fallback fonts (#876, ADR-059), embedded in LeaseBook.Web.dll so every render path sees the
+    same fonts in dev, CI and the chiseled image. QuestPdfSetup registers them; README.md beside this
+    file records where each one comes from.
+
+    The Arabic and Hebrew faces are small and committed here. The two Noto Sans CJK SC faces are about
+    16 MB each, so they are fetched at build time from a pinned commit instead and checked against a
+    pinned SHA-256 before they are embedded. A download is cached once per machine, keyed by its hash,
+    so worktrees and repeated builds reuse it. Set LeaseBookPdfFontCache to move the cache.
+  -->
+  <PropertyGroup>
+    <LeaseBookPdfFontCache Condition="'$(LeaseBookPdfFontCache)' == '' and '$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))' != ''">$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))/LeaseBook/pdf-fonts</LeaseBookPdfFontCache>
+    <LeaseBookPdfFontCache Condition="'$(LeaseBookPdfFontCache)' == ''">$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)pdf-fonts</LeaseBookPdfFontCache>
+    <!-- A property of its own: a -p:LeaseBookPdfFontCache=… override is global, so reassigning that
+         property here would be silently ignored and a path without a trailing slash would run into
+         the hash folder's name. -->
+    <_LeaseBookPdfFontDir>$([MSBuild]::EnsureTrailingSlash('$(LeaseBookPdfFontCache)'))</_LeaseBookPdfFontDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <LeaseBookCommittedPdfFont Include="$(MSBuildThisFileDirectory)NotoSansArabic-Regular.ttf;$(MSBuildThisFileDirectory)NotoSansArabic-Bold.ttf;$(MSBuildThisFileDirectory)NotoSansHebrew-Regular.ttf;$(MSBuildThisFileDirectory)NotoSansHebrew-Bold.ttf" />
+    <EmbeddedResource Include="@(LeaseBookCommittedPdfFont)" LogicalName="LeaseBook.Web.Reporting.Fonts.%(Filename)%(Extension)" />
+    <!-- The SIL Open Font License travels with the fonts it covers. -->
+    <None Update="$(MSBuildThisFileDirectory)*-OFL.txt" Link="licenses/fonts/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+
+    <!-- Noto Sans CJK SC 2.004 (tag Sans2.004). -->
+    <LeaseBookDownloadedPdfFont Include="NotoSansCJKsc-Regular.otf">
+      <Url>https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf</Url>
+      <Sha256>2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b</Sha256>
+    </LeaseBookDownloadedPdfFont>
+    <LeaseBookDownloadedPdfFont Include="NotoSansCJKsc-Bold.otf">
+      <Url>https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Bold.otf</Url>
+      <Sha256>b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a</Sha256>
+    </LeaseBookDownloadedPdfFont>
+  </ItemGroup>
+
+  <!-- Design-time builds (IDEs, dotnet format) compile nothing, so they skip the download. -->
+  <Target Name="LeaseBookFetchPdfFonts" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_LeaseBookPdfFont Include="@(LeaseBookDownloadedPdfFont->'$(_LeaseBookPdfFontDir)%(Sha256)/%(Identity)')" />
+    </ItemGroup>
+
+    <DownloadFile Condition="!Exists('%(_LeaseBookPdfFont.FullPath)')"
+                  SourceUrl="%(_LeaseBookPdfFont.Url)"
+                  DestinationFolder="%(_LeaseBookPdfFont.RootDir)%(_LeaseBookPdfFont.Directory)"
+                  DestinationFileName="%(_LeaseBookPdfFont.Filename)%(_LeaseBookPdfFont.Extension)"
+                  Retries="3"
+                  RetryDelayMilliseconds="2000" />
+
+    <!-- Checked on every build, not only after a download, so a corrupted cache can never be embedded. -->
+    <GetFileHash Files="@(_LeaseBookPdfFont)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_LeaseBookHashedPdfFont" />
+    </GetFileHash>
+    <!-- MSBuild compares strings ignoring case, so the task's upper-case hex matches the pinned value. -->
+    <Delete Files="@(_LeaseBookHashedPdfFont)" Condition="'%(FileHash)' != '%(Sha256)'" />
+    <Error Condition="'%(_LeaseBookHashedPdfFont.FileHash)' != '%(_LeaseBookHashedPdfFont.Sha256)'"
+           Text="PDF font %(_LeaseBookHashedPdfFont.Filename)%(_LeaseBookHashedPdfFont.Extension) from %(_LeaseBookHashedPdfFont.Url) has SHA-256 %(_LeaseBookHashedPdfFont.FileHash), not the pinned %(_LeaseBookHashedPdfFont.Sha256). The cached copy was deleted; build again to download it afresh. If the mismatch repeats, the source changed: do not update the pin without reviewing the new file." />
+
+    <ItemGroup>
+      <EmbeddedResource Include="@(_LeaseBookHashedPdfFont)" LogicalName="LeaseBook.Web.Reporting.Fonts.%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

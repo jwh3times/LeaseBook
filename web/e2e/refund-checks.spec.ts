@@ -168,7 +168,8 @@ test('issues, prints and voids a deposit refund check within the ≤ 4 interacti
   await dialog.getByLabel('City').fill('Asheville');
   await dialog.getByLabel('State').fill('NC');
   await dialog.getByLabel('ZIP').fill('28801');
-  await payee.fill('Unsupported payee ✓');
+  // U+13000, a hieroglyph no bundled PDF font draws (#876: Noto Sans CJK SC now draws ✓).
+  await payee.fill('Unsupported payee \u{13000}');
   await dialog.getByRole('button', { name: 'Issue check' }).click();
   await expect(dialog.getByRole('alert')).toContainText('refund check PDF contains text');
   await expect(dialog.getByRole('alert')).toContainText(/Reference: [a-f0-9]{32}/i);

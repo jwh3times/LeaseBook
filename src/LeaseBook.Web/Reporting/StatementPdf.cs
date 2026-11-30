@@ -83,7 +83,7 @@ public static class StatementPdf
             {
                 page.Size(PageSizes.Letter);
                 page.Margin(40);
-                page.DefaultTextStyle(TextStyle.Default.FontSize(10).FontColor(Colors.Black));
+                page.DefaultTextStyle(TextStyle.Default.FontSize(10).FontColor(Colors.Black).WithFallbacks());
 
                 page.Header().Element(c => ComposeHeader(c, view));
                 page.Content().Element(c => ComposeBody(c, view));

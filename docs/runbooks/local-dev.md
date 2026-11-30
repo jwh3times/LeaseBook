@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-29
+- **Last reviewed:** 2026-11-30
 
 ## Prerequisites
 
@@ -89,6 +89,12 @@ dotnet test --project tests/LeaseBook.Tests.Integration/LeaseBook.Tests.Integrat
 dotnet test --project <proj> --filter-class '*OrgIsolationTests'                            # one class
 dotnet test --project <proj> --filter-method '*Reads_under_an_org_context_see_only_that_orgs_rows'  # one method
 ```
+
+The first build on a machine, or in a fresh image build, downloads the two Noto Sans CJK PDF fonts
+(about 33 MB) and fails unless they match their pinned hashes, so it needs network access. Later
+builds reuse a per-machine cache; the
+[PDF fonts README](../../src/LeaseBook.Web/Reporting/Fonts/README.md) says where it lives and how to
+move it.
 
 Regenerate the API client from `web/` with `npm run api:generate`; it emits the contract itself.
 

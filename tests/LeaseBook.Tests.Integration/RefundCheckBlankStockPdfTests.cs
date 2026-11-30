@@ -61,6 +61,8 @@ public sealed class RefundCheckBlankStockPdfTests
         { "check", 0, 0 }, { "check", -18, -18 }, { "check", 18, 18 }, { "check", -18, 18 }, { "check", 18, -18 },
         { "longest", 0, 0 }, { "longest", 18, 18 }, { "longest", -18, -18 },
         { "specimen", 0, 0 }, { "specimen", 18, 18 }, { "specimen", -18, -18 },
+        // #876: text in the fallback fonts, whose taller line metrics and Type3 CJK glyphs are the risk.
+        { "scripts", 0, 0 }, { "scripts", 18, 18 }, { "scripts", -18, -18 },
     };
 
     [Theory]
@@ -70,10 +72,11 @@ public sealed class RefundCheckBlankStockPdfTests
         var check = kind switch
         {
             "longest" => Longest,
+            "scripts" => Scripts,
             "specimen" => RefundCheckPdf.AlignmentSample(new DateOnly(2026, 3, 2)),
             _ => Check,
         };
-        var stock = (kind == "longest" ? LongestStock : Stock) with
+        var stock = kind switch { "longest" => LongestStock, "scripts" => ScriptsStock, _ => Stock } with
         {
             Micr = Stock.Micr with { MicrOffsetXPoints = micrOffsetX, MicrOffsetYPoints = micrOffsetY },
         };
@@ -128,6 +131,21 @@ public sealed class RefundCheckBlankStockPdfTests
         Stock.ToString().ShouldNotContain("111000012");
         Stock.ToString().ShouldNotContain("123456789");
     }
+
+    // Every fallback script in every face field above the band, the memo closest to it included.
+    private static readonly RefundCheckDocument Scripts = Check with
+    {
+        PayeeName = "محمد حسن",
+        AddressLines = ["陳美玲", "Apt 12 דוד כהן 3", "山田さくら", "김민준"],
+        Memo = "Unit 4B محمد حسن 2026",
+    };
+
+    private static readonly BlankCheckStock ScriptsStock = Stock with
+    {
+        OrganizationName = "王晓明 Property LLC",
+        OrganizationAddress = ["김민준 18 Haywood St", "דוד כהן", "محمد حسن"],
+        BankName = "陳美玲 Bank",
+    };
 
     private static readonly RefundCheckDocument Longest = Check with
     {
