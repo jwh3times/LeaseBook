@@ -30,8 +30,11 @@ them from the commit the `Sans2.004` tag names
 (`523d033d6cb47f4a80c58a35753646f5c3608a78`) and fails unless each matches its pinned hash. A copy
 is cached once per machine, in a folder named for its hash under
 `%LOCALAPPDATA%\LeaseBook\pdf-fonts` (`~/.local/share/LeaseBook/pdf-fonts` on Linux), so worktrees
-and rebuilds reuse it. Set the `LeaseBookPdfFontCache` MSBuild property or environment variable to
-move it. A first build on a machine needs network access to `raw.githubusercontent.com`.
+and rebuilds reuse it (an image build caches them inside its SDK stage, so each fresh image build
+downloads them again). Where the system reports no local application data folder, the cache falls
+back to `obj/pdf-fonts` in the project. Set the `LeaseBookPdfFontCache` MSBuild property or
+environment variable to move it. A first build on a machine needs network access to
+`raw.githubusercontent.com`.
 
 A cached copy is re-hashed on every build. One that no longer matches is deleted and the build
 fails; building again downloads it afresh. If the mismatch repeats, the source has changed: review
