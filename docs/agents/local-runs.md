@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-27
+- **Last reviewed:** 2026-11-30
 
 How to run builds, tests and gates on a development machine without a false green. The core
 commands are in `AGENTS.md` and the complete reference is
@@ -171,8 +171,12 @@ that the proving suites ran only in CI.
 
 ## This Windows machine
 
-- **Invariant globalization** is on in dev and in the image, so `CultureInfo.GetCultureInfo("en-US")`
-  throws. Use `CultureInfo.InvariantCulture`, which formats the way a US document reads.
+- **Invariant globalization** is on for every project (`Directory.Build.props`), so in dev, in each
+  test host and in the image `CultureInfo.GetCultureInfo("en-US")` throws. Use
+  `CultureInfo.InvariantCulture`, which formats the way a US document reads.
+  `string.Normalize(NormalizationForm.FormKC)` folded nothing in the Integration test host here:
+  CJK radical characters and Arabic presentation forms came back unchanged, so a test cannot
+  compare PDF text read back through that compatibility normalization with the entered text.
 - **No IANA time zone resolves** on Windows under `InvariantGlobalization`, nor in the chiseled
   image ([dotnet-api](../../.claude/agents/dotnet-api.md)). Green Ubuntu CI proves nothing about it.
 - **`gh` timing out on `dial tcp 10.0.0.1:443`** is a stale DNS cache: `ipconfig /flushdns`.
