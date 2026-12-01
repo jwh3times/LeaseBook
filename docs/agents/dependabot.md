@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-29
+- **Last reviewed:** 2026-12-01
 
 What reviewing a Dependabot pull request takes here, read by the `dependabot` skill in a session
 and in the scheduled review. These facts apply to this repository only. How a dependency PR merges
@@ -89,6 +89,10 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
   `tests/LeaseBook.Tests.Integration/StripeSandboxProcessorTests.cs`; the recorded runs under
   `tests/fixtures/stripe/`.
 - The comment above the `Microsoft.OpenApi` pin in `Directory.Packages.props`.
+- The npm `overrides`, which pin a transitive dependency to a patched release: in
+  `web/package.json` (under `markdownlint-cli2` and `micromark-extension-math`) and in
+  `web/codegen/package.json` (`cross-spawn`, `js-yaml`). A bump of the package that pulls one in
+  may make it unnecessary, or leave it below what that package now asks for.
 - The SPA's tool configs: `web/vite.config.ts`, `web/tsconfig*.json`, `web/.oxlintrc.json`,
   `web/playwright.config.ts`, `web/.prettierrc.json`, and `cspell.json` at the root.
 
@@ -148,4 +152,14 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
 - **A build-critical npm major in `web/`**: from `web/`, `npm run build` (which runs `tsc -b`),
   `npm run lint` and `npm run test`. Cite the specific change.
 - **A `@hey-api/*` or `typescript` bump in `web/codegen/`**: `npm run api:generate` from `web/`, and
-  read the diff under `web/src/api/generated`.
+  read the diff under `web/src/api/generated`. When the new `@hey-api/shared` no longer pins
+  `cross-spawn` to exactly `7.0.6`, remove the `cross-spawn` override from
+  `web/codegen/package.json` in the same PR.
+- **A security alert Dependabot cannot fix** (confirmed on 2026-12-01: `@hey-api/shared@0.5.0`
+  pins `cross-spawn` to exactly `7.0.6`). The `Dependabot Updates` run for it fails with
+  `security_update_not_possible`, and its log names the parent that holds the version back. When
+  no release of that parent admits the patched version, pin it with an exact `overrides` entry in
+  that root's `package.json`, then run `npm update <package>` there (a plain `npm install` does
+  not apply a changed override, `local-runs.md`). Gates: `npm ls <package>` shows it `overridden`
+  at the patched version, `npm audit` in that root, and that root's `Resolution` install and
+  `Playbook` gates.
