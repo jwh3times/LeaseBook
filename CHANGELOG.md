@@ -19,6 +19,18 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.3] - 2026-11-30
+
+### Fixed
+
+- Renaming a bank account in Settings now renames it everywhere: on Banking's account tabs, the
+  dashboard's bank rows, the report and compliance-pack bank pickers, and the message that refuses a
+  void for lack of held management fees. They used to keep the name the account was created with.
+  Banking lists its accounts by their current names, ignoring case.
+- A bank account created or renamed in Settings shows on Banking and the dashboard straight away,
+  instead of up to 30 seconds later. A rename also refreshes the owner statement and the command
+  palette's results.
+
 ## [0.43.2] - 2026-11-30
 
 ### Changed
@@ -3036,7 +3048,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.2...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.3...HEAD
+[0.43.3]: https://github.com/jwh3times/LeaseBook/compare/v0.43.2...v0.43.3
 [0.43.2]: https://github.com/jwh3times/LeaseBook/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/jwh3times/LeaseBook/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/jwh3times/LeaseBook/compare/v0.42.12...v0.43.0
