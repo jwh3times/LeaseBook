@@ -81,6 +81,25 @@ public sealed class SettingsTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task Banking_orders_its_accounts_by_their_current_names_ignoring_case()
+    {
+        // #568: Banking opens its first account, so the order follows the names Settings shows. The renames
+        // reverse the provisioned names' order, and the lower-case one sorts by its letters, not its case.
+        var ct = TestContext.Current.CancellationToken;
+        var orgId = await NewOrgAsync(ct);
+        var alpha = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Alpha Trust", null, null, "trust"), c), ct);
+        var beta = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Beta Deposit", null, null, "deposit"), c), ct);
+        var gamma = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Gamma Operating", null, null, "operating"), c), ct);
+
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(alpha.Id, "Zulu Trust", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(beta.Id, "mid Deposit", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(gamma.Id, "Aaron Operating", null, null), c), ct);
+
+        var balances = await DispatchAsync(orgId, (s, c) => s.Query(new GetBankBalances(), c), ct);
+        balances.Rows.Select(r => r.Name).ShouldBe(["Aaron Operating", "mid Deposit", "Zulu Trust"]);
+    }
+
+    [Fact]
     public async Task Settings_and_banks_are_isolated_across_orgs()
     {
         var ct = TestContext.Current.CancellationToken;

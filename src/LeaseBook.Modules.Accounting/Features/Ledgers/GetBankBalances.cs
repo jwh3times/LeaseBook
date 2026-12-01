@@ -52,7 +52,9 @@ internal sealed class GetBankBalancesHandler(DbContext db, IBankAccountNames ban
             """).ToListAsync(ct);
 
         // Directory owns the name. The accounting account's copy is only a fallback for a bank with no
-        // Directory row, so a balance is never dropped for want of a name.
+        // Directory row, so a balance is never dropped for want of a name. The rows sort by that name in C#,
+        // ignoring case: the host runs with InvariantGlobalization, so there is no culture collation to use,
+        // and an accented first letter sorts after Z.
         var names = await bankNames.GetAsync(rows.Select(r => r.BankAccountId).ToArray(), ct);
         var mapped = rows
             .Select(r => new BankBalanceRow(

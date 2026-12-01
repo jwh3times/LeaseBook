@@ -351,8 +351,8 @@ describe('SettingsPage', () => {
     );
 
     const queryClient = renderSettings();
-    queryClient.setQueryData(['bank-balances'], { rows: [] });
-    queryClient.setQueryData(['dashboard'], {});
+    const named = [['bank-balances'], ['dashboard'], ['statement'], ['search']];
+    for (const key of named) queryClient.setQueryData(key, {});
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Operating Trust' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit bank account' });
     await userEvent.clear(within(dialog).getByLabelText('Name'));
@@ -360,9 +360,10 @@ describe('SettingsPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await vi.waitFor(() =>
-      expect(queryClient.getQueryState(['bank-balances'])?.isInvalidated).toBe(true),
+      expect(named.map((key) => [key[0], queryClient.getQueryState(key)?.isInvalidated])).toEqual(
+        named.map((key) => [key[0], true]),
+      ),
     );
-    expect(queryClient.getQueryState(['dashboard'])?.isInvalidated).toBe(true);
   });
 
   it('deactivates a bank account and flips the badge to Inactive', async () => {
@@ -562,8 +563,8 @@ describe('SettingsPage forms from the keyboard', () => {
         return HttpResponse.json(ACTIVE_BANK);
       }),
     );
-    renderSettings();
-    return { writes, orgBodies };
+    const queryClient = renderSettings();
+    return { writes, orgBodies, queryClient };
   }
 
   it('creates a bank account once when Enter is pressed in a field', async () => {
@@ -574,6 +575,22 @@ describe('SettingsPage forms from the keyboard', () => {
 
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(writes).toEqual(['POST /api/settings/banks']);
+  });
+
+  it('a new account marks the cached Banking tabs and dashboard bank rows stale, so it appears there', async () => {
+    // #568: Banking and the dashboard list banks from their own queries, cached for 30 seconds.
+    const { queryClient } = serveSettings();
+    const lists = [['bank-balances'], ['dashboard']];
+    for (const key of lists) queryClient.setQueryData(key, {});
+    await userEvent.click(await screen.findByRole('button', { name: 'New account' }));
+    const dialog = screen.getByRole('dialog', { name: 'New bank account' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Reserve Trust{Enter}');
+
+    await vi.waitFor(() =>
+      expect(lists.map((key) => [key[0], queryClient.getQueryState(key)?.isInvalidated])).toEqual(
+        lists.map((key) => [key[0], true]),
+      ),
+    );
   });
 
   it('saves a bank account once when Enter is pressed in a field', async () => {
