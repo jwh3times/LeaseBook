@@ -3,7 +3,7 @@
 - **Audience:** Maintainers and anyone redistributing this repository
 - **Status:** Living reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-01
+- **Last reviewed:** 2026-11-30
 
 This repository's own license is in `LICENSE`. The files below are kept here under their own license.
 
@@ -39,3 +39,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## PDF fonts
+
+The fallback fonts LeaseBook's PDFs draw with behind QuestPDF's Lato (#876) are Noto Sans Arabic,
+Noto Sans Hebrew and Noto Sans CJK SC, from the [Noto project](https://github.com/notofonts), under
+the SIL Open Font License 1.1. The Arabic and Hebrew faces and all three licenses are kept in
+`src/LeaseBook.Web/Reporting/Fonts/`; the CJK faces are fetched by pinned hash at build time. That
+folder's `README.md` records each face's version, source and hash, and the build copies the
+licenses to `licenses/fonts/` beside the application.
