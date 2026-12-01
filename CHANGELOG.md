@@ -19,6 +19,16 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.2] - 2026-11-30
+
+### Changed
+
+- The accounting guide now says the scenario seeder writes as its seeded PMAdmin user, so the
+  scenario org's history reads as an admin operating it; background jobs and the other seeders
+  still write as the system.
+- The open-pr fast-check guidance no longer lists the ruleset's Copilot review among the checks
+  left to CI, since that review never posts and does not gate.
+
 ## [0.43.1] - 2026-11-30
 
 ### Changed
@@ -3026,7 +3036,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.1...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.2...HEAD
+[0.43.2]: https://github.com/jwh3times/LeaseBook/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/jwh3times/LeaseBook/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/jwh3times/LeaseBook/compare/v0.42.12...v0.43.0
 [0.42.12]: https://github.com/jwh3times/LeaseBook/compare/v0.42.11...v0.42.12
