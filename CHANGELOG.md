@@ -19,6 +19,25 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.6] - 2026-12-01
+
+### Fixed
+
+- The docs link check no longer fails a pull request or push when the 2008 bank MICR
+  specification sheet cited in the MICR research document times out on the runner. Like the FSF
+  font-exception FAQ, that one link is now checked by the weekly sweep and skipped on pull requests
+  and pushes, so a branch that never touched the document is not turned red by it (#890).
+
+## [0.43.5] - 2026-12-01
+
+### Fixed
+
+- The ledger-postings end-to-end tests pass again. They post as a scenario tenant dated today, and
+  that tenant's fixture lease ended on 2026-11-30, so every posting after that date was refused for
+  having no lease effective on it. That turned the E2E check red on `main` and every branch. The
+  tenant's lease is now open-ended, so the tests can't expire, and a scenario test pins it. No seeded
+  balance or golden figure changes (#892).
+
 ## [0.43.4] - 2026-11-30
 
 ### Changed
@@ -3056,7 +3075,9 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.4...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.6...HEAD
+[0.43.6]: https://github.com/jwh3times/LeaseBook/compare/v0.43.5...v0.43.6
+[0.43.5]: https://github.com/jwh3times/LeaseBook/compare/v0.43.4...v0.43.5
 [0.43.4]: https://github.com/jwh3times/LeaseBook/compare/v0.43.3...v0.43.4
 [0.43.3]: https://github.com/jwh3times/LeaseBook/compare/v0.43.2...v0.43.3
 [0.43.2]: https://github.com/jwh3times/LeaseBook/compare/v0.43.1...v0.43.2
