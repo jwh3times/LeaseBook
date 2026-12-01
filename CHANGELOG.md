@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.4] - 2026-11-30
+
+### Changed
+
+- `THIRD_PARTY_NOTICES.md` names the PDF fallback fonts added in #876, Noto Sans Arabic, Noto Sans
+  Hebrew and Noto Sans CJK SC, under the SIL Open Font License 1.1, and points at the license texts
+  kept beside them and copied into the build output.
+
 ## [0.43.3] - 2026-11-30
 
 ### Fixed
@@ -3048,7 +3056,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.3...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.4...HEAD
+[0.43.4]: https://github.com/jwh3times/LeaseBook/compare/v0.43.3...v0.43.4
 [0.43.3]: https://github.com/jwh3times/LeaseBook/compare/v0.43.2...v0.43.3
 [0.43.2]: https://github.com/jwh3times/LeaseBook/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/jwh3times/LeaseBook/compare/v0.43.0...v0.43.1
