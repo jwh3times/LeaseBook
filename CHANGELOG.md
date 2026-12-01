@@ -19,6 +19,15 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.9] - 2026-12-01
+
+### Fixed
+
+- Two agent settings files now describe their own contents correctly. `docs/agents/workspace.md`
+  names `records-audit` among the shared skills that read it, and the Doc map entry for
+  `docs/agents/open-pr.md` in `docs/agents/docs.md` says the file holds the fast checks and the
+  before-PR hook, not an issue-link setting.
+
 ## [0.43.8] - 2026-12-01
 
 ### Security
@@ -3091,7 +3100,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.8...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.9...HEAD
+[0.43.9]: https://github.com/jwh3times/LeaseBook/compare/v0.43.8...v0.43.9
 [0.43.8]: https://github.com/jwh3times/LeaseBook/compare/v0.43.7...v0.43.8
 [0.43.7]: https://github.com/jwh3times/LeaseBook/compare/v0.43.6...v0.43.7
 [0.43.6]: https://github.com/jwh3times/LeaseBook/compare/v0.43.5...v0.43.6
