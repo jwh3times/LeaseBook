@@ -1,3 +1,4 @@
+using LeaseBook.Modules.Accounting.Contracts;
 using LeaseBook.Modules.Accounting.Features.Ledgers;
 using LeaseBook.Modules.Accounting.Features.Statements;
 using LeaseBook.Modules.Directory.Domain;
@@ -311,6 +312,31 @@ public sealed class ScenarioGoldenTests(PostgresFixture fixture)
 
         juneCash.CarryForward.ShouldBeNull("May was issued on accrual; the cash statement has no anchor");
         junePerProperty.CarryForward.ShouldBeNull("May was issued whole-owner; a property-scoped statement has no anchor");
+    }
+
+    [Fact]
+    public async Task The_e2e_posting_tenant_has_a_lease_effective_on_any_date_it_posts()
+    {
+        // web/e2e/ledger-postings.spec.ts posts as Dean Ashford dated the organization's today, and
+        // its apply-held-funds dialog has no date field, so the spec can only pass while his lease is
+        // effective on whatever day CI runs. A dated end turned every branch red the morning after it
+        // passed (#892), so T-S6's lease is open-ended in the fixture and this pins it.
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync(ct);
+        var tenants = await TenantIdsAsync(ct);
+
+        await using var scope = fixture.Api.Services.CreateAsyncScope();
+        var executor = scope.ServiceProvider.GetRequiredService<OrgScopedExecutor>();
+        var dimensions = scope.ServiceProvider.GetRequiredService<ITenantPostingDimensions>();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var date in new[] { today, today.AddYears(1), new DateOnly(2100, 1, 1) })
+        {
+            TenantPostingDimensions? resolved = null;
+            await executor.RunAsSystemAsync(
+                ScenarioSeeder.ScenarioOrgId, "test-harness",
+                async () => resolved = await dimensions.GetAsync(tenants["Dean Ashford"], date, ct), ct);
+            resolved.ShouldNotBeNull($"Dean Ashford has no lease effective on {date:yyyy-MM-dd}");
+        }
     }
 
     // ── Harness ──────────────────────────────────────────────────────────────

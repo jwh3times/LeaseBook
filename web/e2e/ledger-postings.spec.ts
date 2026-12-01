@@ -12,7 +12,10 @@ import { test } from './test';
 // where it began and the test can run any number of times.
 //
 // Every posting is dated today, the composer's default. The scenario organization's reconciled
-// months are March to May 2026, so today is always in an open month.
+// months are March to May 2026, so today is always in an open month. A posting also needs a lease
+// effective on its date, and the apply dialog has no date field, so the tenant's fixture lease is
+// open-ended: a dated end failed this spec on every branch the morning after it (#892).
+// `ScenarioGoldenTests` pins that.
 const TENANT = 'Dean Ashford';
 const DEPOSIT_TRUST = 'Scenario Deposit Trust';
 const OPERATING_TRUST = 'Scenario Operating Trust';
