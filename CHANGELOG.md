@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.10] - 2026-12-01
+
+### Changed
+
+- The issue-tracker settings now say that a board `Priority`, `P3 - parked` included, only ranks
+  an issue and never parks it. Only `wontfix`, the `deferred-trigger` label or
+  `Track = Deferred trigger` park an issue, so `/what-next` lists ready P3 work instead of hiding it.
+
 ## [0.43.9] - 2026-12-01
 
 ### Fixed
@@ -3100,7 +3108,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.9...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.10...HEAD
+[0.43.10]: https://github.com/jwh3times/LeaseBook/compare/v0.43.9...v0.43.10
 [0.43.9]: https://github.com/jwh3times/LeaseBook/compare/v0.43.8...v0.43.9
 [0.43.8]: https://github.com/jwh3times/LeaseBook/compare/v0.43.7...v0.43.8
 [0.43.7]: https://github.com/jwh3times/LeaseBook/compare/v0.43.6...v0.43.7
