@@ -90,13 +90,19 @@ public sealed class SettingsTests(PostgresFixture fixture)
         var alpha = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Alpha Trust", null, null, "trust"), c), ct);
         var beta = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Beta Deposit", null, null, "deposit"), c), ct);
         var gamma = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Gamma Operating", null, null, "operating"), c), ct);
+        var delta = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Delta Trust", null, null, "trust"), c), ct);
+        var epsilon = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Epsilon Trust", null, null, "trust"), c), ct);
 
+        // Five accounts, so an unsorted read matches the expected order only by rare chance.
         await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(alpha.Id, "Zulu Trust", null, null), c), ct);
         await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(beta.Id, "mid Deposit", null, null), c), ct);
         await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(gamma.Id, "Aaron Operating", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(delta.Id, "Yankee Trust", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(epsilon.Id, "Bravo Trust", null, null), c), ct);
 
         var balances = await DispatchAsync(orgId, (s, c) => s.Query(new GetBankBalances(), c), ct);
-        balances.Rows.Select(r => r.Name).ShouldBe(["Aaron Operating", "mid Deposit", "Zulu Trust"]);
+        balances.Rows.Select(r => r.Name)
+            .ShouldBe(["Aaron Operating", "Bravo Trust", "mid Deposit", "Yankee Trust", "Zulu Trust"]);
     }
 
     [Fact]
