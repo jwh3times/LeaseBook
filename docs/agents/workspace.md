@@ -1,8 +1,8 @@
 # Workspace
 
-Settings the shared `end-session`, `handoff`, `lets-go`, `open-pr` and `docs-updater` skills read
-(installed from `jwh3times/skills`; each skill's `settings/` folder defines them). Each `##` heading
-is one setting.
+Settings the shared `end-session`, `handoff`, `lets-go`, `open-pr`, `docs-updater` and
+`records-audit` skills read (installed from `jwh3times/skills`; each skill's `settings/` folder
+defines them). Each `##` heading is one setting.
 
 ## Private companion
 
