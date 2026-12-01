@@ -14,7 +14,7 @@ The default (the companion's issues), with one consolidation: LeaseBook is not p
 deployed, so every deployment-related action (authoring, provisioning, credentials, first-deploy
 verification, restore drills, account rollout, telemetry and alerting) is appended to the one
 private issue titled **Public distribution: deployment and operational readiness** and to its wiki
-page, never a new issue, board item or page. That issue stays deferred until the maintainer elects
+page, never a new issue, board item or page. That issue stays open until the maintainer elects
 public distribution, and closes only on distribution with its deployment evidence; no merge closes
 it.
 
