@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.7] - 2026-12-01
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group in `/web` with 2 updates (#894)
+
 ## [0.43.6] - 2026-12-01
 
 ### Fixed
@@ -3075,7 +3081,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.6...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.7...HEAD
+[0.43.7]: https://github.com/jwh3times/LeaseBook/compare/v0.43.6...v0.43.7
 [0.43.6]: https://github.com/jwh3times/LeaseBook/compare/v0.43.5...v0.43.6
 [0.43.5]: https://github.com/jwh3times/LeaseBook/compare/v0.43.4...v0.43.5
 [0.43.4]: https://github.com/jwh3times/LeaseBook/compare/v0.43.3...v0.43.4
