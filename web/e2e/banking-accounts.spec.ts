@@ -276,6 +276,12 @@ test('creates a bank account by keyboard and renames it: an over-long name is re
   await expect(edit).toBeHidden();
   expect(updates()).toBe(1);
 
+  // Banking, visited above, shows the new name at once, with no reload, and no tab keeps the old one
+  // (#568).
+  await openBankingOn(page, renamed);
+  await expect(page.locator('.pf-acct-tab').filter({ hasText: name })).toHaveCount(0);
+  await openSettings(page);
+
   // The list shows the new values under the same purpose, and still does after a reload.
   const renamedRow = bankRow(card, renamed);
   for (const reloaded of [false, true]) {

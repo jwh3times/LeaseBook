@@ -249,6 +249,7 @@ builder.Services.AddScoped<LeaseBook.Modules.Accounting.Contracts.ITenantPosting
 // banks are operating trust, both read from Directory, which keeps them.
 builder.Services.AddScoped<LeaseBook.Modules.Accounting.Contracts.IPropertyOwnership, PropertyOwnershipAdapter>();
 builder.Services.AddScoped<LeaseBook.Modules.Accounting.Contracts.IBankAccountPurposes, BankAccountPurposesAdapter>();
+builder.Services.AddScoped<LeaseBook.Modules.Accounting.Contracts.IBankAccountNames, BankAccountNamesAdapter>();
 // The organization's time zone (#642): one adapter, one Directory read, behind each module's own port.
 builder.Services.AddScoped<LeaseBook.Web.Calendar.HostOrgCalendar>();
 builder.Services.AddScoped<LeaseBook.Modules.Accounting.Contracts.IOrgTimeZone>(sp => sp.GetRequiredService<LeaseBook.Web.Calendar.HostOrgCalendar>());

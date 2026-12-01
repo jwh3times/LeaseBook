@@ -47,7 +47,7 @@ public sealed class VoidEntryValidator : AbstractValidator<VoidEntry>
 
 internal sealed class VoidEntryHandler(
     DbContext db, IReversalService reversal, PostingCalendar calendar, IAccountingPeriods periods,
-    IReconciliationLock reconciliationLock, IPostingLock postingLock)
+    IReconciliationLock reconciliationLock, IPostingLock postingLock, IBankAccountNames bankNames)
     : ICommandHandler<VoidEntry, PostResult>
 {
     public async Task<PostResult> Handle(VoidEntry command, CancellationToken ct)
@@ -123,7 +123,10 @@ internal sealed class VoidEntryHandler(
                 var charge = account.Class == AccountClass.TrustBank
                     ? HeldFeesCharge.Void
                     : HeldFeesCharge.VoidInPmOperatingBank;
-                throw new PmFeesInsufficientException(amount, held, bank, charge, account.Name, asOf);
+                // The message names the bank as Settings shows it, not as it was provisioned (#568).
+                var names = await bankNames.GetAsync([bank], ct);
+                throw new PmFeesInsufficientException(
+                    amount, held, bank, charge, names.GetValueOrDefault(bank) ?? account.Name, asOf);
             }
         }
     }

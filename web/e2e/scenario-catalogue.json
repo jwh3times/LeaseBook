@@ -85,7 +85,7 @@
     },
     {
       "id": "bank-account-create-and-edit",
-      "workflow": "Create a bank account in settings by keyboard, with an over-long name refused, see its empty register on Banking, then rename and deactivate it",
+      "workflow": "Create a bank account in settings by keyboard, with an over-long name refused, see its empty register on Banking, then rename it, see the new name on Banking at once, and deactivate it",
       "area": "Settings",
       "spec": "banking-accounts.spec.ts",
       "events": [],

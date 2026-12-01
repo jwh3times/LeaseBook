@@ -48,7 +48,8 @@ ambient row-level-security transaction. Ports expose **batch** reads (they retur
 per-id reads, except where a posting reads the one entity it names: Accounting reads a tenant's
 posting dimensions (`ITenantPostingDimensions`) and a property's owner on a date
 (`IPropertyOwnership`) one at a time, and which banks are operating trust (`IBankAccountPurposes`)
-as a map, all from Directory
+and what each bank is called (`IBankAccountNames`, since a Settings rename changes only Directory's
+record) as maps, all from Directory
 ([ADR-014 addendum of 2026-11-14](adr/ADR-014-reconciliation-engine-and-lock.md)). This keeps every
 module independently extractable and keeps the boundary visible. The one sanctioned exception is a dedicated reporting/read layer, which may read across the schema on
 purpose and records its own ADR. See [ADR-007](adr/ADR-007-cross-module-read-contracts.md).

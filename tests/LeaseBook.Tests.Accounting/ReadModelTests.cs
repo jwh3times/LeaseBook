@@ -28,7 +28,7 @@ public sealed class ReadModelTests(PostgresFixture fixture)
         await PostScenarioAsync(scope, ct);
 
         // Bank books.
-        var banks = await Query(scope, new GetBankBalancesHandler(scope.Db), new GetBankBalances(), ct);
+        var banks = await Query(scope, new GetBankBalancesHandler(scope.Db, new DirectoryBankNames(scope.Db)), new GetBankBalances(), ct);
         banks.Rows.Single(r => r.BankAccountId == scope.TrustBankId).Book.ShouldBe(450m);   // +1450 -200 -800
         banks.Rows.Single(r => r.BankAccountId == scope.DepositBankId).Book.ShouldBe(1000m);
         banks.Rows.Single(r => r.BankAccountId == scope.OperatingBankId).Book.ShouldBe(200m); // swept fees
@@ -72,7 +72,7 @@ public sealed class ReadModelTests(PostgresFixture fixture)
 
         await PostScenarioAsync(orgA, ct);
 
-        var bBanks = await Query(orgB, new GetBankBalancesHandler(orgB.Db), new GetBankBalances(), ct);
+        var bBanks = await Query(orgB, new GetBankBalancesHandler(orgB.Db, new DirectoryBankNames(orgB.Db)), new GetBankBalances(), ct);
         bBanks.Rows.ShouldAllBe(r => r.Book == 0m); // B provisioned the same banks but posted nothing
 
         var bOwners = await Query(orgB, new GetOwnerBalancesHandler(orgB.Db), new GetOwnerBalances(), ct);

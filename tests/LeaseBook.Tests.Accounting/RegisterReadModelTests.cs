@@ -54,7 +54,7 @@ public sealed class RegisterReadModelTests(PostgresFixture fixture)
         register.Rows.Single(r => r.Deposit == 10000m).Status.ShouldBe(BankLineStatus.Uncleared);
 
         // The bank-balances read agrees with the register totals.
-        var balances = await Query(scope, new GetBankBalancesHandler(scope.Db), new GetBankBalances(), ct);
+        var balances = await Query(scope, new GetBankBalancesHandler(scope.Db, new DirectoryBankNames(scope.Db)), new GetBankBalances(), ct);
         var trust = balances.Rows.Single(r => r.BankAccountId == scope.TrustBankId);
         trust.Book.ShouldBe(3250m);
         trust.Cleared.ShouldBe(-6750m);

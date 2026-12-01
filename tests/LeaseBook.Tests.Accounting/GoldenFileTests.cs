@@ -113,7 +113,7 @@ public sealed class GoldenFileTests(PostgresFixture fixture)
         var ct = TestContext.Current.CancellationToken;
         await SeedAsync(ct);
 
-        var banks = await QueryAsync(db => new GetBankBalancesHandler(db).Handle(new GetBankBalances(), ct), ct);
+        var banks = await QueryAsync(db => new GetBankBalancesHandler(db, new DirectoryBankNames(db)).Handle(new GetBankBalances(), ct), ct);
 
         banks.Rows.Single(r => r.BankAccountId == DemoIds.OperBank).Book.ShouldBe(248_930.14m);
         banks.Rows.Single(r => r.BankAccountId == DemoIds.DepositBank).Book.ShouldBe(196_450.00m);

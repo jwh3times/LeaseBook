@@ -77,7 +77,13 @@ export function useUpdateBankAccount() {
         'Failed to update the bank account',
       );
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['bank-accounts'] }),
+    // Banking's tabs and the dashboard's bank rows carry the name too (#568).
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['bank-accounts'] }),
+        qc.invalidateQueries({ queryKey: ['bank-balances'] }),
+        qc.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]),
   });
 }
 

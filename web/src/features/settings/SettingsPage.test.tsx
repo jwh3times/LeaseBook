@@ -43,6 +43,7 @@ function renderSettings() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 describe('SettingsPage', () => {
@@ -336,6 +337,32 @@ describe('SettingsPage', () => {
     );
     expect(await screen.findByText('First Mountain Bank')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Edit bank account' })).toBeNull();
+  });
+
+  it('a rename marks the cached Banking tabs and dashboard bank rows stale, so they show the new name', async () => {
+    // #568: Banking and the dashboard name banks from their own queries, cached for 30 seconds.
+    server.use(
+      http.get('/api/settings/org', () => HttpResponse.json(ORG)),
+      http.get('/api/auth/csrf', () => new HttpResponse(null, { status: 204 })),
+      http.get('/api/settings/banks', () => HttpResponse.json([ACTIVE_BANK])),
+      http.put('/api/settings/banks/:id', () =>
+        HttpResponse.json({ ...ACTIVE_BANK, name: 'Main Trust' }),
+      ),
+    );
+
+    const queryClient = renderSettings();
+    queryClient.setQueryData(['bank-balances'], { rows: [] });
+    queryClient.setQueryData(['dashboard'], {});
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Operating Trust' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit bank account' });
+    await userEvent.clear(within(dialog).getByLabelText('Name'));
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Main Trust');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryState(['bank-balances'])?.isInvalidated).toBe(true),
+    );
+    expect(queryClient.getQueryState(['dashboard'])?.isInvalidated).toBe(true);
   });
 
   it('deactivates a bank account and flips the badge to Inactive', async () => {

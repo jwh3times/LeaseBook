@@ -65,6 +65,22 @@ public sealed class SettingsTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task Renaming_a_bank_account_renames_it_on_Banking()
+    {
+        // #568: Banking's tabs come from GetBankBalances, so a Settings rename must reach its rows.
+        var ct = TestContext.Current.CancellationToken;
+        var orgId = await NewOrgAsync(ct);
+
+        var bank = await DispatchAsync(orgId, (s, c) =>
+            s.Send(new CreateBankAccount("Operating Trust", "First Citizens", "4021", "trust"), c), ct);
+        await DispatchAsync(orgId, (s, c) =>
+            s.Send(new UpdateBankAccount(bank.Id, "Main Trust", "First Citizens", "4021"), c), ct);
+
+        var balances = await DispatchAsync(orgId, (s, c) => s.Query(new GetBankBalances(), c), ct);
+        balances.Rows.Single(r => r.BankAccountId == bank.Id).Name.ShouldBe("Main Trust");
+    }
+
+    [Fact]
     public async Task Settings_and_banks_are_isolated_across_orgs()
     {
         var ct = TestContext.Current.CancellationToken;
