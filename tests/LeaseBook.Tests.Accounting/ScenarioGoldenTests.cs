@@ -115,7 +115,7 @@ public sealed class ScenarioGoldenTests(PostgresFixture fixture)
         await SeedAsync(ct);
 
         var banks = await QueryAsync(
-            db => new GetBankBalancesHandler(db).Handle(new GetBankBalances(), ct), ct);
+            db => new GetBankBalancesHandler(db, new DirectoryBankNames(db)).Handle(new GetBankBalances(), ct), ct);
 
         var operating = banks.Rows.Single(r => r.BankAccountId == ScenarioSeeder.OperatingTrustId);
         operating.Book.ShouldBe(2_121.37m);

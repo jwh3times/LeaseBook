@@ -113,6 +113,7 @@ internal sealed class RefundCheckHarness : IAsyncDisposable
             typeof(LeaseBook.Modules.Payments.ModuleMarker).Assembly);
         services.AddSingleton(db);
         services.AddSingleton<LeaseBook.Modules.Accounting.Contracts.IBankAccountPurposes>(new DirectoryBankPurposes(db));
+        services.AddSingleton<LeaseBook.Modules.Accounting.Contracts.IBankAccountNames>(new DirectoryBankNames(db));
         services.AddSingleton(org);
         services.AddSingleton(actor);
         services.AddSingleton(clock);

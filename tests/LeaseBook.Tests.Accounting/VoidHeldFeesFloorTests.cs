@@ -9,6 +9,7 @@ using LeaseBook.SharedKernel.Cqrs;
 using LeaseBook.Tests.Accounting.Support;
 using LeaseBook.Tests.Common;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Shouldly;
 using static LeaseBook.Tests.Accounting.Support.AccountingTestHarness;
 
@@ -44,6 +45,34 @@ public sealed class VoidHeldFeesFloorTests(PostgresFixture fixture)
             "Voiding this entry would take the management fees held in Operating Trust 25.00 below zero");
         (await EntryCountAsync(scope, ct)).ShouldBe(before);
         await AssertCleanAsync(scope, ct);
+    }
+
+    [Fact]
+    public async Task The_refusal_names_the_bank_as_Settings_last_renamed_it()
+    {
+        // #568: Directory owns the bank's name; the accounting account keeps the one it was provisioned with.
+        var ct = TestContext.Current.CancellationToken;
+        await using var scope = await ProvisionedScopeAsync(fixture, ct);
+        var contribution = await PostAsync(scope, Contribution(scope.TrustBankId, 25m), ct);
+        await PostAsync(scope, new BankFeeCharged(new Money(25m), Date, scope.TrustBankId, "Bank fee"), ct);
+        // Renamed the way the harness seeds Directory: on the migrator's connection, in the scope's org.
+        await using (var conn = new NpgsqlConnection(fixture.MigratorConnectionString))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await RlsProbe.SetOrgAsync(conn, tx, scope.OrgId, ct);
+            await using var rename = new NpgsqlCommand(
+                "UPDATE bank_accounts SET name = 'Main Trust' WHERE id = @id", conn, tx);
+            rename.Parameters.AddWithValue("id", scope.TrustBankId);
+            (await rename.ExecuteNonQueryAsync(ct)).ShouldBe(1);
+            await tx.CommitAsync(ct);
+        }
+
+        var error = await Should.ThrowAsync<PmFeesInsufficientException>(
+            () => VoidAsync(scope, contribution, ct));
+
+        error.Message.ShouldStartWith(
+            "Voiding this entry would take the management fees held in Main Trust 25.00 below zero");
     }
 
     [Fact]

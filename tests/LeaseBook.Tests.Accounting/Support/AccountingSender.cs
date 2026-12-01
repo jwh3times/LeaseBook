@@ -32,6 +32,7 @@ internal static class AccountingSender
         services.AddSingleton(dimensions);
         services.AddSingleton(ownership ?? new PropertyOwners(new Dictionary<Guid, Guid>()));
         services.AddScoped<IBankAccountPurposes>(sp => new DirectoryBankPurposes(sp.GetRequiredService<DbContext>()));
+        services.AddScoped<IBankAccountNames>(sp => new DirectoryBankNames(sp.GetRequiredService<DbContext>()));
         services.AddSingleton(clock ?? TimeProvider.System);
         services.AddSingleton<IOrgTimeZone>(new FixedOrgTimeZone(zone));
         services.AddAccountingModule();

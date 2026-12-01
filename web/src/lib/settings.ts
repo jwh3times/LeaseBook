@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import {
   getApiSettingsBanks,
   getApiSettingsOrg,
@@ -77,8 +83,24 @@ export function useUpdateBankAccount() {
         'Failed to update the bank account',
       );
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['bank-accounts'] }),
+    // Banking's tabs, the dashboard's bank rows, the owner statement's bank and the palette's results
+    // carry the name too (#568).
+    onSuccess: () =>
+      Promise.all([
+        invalidateBankLists(qc),
+        qc.invalidateQueries({ queryKey: ['statement'] }),
+        qc.invalidateQueries({ queryKey: ['search'] }),
+      ]),
   });
+}
+
+/** The reads that list the organization's banks: a created or renamed account changes all of them. */
+function invalidateBankLists(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: ['bank-accounts'] }),
+    qc.invalidateQueries({ queryKey: ['bank-balances'] }),
+    qc.invalidateQueries({ queryKey: ['dashboard'] }),
+  ]);
 }
 
 export function useCreateBankAccount() {
@@ -87,6 +109,6 @@ export function useCreateBankAccount() {
     mutationFn: async (body: CreateBankBody) => {
       return unwrap(postApiSettingsBanks({ body }), 'Failed to create the bank account');
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['bank-accounts'] }),
+    onSuccess: () => invalidateBankLists(qc),
   });
 }

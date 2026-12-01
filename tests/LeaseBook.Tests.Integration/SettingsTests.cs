@@ -65,6 +65,47 @@ public sealed class SettingsTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task Renaming_a_bank_account_renames_it_on_Banking()
+    {
+        // #568: Banking's tabs come from GetBankBalances, so a Settings rename must reach its rows.
+        var ct = TestContext.Current.CancellationToken;
+        var orgId = await NewOrgAsync(ct);
+
+        var bank = await DispatchAsync(orgId, (s, c) =>
+            s.Send(new CreateBankAccount("Operating Trust", "First Citizens", "4021", "trust"), c), ct);
+        await DispatchAsync(orgId, (s, c) =>
+            s.Send(new UpdateBankAccount(bank.Id, "Main Trust", "First Citizens", "4021"), c), ct);
+
+        var balances = await DispatchAsync(orgId, (s, c) => s.Query(new GetBankBalances(), c), ct);
+        balances.Rows.Single(r => r.BankAccountId == bank.Id).Name.ShouldBe("Main Trust");
+    }
+
+    [Fact]
+    public async Task Banking_orders_its_accounts_by_their_current_names_ignoring_case()
+    {
+        // #568: Banking opens its first account, so the order follows the names Settings shows. The renames
+        // reverse the provisioned names' order, and the lower-case one sorts by its letters, not its case.
+        var ct = TestContext.Current.CancellationToken;
+        var orgId = await NewOrgAsync(ct);
+        var alpha = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Alpha Trust", null, null, "trust"), c), ct);
+        var beta = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Beta Deposit", null, null, "deposit"), c), ct);
+        var gamma = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Gamma Operating", null, null, "operating"), c), ct);
+        var delta = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Delta Trust", null, null, "trust"), c), ct);
+        var epsilon = await DispatchAsync(orgId, (s, c) => s.Send(new CreateBankAccount("Epsilon Trust", null, null, "trust"), c), ct);
+
+        // Five accounts, so an unsorted read matches the expected order only by rare chance.
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(alpha.Id, "Zulu Trust", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(beta.Id, "mid Deposit", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(gamma.Id, "Aaron Operating", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(delta.Id, "Yankee Trust", null, null), c), ct);
+        await DispatchAsync(orgId, (s, c) => s.Send(new UpdateBankAccount(epsilon.Id, "Bravo Trust", null, null), c), ct);
+
+        var balances = await DispatchAsync(orgId, (s, c) => s.Query(new GetBankBalances(), c), ct);
+        balances.Rows.Select(r => r.Name)
+            .ShouldBe(["Aaron Operating", "Bravo Trust", "mid Deposit", "Yankee Trust", "Zulu Trust"]);
+    }
+
+    [Fact]
     public async Task Settings_and_banks_are_isolated_across_orgs()
     {
         var ct = TestContext.Current.CancellationToken;
