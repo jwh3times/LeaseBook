@@ -19,6 +19,16 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.8] - 2026-12-01
+
+### Security
+
+- The API client generator now uses `cross-spawn` 7.1.0, which fixes a critical advisory
+  (GHSA-ghv9-86vm-4v8m: command injection on Windows when spawning batch files). The latest
+  `@hey-api/openapi-ts` still pins 7.0.6, so an npm override in `web/codegen/package.json` holds
+  the patched release until it moves. The generator never spawned a process here, since its
+  configuration runs no post-processing commands, and the generated client is unchanged.
+
 ## [0.43.7] - 2026-12-01
 
 ### Changed
@@ -3081,7 +3091,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.7...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.8...HEAD
+[0.43.8]: https://github.com/jwh3times/LeaseBook/compare/v0.43.7...v0.43.8
 [0.43.7]: https://github.com/jwh3times/LeaseBook/compare/v0.43.6...v0.43.7
 [0.43.6]: https://github.com/jwh3times/LeaseBook/compare/v0.43.5...v0.43.6
 [0.43.5]: https://github.com/jwh3times/LeaseBook/compare/v0.43.4...v0.43.5
