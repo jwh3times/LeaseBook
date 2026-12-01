@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers configuring engineering skills
 - **Status:** Living configuration
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-18
+- **Last reviewed:** 2026-12-01
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
@@ -155,7 +155,10 @@ jwh3times 3
 - `Priority`: `P0 - now` / `P1 - next` / `P2 - later` / `P3 - parked`. It ranks importance,
   whether or not the item is blocked. `P0` is the critical path and the next pick; `P1` is beta
   readiness and fiduciary correctness; `P2` is real but not urgent; `P3` is deferred triggers,
-  future phases and low-impact work. Set it when an issue is added to the board.
+  future phases and low-impact work. Set it when an issue is added to the board. Priority only
+  ranks and never parks or defers an issue, `P3 - parked` included: an issue is parked or deferred
+  only when it is `wontfix`, carries `deferred-trigger`, or has `Track = Deferred trigger`. A P3
+  item that is otherwise ready is still ready, and ranks last.
 - `Rank`: a number giving the strict order across both trackers, lowest first, spaced by tens so a
   new item slots in between without renumbering. Sort the board by `Rank` for the priority order.
 - `Due` (date): set only when the action has a real deadline (an expiry, a renewal, an offer's end,
