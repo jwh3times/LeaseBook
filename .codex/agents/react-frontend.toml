@@ -231,8 +231,7 @@ type BankRegister = RegisterResponse;
 <RunOutcomeBadge outcome={item.outcome} />
 ```
 
-The file also exports `TenantFinancialStandingBadges`, `UnitAvailabilityBadge` and `LeaseStatusBadge`;
-reuse an existing badge before adding one.
+Reuse an existing badge in `StatusBadge.tsx` before adding one.
 
 All badges use `<Badge tone={…} dot>` or `<Badge tone={…} icon={…}>`: always include `dot` or `icon`
 alongside the tone color. Never use color as the sole status indicator (WCAG 1.4.1).
@@ -247,10 +246,11 @@ feature components. The map takes one of two shapes:
   distinguishable with no color at all.
 
 Key the map on the status's type in the generated contract. When the contract types it as a union,
-as `BulkRunItemSpa['outcome']` is, use `Record<ThatUnion, …>` with no fallback: a new contract
-value then fails typecheck in `StatusBadge.tsx` (as `RUN_OUTCOME` does). A `Record<string, …>` map
-with a `neutral` fallback is only for a status the contract types as plain `string`, such as
-`lifecycleStatus`; there a new value renders neutral without any error.
+as `BulkRunItemSpa['outcome']` is, type the badge's prop as that union and the map as
+`Record<ThatUnion, …>` with no fallback, the pattern `RUN_OUTCOME` follows: a new contract value then
+fails typecheck in `StatusBadge.tsx`. A `Record<string, …>` map with a `neutral` fallback is only for
+a status the contract types as plain `string`, such as `lifecycleStatus`; there a new value renders
+neutral without any error.
 
 ---
 
