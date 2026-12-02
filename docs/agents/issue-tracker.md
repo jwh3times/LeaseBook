@@ -1,10 +1,5 @@
 # Issue tracker: GitHub
 
-- **Audience:** Coding agents and maintainers configuring engineering skills
-- **Status:** Living configuration
-- **Owner:** Maintainers
-- **Last reviewed:** 2026-11-18
-
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
 > **Extended beyond the installer template.** The "Which tracker" and "The one rule" sections below
