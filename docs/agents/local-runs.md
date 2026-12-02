@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-30
+- **Last reviewed:** 2026-12-02
 
 How to run builds, tests and gates on a development machine without a false green. The core
 commands are in `AGENTS.md` and the complete reference is
@@ -145,9 +145,15 @@ Use `npm run e2e:fresh` ([local-dev](../runbooks/local-dev.md#end-to-end-playwri
   names it. `scripts/script-tests-listed.test.mjs` fails on a file that no workflow or
   `web/package.json` script names, but it reads names only: it can't prove the naming step runs in a
   required job.
-- **A red Windows result in open-pr's fast checks is your branch's.** They pass on a Windows checkout
-  now. Run Playwright from a script through `scripts/playwright-cli.mjs`;
+- **On a plain Windows checkout, a red result in open-pr's fast checks is your branch's.** They pass
+  there now. Run Playwright from a script through `scripts/playwright-cli.mjs`;
   `scripts/stripe-sandbox-run.mjs` still doesn't run on Windows.
+- **Under an agent harness's managed sandbox, confirm a fast-check red outside it first.** The two
+  `scripts/e2e-coverage.test.mjs` tests that run Playwright in a scratch directory failed there on
+  a docs-only branch and passed on the same checkout outside it; cause unknown. Rerun the failing
+  check on the same checkout outside the harness's sandbox (a script test:
+  `node --test scripts/<file>.test.mjs`, reporting no skips): a pass there is the environment, a
+  failure there is the branch.
 - **Replaying a gate in Docker from a linked worktree needs a clone**: a worktree's `.git` is a file
   pointing at a Windows path. `git clone --no-checkout . <scratch>/repo` and mount that.
 - **`git show REV:path | grep -c $'\r'` lies on Windows.** Count committed CRs with
