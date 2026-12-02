@@ -19,6 +19,21 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.15] - 2026-12-02
+
+### Changed
+
+- build(deps): Bump `dotnet/aspnet` from `aac50ce` to `8f53668` (#906)
+
+## [0.43.14] - 2026-12-02
+
+### Changed
+
+- `docs/agents/local-runs.md` no longer says that every red Windows result in the open-pr fast
+  checks is the branch's. On a plain Windows checkout it still is. Under an agent harness's
+  managed sandbox, rerun the failing check on the same checkout outside the sandbox first: two
+  Playwright-driven script tests failed inside one and passed outside it.
+
 ## [0.43.13] - 2026-12-01
 
 ### Changed
@@ -3134,7 +3149,9 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.13...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.15...HEAD
+[0.43.15]: https://github.com/jwh3times/LeaseBook/compare/v0.43.14...v0.43.15
+[0.43.14]: https://github.com/jwh3times/LeaseBook/compare/v0.43.13...v0.43.14
 [0.43.13]: https://github.com/jwh3times/LeaseBook/compare/v0.43.12...v0.43.13
 [0.43.12]: https://github.com/jwh3times/LeaseBook/compare/v0.43.11...v0.43.12
 [0.43.11]: https://github.com/jwh3times/LeaseBook/compare/v0.43.10...v0.43.11
