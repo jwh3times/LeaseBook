@@ -19,6 +19,16 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.12] - 2026-12-01
+
+### Fixed
+
+- The frontend agent guidance's status-badge example now names badges that exist in
+  `web/src/components/StatusBadge.tsx`, so an agent following it no longer writes an import that
+  fails to compile. The section also describes both badge-map shapes (tone only, and tone with an
+  icon) and says to type a badge over the generated contract's union when the contract has one, so
+  a new contract value fails typecheck instead of rendering as a neutral badge.
+
 ## [0.43.11] - 2026-12-01
 
 ### Changed
@@ -3116,7 +3126,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.11...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.12...HEAD
+[0.43.12]: https://github.com/jwh3times/LeaseBook/compare/v0.43.11...v0.43.12
 [0.43.11]: https://github.com/jwh3times/LeaseBook/compare/v0.43.10...v0.43.11
 [0.43.10]: https://github.com/jwh3times/LeaseBook/compare/v0.43.9...v0.43.10
 [0.43.9]: https://github.com/jwh3times/LeaseBook/compare/v0.43.8...v0.43.9
