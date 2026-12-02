@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.11] - 2026-12-01
+
+### Changed
+
+- `docs/agents/issue-tracker.md` no longer carries the living-document header (Audience, Status,
+  Owner, `Last reviewed`). Like the other skill settings files, it is configuration that the docs
+  gate exempts from review dates, so no stray date invites a bump.
+
 ## [0.43.10] - 2026-12-01
 
 ### Changed
@@ -3108,7 +3116,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.10...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.11...HEAD
+[0.43.11]: https://github.com/jwh3times/LeaseBook/compare/v0.43.10...v0.43.11
 [0.43.10]: https://github.com/jwh3times/LeaseBook/compare/v0.43.9...v0.43.10
 [0.43.9]: https://github.com/jwh3times/LeaseBook/compare/v0.43.8...v0.43.9
 [0.43.8]: https://github.com/jwh3times/LeaseBook/compare/v0.43.7...v0.43.8
