@@ -635,9 +635,9 @@ already issued, and saying the change will appear as a prior-period adjustment o
 the month after it. A run preview shows the same warning before confirmation, projected from the run
 plan through the same posting-template builders that confirmation uses and filtered to the targets
 currently selected. The post-confirm notice remains the exact check against the entries actually
-written, including a statement issued after the preview was read. A run's own page
-(`/operations/runs/:id`) shows the same notice, checked against the entries that run wrote, whenever
-the run posted anything; it can be dismissed.
+written, including a statement issued after the preview was read. A run's own page (see
+[Run history](#run-history)) shows the same notice, checked against the entries that run wrote,
+whenever the run posted anything; it can be dismissed for that visit.
 
 Both notices follow the carry-forward's rules: the same owner, a statement issued for the entry's
 month or later, a basis the posting touches, a whole-owner statement or one for the same property, a
