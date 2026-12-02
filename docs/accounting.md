@@ -3,7 +3,7 @@
 - **Audience:** Contributors, operators, and reviewers
 - **Status:** Living accounting guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-30
+- **Last reviewed:** 2026-12-01
 
 This is the canonical public explanation of the shipped trust-accounting model, written so a
 property manager, bookkeeper, or attorney can evaluate it without reading C#. The Accounting module
@@ -635,7 +635,9 @@ already issued, and saying the change will appear as a prior-period adjustment o
 the month after it. A run preview shows the same warning before confirmation, projected from the run
 plan through the same posting-template builders that confirmation uses and filtered to the targets
 currently selected. The post-confirm notice remains the exact check against the entries actually
-written, including a statement issued after the preview was read.
+written, including a statement issued after the preview was read. A run's own page (see
+[Run history](#run-history)) shows the same notice, checked against the entries that run wrote,
+whenever the run posted anything; it can be dismissed for that visit.
 
 Both notices follow the carry-forward's rules: the same owner, a statement issued for the entry's
 month or later, a basis the posting touches, a whole-owner statement or one for the same property, a
