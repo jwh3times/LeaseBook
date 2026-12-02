@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.13] - 2026-12-01
+
+### Changed
+
+- `docs/accounting.md` now says that a run's own page shows the issued-statement notice, checked
+  against the entries that run wrote, whenever the run posted anything, and that it can be
+  dismissed for that visit. The section already listed every other place the notice appears.
+
 ## [0.43.12] - 2026-12-01
 
 ### Fixed
@@ -3126,7 +3134,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.12...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.13...HEAD
+[0.43.13]: https://github.com/jwh3times/LeaseBook/compare/v0.43.12...v0.43.13
 [0.43.12]: https://github.com/jwh3times/LeaseBook/compare/v0.43.11...v0.43.12
 [0.43.11]: https://github.com/jwh3times/LeaseBook/compare/v0.43.10...v0.43.11
 [0.43.10]: https://github.com/jwh3times/LeaseBook/compare/v0.43.9...v0.43.10
