@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.19] - 2026-12-03
+
+### Changed
+
+- build(deps): Bump `@tanstack/react-virtual` from `3.14.28` to `3.14.30` in `/web` in the npm-minor-and-patch group (#910)
+
 ## [0.43.18] - 2026-12-03
 
 ### Changed
@@ -3167,7 +3173,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.18...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.19...HEAD
+[0.43.19]: https://github.com/jwh3times/LeaseBook/compare/v0.43.18...v0.43.19
 [0.43.18]: https://github.com/jwh3times/LeaseBook/compare/v0.43.17...v0.43.18
 [0.43.17]: https://github.com/jwh3times/LeaseBook/compare/v0.43.16...v0.43.17
 [0.43.16]: https://github.com/jwh3times/LeaseBook/compare/v0.43.15...v0.43.16
