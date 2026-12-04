@@ -180,17 +180,26 @@ projects. Only host-side ports move; container ports (and the Azure image) never
 Compose port is published on loopback (`127.0.0.1`) only; the app alone can be opened to the network,
 with `LEASEBOOK_APP_BIND`.
 
+These ports are LeaseBook's local allocation: slot 2 of a shared scheme (Vite `5373`, preview `4373`,
+Postgres `5632`, test/e2e Postgres `5633`/`5634` reserved, pgAdmin `5250`, app container `8082`), plus
+the fixed ports `5080`, `4010`, `5090`, `5390` and `4242`. A new local port (a stub, inspector or extra
+test host) takes the lowest unused number in the private block `41200`–`41299`. Vite runs with
+`strictPort`, so a busy port is an error rather than a silent move. On the maintainer's Windows machine
+the map of every local project's ports is `C:\dev\PORTS.md`.
+
 **Inner-loop development** — backend and frontend on the host, Postgres in Docker (`./scripts/dev.ps1 up`):
 
-| Port   | Service                                         | Configured in                                                                                                                                   |
-| ------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `5373` | Vite dev server (SPA); proxies `/api` → `:5080` | `web/vite.config.ts` · `web/playwright.config.ts`                                                                                               |
-| `5080` | .NET API / host (`dotnet run`)                  | `src/LeaseBook.Web/Properties/launchSettings.json` (`http` profile) · proxied from `web/vite.config.ts` · `web/playwright.config.ts` (`--urls`) |
-| `5632` | PostgreSQL (Docker, published to the host)      | `docker-compose.yml` (`db`) · connection strings in `appsettings.Development.json`                                                              |
-| `5250` | pgAdmin (Docker)                                | `docker-compose.yml` (`pgadmin`)                                                                                                                |
-| `4010` | Local stand-in for Stripe (browser test only)   | `Payments__Stripe__ApiBase` · defaults in `web/playwright.config.ts` and `scripts/stripe-stand-in.mjs`                                          |
-| `5090` | .NET host of a maintainer's Stripe sandbox run  | `scripts/stripe-sandbox-run.mjs` (`HOST_PORT`) · proxied from the run's SPA via `LEASEBOOK_API_PROXY_TARGET`                                    |
-| `5390` | Vite dev server of the same run (Playwright)    | `web/playwright.config.ts` (`SANDBOX_SPA`, with `STRIPE_SANDBOX_E2E=1`) · `web/vite.config.ts` reads the proxy target                           |
+| Port   | Service                                           | Configured in                                                                                                                                   |
+| ------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `5373` | Vite dev server (SPA); proxies `/api` → `:5080`   | `web/vite.config.ts` · `web/playwright.config.ts`                                                                                               |
+| `4373` | Vite preview of the built SPA (`npm run preview`) | `web/vite.config.ts` (`preview.port`)                                                                                                           |
+| `5080` | .NET API / host (`dotnet run`)                    | `src/LeaseBook.Web/Properties/launchSettings.json` (`http` profile) · proxied from `web/vite.config.ts` · `web/playwright.config.ts` (`--urls`) |
+| `5632` | PostgreSQL (Docker, published to the host)        | `docker-compose.yml` (`db`) · connection strings in `appsettings.Development.json`                                                              |
+| `5250` | pgAdmin (Docker)                                  | `docker-compose.yml` (`pgadmin`)                                                                                                                |
+| `4010` | Local stand-in for Stripe (browser test only)     | `Payments__Stripe__ApiBase` · defaults in `web/playwright.config.ts` and `scripts/stripe-stand-in.mjs`                                          |
+| `5090` | .NET host of a maintainer's Stripe sandbox run    | `scripts/stripe-sandbox-run.mjs` (`HOST_PORT`) · proxied from the run's SPA via `LEASEBOOK_API_PROXY_TARGET`                                    |
+| `5390` | Vite dev server of the same run (Playwright)      | `web/playwright.config.ts` (`SANDBOX_SPA`, with `STRIPE_SANDBOX_E2E=1`; `--strictPort`) · `web/vite.config.ts` reads the proxy target           |
+| `4242` | Stripe sandbox probe listener (maintainer only)   | `scripts/stripe-probe.mjs` (`--port`) · `docs/runbooks/stripe-sandbox-probe.md`                                                                 |
 
 **Full Docker stack** — the whole product in containers (`./scripts/dev.ps1 app-up`, Compose `full` profile):
 

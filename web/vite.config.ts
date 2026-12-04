@@ -6,7 +6,8 @@ import { defineConfig } from 'vitest/config';
 // .NET host on 5080. The 5373 port lets the SPA coexist with other local projects' Vite servers.
 // LEASEBOOK_API_PROXY_TARGET points the proxy at another host: only the Stripe sandbox run's
 // Playwright pass sets it (`playwright.config.ts`), for the host `scripts/stripe-sandbox-run.mjs`
-// starts on a port of its own.
+// starts on a port of its own. strictPort makes a busy port an error instead of a silent move to the
+// next one, which Playwright's baseURL and the README Port map would not follow.
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -16,6 +17,7 @@ export default defineConfig({
   },
   server: {
     port: 5373,
+    strictPort: true,
     proxy: {
       '/api': {
         target: process.env.LEASEBOOK_API_PROXY_TARGET || 'http://localhost:5080',
@@ -23,6 +25,7 @@ export default defineConfig({
       },
     },
   },
+  preview: { port: 4373, strictPort: true },
   test: {
     globals: true,
     environment: 'jsdom',
