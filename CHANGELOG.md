@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.20] - 2026-12-03
+
+### Changed
+
+- The local Vite dev server (`5373`) now runs with `strictPort`, and `npm run preview` is pinned to `4373` with `strictPort`: a port another local project already holds is an error at start instead of a silent move to the next free port, which Playwright's `baseURL` and the README Port map would not follow. The README Port map lists the preview port and the Stripe sandbox probe listener (`4242`), and describes LeaseBook's ports as its slot in a shared local allocation, with new local ports taken from the block `41200`–`41299`.
+
 ## [0.43.19] - 2026-12-03
 
 ### Changed
@@ -3173,7 +3179,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.19...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.20...HEAD
+[0.43.20]: https://github.com/jwh3times/LeaseBook/compare/v0.43.19...v0.43.20
 [0.43.19]: https://github.com/jwh3times/LeaseBook/compare/v0.43.18...v0.43.19
 [0.43.18]: https://github.com/jwh3times/LeaseBook/compare/v0.43.17...v0.43.18
 [0.43.17]: https://github.com/jwh3times/LeaseBook/compare/v0.43.16...v0.43.17
