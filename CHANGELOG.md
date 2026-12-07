@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.25] - 2026-12-07
+
+### Changed
+
+- build(deps): Bump the `dotnet-minor-and-patch` group with 3 updates (#917)
+
 ## [0.43.24] - 2026-12-07
 
 ### Changed
@@ -3203,7 +3209,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.24...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.25...HEAD
+[0.43.25]: https://github.com/jwh3times/LeaseBook/compare/v0.43.24...v0.43.25
 [0.43.24]: https://github.com/jwh3times/LeaseBook/compare/v0.43.23...v0.43.24
 [0.43.23]: https://github.com/jwh3times/LeaseBook/compare/v0.43.22...v0.43.23
 [0.43.22]: https://github.com/jwh3times/LeaseBook/compare/v0.43.21...v0.43.22
