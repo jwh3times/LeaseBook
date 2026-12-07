@@ -51,7 +51,9 @@ stale label, publishing an advisory's resolution), which `land` runs before the 
   date, as a command with `<n>` (`gh pr comment <n> --body "@dependabot rebase"`,
   `gh pr update-branch <n> --rebase`). A merge commit pushed onto Dependabot's branch, which
   `gh pr update-branch` makes, can stop Dependabot from rebasing it later; repositories differ on
-  which cost they take.
+  which cost they take. It applies only while Dependabot manages the PR (`land.mjs pr`'s
+  `maintainedByDependabot`): once a commit by anyone else is on the branch, a pushed fix or a
+  merge of `main`, `land` uses `Catch-up`, and stops on a conflict like any other PR's.
 - **Default:** the `Catch-up` value.
 - **Discover:** the `Guide`'s section on dependency pull requests. Write the heading only when it
   differs from `Catch-up`.
