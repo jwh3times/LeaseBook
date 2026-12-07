@@ -65,7 +65,7 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
 | `merged` | Already merged: take `mergeCommit` to step 6. |
 | `closed` | Stop. A Dependabot PR closed by a rebase may have a replacement (`gh pr list --author app/dependabot`); report it. It is a new PR, so it needs approval unless the `Guide` says otherwise, and its diff is read again for packages the first lacked. |
 | `draft` | Stop and ask. |
-| `conflicts` | A Dependabot PR: step 3, whose `Dependabot catch-up` rebases it. Any other: stop and report. Resolving a conflict is a change to the branch, which a merge approval does not cover; offer it. |
+| `conflicts` | A PR Dependabot still manages (`maintainedByDependabot`): step 3, whose `Dependabot catch-up` brings it up to date. Any other, a Dependabot PR carrying someone else's commit included: stop and report. Resolving a conflict is a change to the branch, which a merge approval does not cover; offer it. |
 | `behind` | Step 3. |
 | `pending`, `failed`, `missing-checks`, `blocked` | Step 4. |
 | `ready` | Step 5. |
@@ -78,7 +78,10 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
    origin/main`) is a merge, not a `chore(release):` stamp, wait for its release:
    `land.mjs release --sha <that commit> --workflow <Release workflow> --wait 300`, until it is no
    longer `running`.
-2. **Run `Catch-up`**, or `Dependabot catch-up` when `dependabot` is true, with the PR's number.
+2. **Run `Catch-up`**, or `Dependabot catch-up` while `maintainedByDependabot` is true, with the
+   PR's number. A Dependabot PR carrying someone else's commit (`othersCommitted`) takes
+   `Catch-up`: Dependabot no longer rebases it, `@dependabot recreate` would drop that commit,
+   and a `--rebase` update would replay the tested commit under a new sha.
    With `Catch-up: none`, the `Guide` says how the branch reaches `main`.
 3. **Wait for the new head:**
    `land.mjs pr --repo ... --pr <n> --moved-from <old head> --wait 300` returns once `headSha` is
