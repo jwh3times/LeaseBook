@@ -390,6 +390,13 @@ public sealed class MyFeatureTests(PostgresFixture fixture)
   `IDataProtectionProvider`.** `PostgresFixture.CreateContext` and design-time contexts get a
   plaintext model, so never seed encrypted columns (`bank_micr_profiles`, `asp_net_user_tokens`)
   through them; read ciphertext over a raw connection with `RlsProbe.SetOrgAsync`.
+- **Outside `scope.RunAsync`, an `OrgScope`'s `Db` silently reaches no org-scoped rows.** Only the
+  executor sets `OrgContext.OrgId`, so the org filter compiles to `WHERE FALSE` (the read side is in
+  `docs/agents/verification.md`). With `IgnoreQueryFilters()`, RLS still filters to zero, since no
+  `app.org_id` or `app.persona` is set. So an `ExecuteUpdateAsync` there updates 0 rows without
+  throwing, on Directory's tables as on Accounting's. Write inside `scope.RunAsync`, or on the
+  migrator's connection with `RlsProbe.SetOrgAsync` as the harness seeds Directory, and assert the
+  affected-row count.
 - **Every org seeder runs as a system actor (`RunAsSystemAsync`) except `ScenarioSeeder`**, which
   runs as a real user (`Actor.User(adminId)`), so the scenario org looks operated by an admin.
 - **The test host reports a parent configuration node as an empty string**, not null, so a check
