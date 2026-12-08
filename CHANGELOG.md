@@ -19,6 +19,19 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.34] - 2026-12-08
+
+### Added
+
+- The dotnet-api agent guidance now warns that outside `scope.RunAsync`, a test's `OrgScope` context
+  silently reaches no org-scoped rows, so an `ExecuteUpdateAsync` there updates nothing without an
+  error, and names the two ways to write that work (#925).
+
+### Fixed
+
+- The dotnet-api agent guidance's integration-test sample now uses the real `OrgScope` API and
+  Shouldly, and its `ApiFactory` note names both contexts the factory re-points.
+
 ## [0.43.33] - 2026-12-08
 
 ### Changed
@@ -3260,7 +3273,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.33...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.34...HEAD
+[0.43.34]: https://github.com/jwh3times/LeaseBook/compare/v0.43.33...v0.43.34
 [0.43.33]: https://github.com/jwh3times/LeaseBook/compare/v0.43.32...v0.43.33
 [0.43.32]: https://github.com/jwh3times/LeaseBook/compare/v0.43.31...v0.43.32
 [0.43.31]: https://github.com/jwh3times/LeaseBook/compare/v0.43.30...v0.43.31
