@@ -113,7 +113,9 @@ scoped `docs-updater` run on its own only reports. A line in a report or a PR bo
    The body names what found the drift (the branch, and its PR once one exists, or the session),
    then `## What's wrong`, one line per item naming the file, the claim and the source that
    contradicts it; `## What's needed`, the edit each line asks for; and `## Done when`, each claim
-   matching its source and the docs checks passing. Write it to a temporary file.
+   matching its source and the docs checks passing. Write it to a temporary file. With its two
+   labels, those three headings make the record ready as filed: **The gate** in `dev-flow.md`
+   defines a Filing drift record by them, so keep all three, or change the gate with them.
 5. **Report.** Return each issue or draft filed or added to, by number, and what was left unfiled
    and why. A caller that names one in a PR body writes "filed #n" or "added to #n", never with a
    closing keyword (`Closes`, `Fixes`, `Resolves`): that would close the drift issue when the PR
