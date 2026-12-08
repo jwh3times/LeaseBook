@@ -11,13 +11,15 @@ differs. Edit a block here and re-install; repository-specific rules go outside 
 
 The flow skills are this repository's binding process for changing code. Read
 `.agents/skills/open-pr/settings/dev-flow.md` (the routing, exemptions and issue linking) and
-`docs/agents/dev-flow.md` (what this repository adds) before the first edit of a change, and whenever
-no ready issue exists. `/ask-matt` maps the flow itself.
+`docs/agents/dev-flow.md` (what this repository adds) before the first edit of a change, and
+whenever no ready issue exists. `/ask-matt` maps the flow itself.
 
-- **The gate.** Every code edit starts from a ready issue: an open `ready-for-agent` issue whose body
-  is a `/to-spec` spec or a `/to-tickets` ticket or that carries a `/triage` brief, or a `bug` issue
-  worked through `/diagnosing-bugs`, which needs the number and no spec. With none, stop before the
-  first edit and route the user. Reading code, running tests and answering questions need no issue.
+- **The gate.** Every code edit starts from a ready issue: an open `ready-for-agent` issue whose
+  body is a `/to-spec` spec, a `/to-tickets` ticket or a Filing drift record (labelled
+  `documentation`, with `## What's wrong`, `## What's needed` and `## Done when`), or that carries a
+  `/triage` brief, or a `bug` issue worked through `/diagnosing-bugs`, which needs the number and
+  no spec. With none, stop before the first edit and route the user. Reading code, running tests
+  and answering questions need no issue.
 - **Private work.** A ready issue in the private tracker counts. Its number stays out of the branch,
   the PR, commits and public issues, and it is closed by hand after the merge.
 - **The human starts every phase.** `/wayfinder`, `/grill-with-docs`, `/to-spec`, `/to-tickets`,
@@ -46,9 +48,10 @@ no ready issue exists. `/ask-matt` maps the flow itself.
   branch.
 - **A wizard is not the record.** A step only a human can take follows the `## Procedure` in
   `.agents/skills/open-pr/settings/human-follow-up.md`, whose instructions stand without the script.
-- **Research goes where it is safe to keep.** `/research` findings that would expose private material
-  go to the private companion, where there is one, never to an ignored folder with no repository
-  behind it. Details of an unpublished vulnerability are a draft advisory, never a research file.
+- **Research goes where it is safe to keep.** `/research` findings that would expose private
+  material go to the private companion, where there is one, never to an ignored folder with no
+  repository behind it. Details of an unpublished vulnerability are a draft advisory, never a
+  research file.
 
 <!-- /shared:development-flow -->
 
@@ -58,7 +61,7 @@ no ready issue exists. `/ask-matt` maps the flow itself.
 `test-prover`, `ci-triage`, `records-audit` and `tldr` install from `jwh3times/skills`, and are
 never edited here: reinstalling overwrites a local edit.
 A fix goes upstream, and what they need to know about this repository goes in the settings files
-under `docs/agents/`, which each skill proposes on first run.
+under `docs/agents/`, which each skill that needs them proposes on first run.
 
 The other shared skills come from one `mattpocock/skills` snapshot (v1.3.2, pinned by commit), the
 same in every repository, and are never edited here either: what they need to know goes in this

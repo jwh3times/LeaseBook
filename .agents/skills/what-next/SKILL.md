@@ -163,7 +163,8 @@ it in the report's hygiene line. It is often the best pick, and only a tracker e
 it and the queue.
 
 **The gate needs the body.** Labels alone cannot show it: a `ready-for-agent` label on a free-form
-body is a raw issue, and `/triage` posts its brief as a comment. Check only the items the report
+body is a raw issue, a Filing drift record (which **The gate** defines by its label and headings)
+is ready as filed, and `/triage` posts its brief as a comment. Check only the items the report
 will list, as ranking reaches them: `gh issue view <n> -R <tracker> --json body,comments`. One that
 fails moves to **Needs shaping**, routed to `/triage`.
 
