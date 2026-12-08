@@ -180,8 +180,9 @@ step the `Guide` says the user runs is given to them as exact commands, one per 
 
 ## 8. Issues and the board
 
-- **Read the PR again** (`land.mjs pr`): each issue in `closing` should now be `CLOSED`. One still
-  open is reported.
+- **Read the PR again**, waiting for GitHub to close what it links:
+  `land.mjs pr --repo "<Public repository>" --pr <n> --wait 300`, which returns within a minute of
+  the merge. Each issue in `closing` should now be `CLOSED`. One still open is reported.
 - **Each issue in `mentioned` that was open before the merge must still be open.** One the merge
   closed by mistake is reported, and reopened when the user agrees or the `Guide` says to; reopening
   does not move its board item back, so set that too.

@@ -157,10 +157,11 @@ MSYS_NO_PATHCONV=1 git show origin/main:CHANGELOG.md
 `MSYS_NO_PATHCONV=1` keeps Git Bash from rewriting the `ref:path` argument as a Windows path; it
 changes nothing elsewhere.
 
-- Every three-part `v*` tag not matched by a `Skipped tags` **Ignore** pattern has a
-  `## [x.y.z]` section, in `CHANGELOG.md` or in an archive file it links for older versions
-  (`docs/changelog/0.x.md`), read the same way from `origin/main`; a tag with none is a finding,
-  fixed by a PR adding the section, as `open-pr`'s backfill writes one.
+- Every three-part `v*` tag not matched by a `Skipped tags` **Ignore** pattern, under
+  `stamp-on-tag` as under `per-merge`, has a `## [x.y.z]` section, in `CHANGELOG.md` or in an
+  archive file it links for older versions (`docs/changelog/0.x.md`), read the same way from
+  `origin/main`; a tag with none is a finding, fixed by a PR adding the section, as `open-pr`'s
+  backfill writes one, or, for a tag that predates the changelog, by listing it under **Ignore**.
 - A section with no tag is a finding unless it is `Unreleased`.
 - Where the file ends in link references (`[x.y.z]: https://...`), each version has one, each
   compares the right pair of tags, and `[Unreleased]` compares from the newest tag. A stale link is

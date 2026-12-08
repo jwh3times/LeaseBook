@@ -104,8 +104,21 @@ test("reads backticked Ignore patterns, and nothing else in the setting", () => 
   assert.ok(patterns[1].test("v1.0.4"));
   assert.ok(!patterns[1].test("v1.01.4"));
   assert.ok(patterns[2].test("v2.1.3"));
+  assert.ok(!patterns[2].test("v2.1.30"));
+  assert.ok(!patterns[0].test("xv0.3.1"));
+  const leading = ignorePatterns("- **Ignore:** `v*`");
+  assert.equal(leading.length, 1);
+  assert.ok(leading[0].test("v3.0.0"));
   assert.deepEqual(ignorePatterns("backfill"), []);
   assert.deepEqual(ignorePatterns(null), []);
+});
+
+test("reads an Ignore list after none, the value records-audit reads under stamp-on-tag", () => {
+  const patterns = ignorePatterns("none\n\n- **Ignore:** `v0.1.*`");
+  assert.equal(patterns.length, 1);
+  assert.ok(patterns[0].test("v0.1.6"));
+  assert.ok(!patterns[0].test("v0.2.0"));
+  assert.deepEqual(ignorePatterns("none"), []);
 });
 
 test("per-merge passes when the newest section names the next version", () => {

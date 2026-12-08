@@ -29,18 +29,25 @@ setting below is a `##` heading in that file.
 ## Skipped tags
 
 - **Read by:** records-audit, open-pr
-- **Value:** `per-merge` only; otherwise `none`. What happens to a tag minted by a merge that wrote
-  no changelog section (a dependency bot's PR):
+- **Value:** with `Scheme: per-merge`, what happens to a tag minted by a merge that wrote no
+  changelog section (a dependency bot's PR):
   - `backfill` — `open-pr` adds a dated section for it from the tagged merge;
   - `roll up` — its changes are folded into the next section written, and no section is invented
     for it; `open-pr` finds the tags released after the newest section.
 
-  May add a bulleted **Ignore** list of three-part tag patterns that predate the changelog, each in
-  backticks with `*` as its only wildcard (e.g. `v0.1.*`). `scripts/check-changelog.mjs` reads the
-  same list. Four-part tags (`v1.0.0.x`) never need one: `open-pr` reads only three-part tags.
+  With any other scheme, `none`.
+
+  Under any scheme, may add a bulleted **Ignore** list of three-part tag patterns that predate the
+  changelog, each in backticks with `*` as its only wildcard (e.g. `v0.1.*`): with `stamp-on-tag`,
+  the value is `none`, a blank line, then ``- **Ignore:** `v0.1.*` ``. `open-pr` leaves the tags it
+  matches out of its version baseline, and `records-audit` out of its tags-against-sections check
+  (run with `per-merge` and `stamp-on-tag`); with `per-merge`, `open-pr`'s skipped-tags step and
+  `scripts/check-changelog.mjs` skip them too. Four-part tags (`v1.0.0.x`) never need one: every
+  reader takes only three-part tags.
 - **Default:** `backfill` with `Scheme: per-merge`; otherwise `none`.
-- **Discover:** tags with no section in `CHANGELOG.md`. Write the heading only for `roll up` or an
-  **Ignore** list.
+- **Discover:** tags with no section in `CHANGELOG.md`, and a changelog preamble or archive note
+  that names tags predating it (an **Ignore** list for those). Write the heading only for
+  `roll up` or an **Ignore** list.
 
 ## Version file
 
