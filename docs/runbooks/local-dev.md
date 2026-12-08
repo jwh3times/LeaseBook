@@ -48,15 +48,15 @@ which is `false` everywhere except production, so no job server starts in dev, t
 
 Cross-platform helpers in `scripts/` (`dev.ps1` for Windows/pwsh, `dev.sh` for POSIX):
 
-| Command                      | Effect                                                                                        |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| `./scripts/dev.ps1 up`       | Start **Postgres only** (inner-loop dev — see "Two ways to run" below) and wait until healthy |
-| `./scripts/dev.ps1 down`     | Stop the containers, keep the data volume                                                     |
-| `./scripts/dev.ps1 reset-db` | Wipe the data volume (`down -v`) and re-bootstrap from scratch                                |
-| `./scripts/dev.ps1 psql`     | Open `psql` inside the container as the migrator role                                         |
-| `./scripts/dev.ps1 app-up`   | Build + run the **whole product** in Docker (db → migrate → seed → app on :8082)              |
-| `./scripts/dev.ps1 app-down` | Stop the full stack, keep the data volume                                                     |
-| `./scripts/dev.ps1 app-logs` | Follow the app container's logs                                                               |
+| Command                      | Effect                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `./scripts/dev.ps1 up`       | Start **Postgres and pgAdmin** (inner-loop dev — see "Two ways to run" below) and wait until Postgres is healthy |
+| `./scripts/dev.ps1 down`     | Stop the containers, keep the data volume                                                                        |
+| `./scripts/dev.ps1 reset-db` | Wipe the data volume (`down -v`) and re-bootstrap from scratch                                                   |
+| `./scripts/dev.ps1 psql`     | Open `psql` inside the container as the migrator role                                                            |
+| `./scripts/dev.ps1 app-up`   | Build + run the **whole product** in Docker (db → migrate → seed → app on :8082)                                 |
+| `./scripts/dev.ps1 app-down` | Stop the full stack, keep the data volume                                                                        |
+| `./scripts/dev.ps1 app-logs` | Follow the app container's logs                                                                                  |
 
 Both `./scripts/dev.ps1 reset-db` and `./scripts/dev.sh reset-db` wipe the shared local volume.
 Run the reset yourself or [explicitly approve the agent's request](../agents/workspace.md#dev-stack).
@@ -65,9 +65,10 @@ Run the reset yourself or [explicitly approve the agent's request](../agents/wor
 
 There are two distinct local modes, selected by Docker Compose **profile**:
 
-1. **Inner-loop dev (default).** `dev.ps1 up` starts **only Postgres**. You run the API on the host
-   (`dotnet run --project src/LeaseBook.Web`, :5080) and the SPA via Vite (`npm run dev`, :5373,
-   proxying `/api` → :5080). Fast edit/reload; this is the day-to-day developer loop.
+1. **Inner-loop dev (default).** `dev.ps1 up` starts **Postgres and pgAdmin**, nothing else. You run
+   the API on the host (`dotnet run --project src/LeaseBook.Web`, :5080) and the SPA via Vite
+   (`npm run dev`, :5373, proxying `/api` → :5080). Fast edit/reload; this is the day-to-day
+   developer loop.
 
 2. **Full product in containers.** `dev.ps1 app-up` builds and runs the entire product — Postgres,
    schema migration, demo seed, and the app (SPA + API) — at **<http://localhost:8082>**. This is for
@@ -75,8 +76,7 @@ There are two distinct local modes, selected by Docker Compose **profile**:
    rebuild). Sign in with the seeded dev admin (below).
 
 Both modes share the same `docker-compose.yml` and the same data volume; the difference is the
-`full` profile. `docker compose up -d` runs db-only; `docker compose --profile full up -d --build`
-runs everything.
+`full` profile. `docker compose up -d` starts the services with no `profiles:` entry, `db` and `pgadmin`; `docker compose --profile full up -d --build` adds `migrate`, `seed` and `app`.
 
 ## Builds, tests and the image
 
@@ -151,7 +151,7 @@ safe local defaults.
 Do not copy real credentials into a repository `.env` or transfer a plaintext `.env` between
 computers. A public clone can omit the file entirely and use the defaults in `docker-compose.yml`.
 
-The stack is four services wired by `depends_on` conditions so they start in the only safe order:
+The stack is five services wired by `depends_on` conditions so they start in the only safe order:
 
 | Service   | Image / role                            | What it does                                                                                                                                                                            |
 | --------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,6 +159,7 @@ The stack is four services wired by `depends_on` conditions so they start in the
 | `migrate` | `leasebook-migrator`, **migrator role** | One-shot. Runs an **EF migrations bundle** (built in the Dockerfile `migrator` stage) to bring the schema to the latest migration, then exits 0.                                        |
 | `seed`    | `leasebook`, **app role**               | One-shot. `dotnet LeaseBook.Web.dll seed --org demo` — provisions the demo org + admin + directory + journal. Idempotent, so it runs every `up` and skips when already seeded. Exits 0. |
 | `app`     | `leasebook`, **app role**               | Serves the SPA + `/api` on container port :8080, published on host :8082.                                                                                                               |
+| `pgadmin` | `dpage/pgadmin4`                        | Browses the local database (always on, both profiles), once `db` is healthy. Published on loopback only, host :5250, since it runs without a login.                                     |
 
 `migrate` and `seed` are **one-shot** containers: in Docker Desktop they show as **`Exited (0)`** once
 the schema is current and the org is seeded — that is success, not a crash. The chain is

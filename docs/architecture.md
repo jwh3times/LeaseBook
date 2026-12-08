@@ -51,8 +51,9 @@ posting dimensions (`ITenantPostingDimensions`) and a property's owner on a date
 as a map, all from Directory
 ([ADR-014 addendum of 2026-11-14](adr/ADR-014-reconciliation-engine-and-lock.md)). Directory also
 owns each bank's display name: a Settings rename changes only its record, so Accounting's bank
-balances name each bank through `IBankAccountNames`, another map, never through the chart of
-accounts' provisioned copy (#568). This keeps every
+balances and the void refusal's `pm_fees_insufficient` message name each bank through
+`IBankAccountNames`, another map. The chart of accounts' provisioned copy is only a fallback for a
+bank the port returns no name for (#568). This keeps every
 module independently extractable and keeps the boundary visible. The one sanctioned exception is a dedicated reporting/read layer, which may read across the schema on
 purpose and records its own ADR. See [ADR-007](adr/ADR-007-cross-module-read-contracts.md).
 
