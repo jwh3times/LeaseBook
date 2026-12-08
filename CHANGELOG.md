@@ -19,6 +19,19 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.27] - 2026-12-08
+
+### Fixed
+
+- The local-dev runbook, the `docker-compose.yml` header and the `scripts/dev.ps1` and `scripts/dev.sh` help no longer say `up` starts Postgres only: pgAdmin has no Compose profile, so `./scripts/dev.ps1 up` and `docker compose up -d` start it too, and `--profile full` adds the migrator, seed and app. The runbook's services table now lists `pgadmin` (#888).
+- The architecture map's note on bank names now matches the code: Accounting's bank balances and the `pm_fees_insufficient` void refusal read each bank's name from Directory through `IBankAccountNames`, and fall back to the chart of accounts' provisioned name only when Directory returns none (#888).
+
+## [0.43.26] - 2026-12-07
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#914)
+
 ## [0.43.25] - 2026-12-07
 
 ### Changed
@@ -3209,7 +3222,9 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.25...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.27...HEAD
+[0.43.27]: https://github.com/jwh3times/LeaseBook/compare/v0.43.26...v0.43.27
+[0.43.26]: https://github.com/jwh3times/LeaseBook/compare/v0.43.25...v0.43.26
 [0.43.25]: https://github.com/jwh3times/LeaseBook/compare/v0.43.24...v0.43.25
 [0.43.24]: https://github.com/jwh3times/LeaseBook/compare/v0.43.23...v0.43.24
 [0.43.23]: https://github.com/jwh3times/LeaseBook/compare/v0.43.22...v0.43.23
