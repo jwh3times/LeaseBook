@@ -233,8 +233,9 @@ the PRs to land; "land the ready ones" names that list as shown. Hand them to `l
 in that order, each through all of its steps. Run `land` here, in the session the user spoke to:
 its merge is never handed to a subagent, which has no word from the user to merge with and is
 refused. A subagent may still read a PR or catch it up. After each merge, run step 1 again:
-Dependabot rebases the ones the merge left in conflict, or closes one and opens a replacement,
-which is a new PR the user has not named.
+of the PRs the merge left in conflict, Dependabot rebases those it still manages
+(`maintainedByDependabot`), or closes one and opens a replacement, which is a new PR the user has
+not named.
 
 ## 10. Report
 
