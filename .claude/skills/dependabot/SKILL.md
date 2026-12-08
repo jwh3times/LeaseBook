@@ -222,7 +222,9 @@ or a merge pushes a tree the gates never ran on and the user never reviewed, wit
 the branch; a force push throws away Dependabot's rebase and puts the PR behind `main` again.
 
 From then on Dependabot no longer rebases that PR (`maintainedByDependabot` false): catch it up by
-updating the branch, never `@dependabot rebase`, which would drop the fix. Wait for its checks
+updating the branch, never `@dependabot rebase`: GitHub documents that Dependabot stops rebasing a
+PR once someone else's commits are on it, and `@dependabot recreate` overwrites them, the fix
+included. Updating cannot clear a conflict, which GitHub refuses. Wait for its checks
 (step 3) before offering it to land.
 
 ## 9. Land (in a session, on the user's word)

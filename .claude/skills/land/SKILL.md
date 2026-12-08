@@ -65,7 +65,7 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
 | `merged` | Already merged: take `mergeCommit` to step 6. |
 | `closed` | Stop. A Dependabot PR closed by a rebase may have a replacement (`gh pr list --author app/dependabot`); report it. It is a new PR, so it needs approval unless the `Guide` says otherwise, and its diff is read again for packages the first lacked. |
 | `draft` | Stop and ask. |
-| `conflicts` | A PR Dependabot still manages (`maintainedByDependabot`): step 3, whose `Dependabot catch-up` brings it up to date. Any other, a Dependabot PR carrying someone else's commit included: stop and report. Resolving a conflict is a change to the branch, which a merge approval does not cover; offer it. |
+| `conflicts` | A PR Dependabot still manages (`maintainedByDependabot`) whose `Dependabot catch-up` is a `@dependabot rebase` comment: step 3, where Dependabot rebases it. Any other catch-up updates the branch, which GitHub refuses on a conflict (`Cannot update PR branch due to conflicts`): stop and report, saying Dependabot rebases a PR it manages once it conflicts, or on a `@dependabot rebase` the user posts. Any other PR, a Dependabot PR carrying someone else's commit included: stop and report. Resolving a conflict is a change to the branch, which a merge approval does not cover; offer it. For a Dependabot PR carrying someone else's commit, the offer is `@dependabot recreate`, which overwrites that commit, then the fix pushed again onto the recreated branch (`dependabot` step 8), each on the user's word. |
 | `behind` | Step 3. |
 | `pending`, `failed`, `missing-checks`, `blocked` | Step 4. |
 | `ready` | Step 5. |
@@ -82,7 +82,9 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
    PR's number. A Dependabot PR carrying someone else's commit (`othersCommitted`) takes
    `Catch-up`: Dependabot no longer rebases it, `@dependabot recreate` would drop that commit,
    and a `--rebase` update would replay the tested commit under a new sha.
-   With `Catch-up: none`, the `Guide` says how the branch reaches `main`.
+   With `Catch-up: none`, the `Guide` says how the branch reaches `main`. A catch-up command that
+   fails (a non-zero exit) leaves the head where it was: stop and report its output, rather than
+   waiting for a head that will not move.
 3. **Wait for the new head:**
    `land.mjs pr --repo ... --pr <n> --moved-from <old head> --wait 300` returns once `headSha` is
    no longer the old head, and answers for the new one, which is now the one being landed. Still on
