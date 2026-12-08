@@ -2,8 +2,9 @@
 # PostgreSQL Flexible Server with managed identity / Key Vault (see infra/, WP-10).
 #
 # Two ways to run, by profile:
-#   docker compose up -d                     → just Postgres (inner-loop dev: `dotnet run` + Vite on
-#                                              the host hit this db). This is `./scripts/dev.ps1 up`.
+#   docker compose up -d                     → Postgres and pgAdmin, the services with no profile
+#                                              (inner-loop dev: `dotnet run` + Vite on the host hit
+#                                              this db). This is `./scripts/dev.ps1 up`.
 #   docker compose --profile full up -d --build
 #                                            → the whole product in containers (db → migrate → seed →
 #                                              app on :8080). This is `./scripts/dev.ps1 app-up`.

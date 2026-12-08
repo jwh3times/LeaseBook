@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 # LeaseBook local dev helper (Windows / pwsh). Cross-platform twin: scripts/dev.sh
 #
-#   ./scripts/dev.ps1 up         # start Postgres only (inner-loop dev: dotnet run + Vite on the host)
+#   ./scripts/dev.ps1 up         # start Postgres and pgAdmin (inner-loop dev: dotnet run + Vite on the host)
 #   ./scripts/dev.ps1 down       # stop containers (keep data)
 #   ./scripts/dev.ps1 reset-db   # wipe the data volume and re-bootstrap from scratch
 #   ./scripts/dev.ps1 psql       # open psql in the container as the migrator role
