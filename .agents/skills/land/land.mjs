@@ -23,10 +23,12 @@
 // up; keep it under the shell's own timeout and call again to keep waiting. A failed call is retried
 // on the next poll, twice, so one TLS timeout does not end a wait. Right after a push, a check can
 // take a minute to register, so for the first two minutes of a wait an absent required check counts
-// as pending. `--moved-from <sha>` waits instead for the head to stop being that sha, as a
-// catch-up that pushes later (`@dependabot rebase`) needs, then answers for the new head; until
-// then the old head's `behind` or `conflicts` does not end the wait. The repository is the
-// `Public repository` setting; this script reads no settings.
+// as pending. Right after a merge, GitHub takes a few seconds to close the issues the PR closes, so
+// for the first minute of a wait a merged PR with a closing issue still open keeps polling; one
+// open after that is one GitHub did not close. `--moved-from <sha>` waits instead for the head to
+// stop being that sha, as a catch-up that pushes later (`@dependabot rebase`) needs, then answers
+// for the new head; until then the old head's `behind` or `conflicts` does not end the wait. The
+// repository is the `Public repository` setting; this script reads no settings.
 // Every command prints one JSON object, and exits 1 with `{ "error": ... }` on failure.
 //
 // What it handles, so no skill has to:
@@ -50,6 +52,8 @@ import { fileURLToPath } from "node:url";
 export const COMMANDS = ["pr", "release", "runs"];
 const POLL_MS = 20_000;
 const SETTLE_MS = 120_000;
+// GitHub closes a merged PR's linked issues a few seconds after the merge.
+const CLOSE_SETTLE_MS = 60_000;
 const MAX_FAILED_CALLS = 2;
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE", "ERROR"]);
 const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
@@ -613,6 +617,9 @@ function stillWaiting(options, result, elapsed) {
   const settling = elapsed < SETTLE_MS;
   if (command === "pr" && options.movedFrom && result.headSha === options.movedFrom) {
     return result.verdict !== "merged" && result.verdict !== "closed";
+  }
+  if (command === "pr" && result.verdict === "merged") {
+    return elapsed < CLOSE_SETTLE_MS && result.closing.some((ref) => ref.state === "OPEN");
   }
   if (command === "pr") return result.verdict === "pending" || (settling && result.verdict === "missing-checks");
   if (command === "release") return result.verdict === "running" || (settling && result.verdict === "no-run");
