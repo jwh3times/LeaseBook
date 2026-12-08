@@ -147,8 +147,9 @@ function listMarkdownFiles(root) {
 }
 
 /**
- * The settings files the skills installed from jwh3times/skills read (`docs/agents/<topic>.md`).
- * They are configuration, not living documents: a skill's first run appends settings to them and
+ * The settings files the skills installed from jwh3times/skills write without lifecycle metadata
+ * (`docs/agents/<topic>.md`). Not every file those skills read: `triage-labels.md`, `merging.md` and
+ * the rest carry the metadata and stay living documents. These are configuration instead: a skill's first run appends settings to them and
  * the docs-updater skill edits them, and neither knows this repository's lifecycle metadata or
  * review-date rule, so holding them to it would fail CI a day after a correct edit. They are still
  * authority documents (see `isAuthorityDoc`) and still covered by the Doc map.
