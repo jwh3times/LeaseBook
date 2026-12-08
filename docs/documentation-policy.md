@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-27
+- **Last reviewed:** 2026-12-08
 
 This policy keeps LeaseBook documentation public-safe, navigable, and maintainable. It applies to
 Markdown, runbooks, diagrams, planning artifacts, and documentation embedded in source or automation.
@@ -99,11 +99,14 @@ the document was still true. A document whose date tracks something other than a
 the compliance drafts wait on an external review, `blueprint.md` is a frozen baseline nobody refreshes
 — is listed in that script's `reviewDateExempt` set with its reason.
 
-The settings files the shared agent skills read — `workspace.md`, `issue-tracker.md`,
-`human-follow-up.md`, `docs.md`, `releases.md`, `open-pr.md` and `handoffs.md` under `docs/agents/` —
-are configuration, not living documents: the skills write them without this metadata, so the script
-(`skillSettings`) exempts them from both the metadata and the review-date rules. They are still held
-to the authority-claim rule and listed in the `Doc map`.
+The settings files the shared agent skills write without this metadata — `workspace.md`,
+`issue-tracker.md`, `human-follow-up.md`, `docs.md`, `releases.md`, `open-pr.md` and `handoffs.md`
+under `docs/agents/` — are configuration, not living documents: the skills append and edit their
+settings without knowing this repository's metadata or review-date rule, so the script
+(`skillSettings`) exempts them from both. They are still held to the authority-claim rule and listed
+in the `Doc map`. The other `docs/agents/` files the skills read, such as `triage-labels.md`,
+`merging.md` and `dependabot.md`, are kept as living documents instead: they carry the metadata and
+are held to the metadata and review-date rules too.
 
 ## Link And Path Rules
 
