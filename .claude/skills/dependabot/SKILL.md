@@ -183,15 +183,43 @@ Report each comment's URL. A post that returns no URL is reported as failed, nev
 ## 8. Push a known fix (in a session, on the user's word)
 
 For a NEEDS EFFORT PR whose cause is mechanical (the `Playbook`'s fix for it, or a generated file
-to regenerate), offer the fix with the command and what it changes. On the user's word:
+to regenerate), offer the fix with the command and what it changes. Until the fix lands,
+Dependabot still maintains the branch: it force-pushes a rebase when a push to `main` leaves the
+PR in conflict, and its scheduled check can rebase it or retarget it to a newer version. The head
+can change while the fix is built or reviewed. On the user's word, in this order:
 
-1. In a worktree on the PR's head (`git fetch origin "$head_ref" && git worktree add --detach
-   "$scratch_dir" FETCH_HEAD`), run the fix and the gates it should turn green.
-2. Show the diff. A change beyond the mechanical one (code edited to fit the new version) is the
-   user's to review before it is pushed.
-3. Commit it in this repository's commit style, push to the PR's branch
-   (`MSYS_NO_PATHCONV=1 git push origin "HEAD:$head_ref"`), and remove the worktree. Where the `Guide` routes source
-   control through another tool, use its forms of these commands.
+- **Let a coming rebase land first.** When the PR's `mergeableState` is `dirty`, or PRs touching
+  the same manifests are about to land, Dependabot will move the head. Give the user the
+  `@dependabot rebase` comment to post, or wait for those landings; then read `list --pr <n>`
+  until `headSha` has changed and `mergeableState` is no longer `dirty`, and build on that head.
+  Never catch the branch up with `gh pr update-branch` first: that ends Dependabot's maintenance
+  of the branch before there is a fix to keep.
+- **Record the build head.** Read `list --pr <n>` and keep its `headSha` as `"$build_head"`, the
+  head the fix is built on. Make a worktree on it (`git fetch origin "$head_ref" && git worktree
+  add --detach "$scratch_dir" "$build_head"`; a commit the fetch no longer has is a moved head),
+  and run the fix and the gates it should turn green there.
+- **Check the head, then show the diff.** Read `list --pr <n>` again: its `headSha` must still be
+  `"$build_head"`. A change beyond the mechanical one (code edited to fit the new version) is the
+  user's to review before it is pushed.
+- **Commit, check the head, then push.** Commit the fix in this repository's commit style. Read
+  `list --pr <n>` once more, rather than `git ls-remote`, since the helper also gives the current
+  `updates`. With `headSha` still `"$build_head"`, push to the PR's branch
+  (`MSYS_NO_PATHCONV=1 git push origin "HEAD:$head_ref"`) and remove the worktree. Where the
+  `Guide` routes source control through another tool, use its forms of these commands.
+
+**A moved head.** When a check finds a `headSha` other than `"$build_head"`, or the push is
+rejected as non-fast-forward, which means the same thing, stop and redo the fix on the new head:
+
+1. Read the new head's `updates` and diff, and tell the user which happened. With the same
+   `updates`, Dependabot only rebased the bump. With new ones, it retargeted the PR: the verdict
+   no longer covers the new versions, so review them (steps 3 to 6) before building any fix.
+2. Remove the old worktree, and go through **Record the build head** again on the new head.
+3. Go through **Check the head, then show the diff**, showing the user the diff again if the fix
+   itself changed, and then **Commit, check the head, then push**.
+
+Never `git pull`, merge the remote branch into the worktree, rebase onto it, or force-push. A pull
+or a merge pushes a tree the gates never ran on and the user never reviewed, with a merge commit on
+the branch; a force push throws away Dependabot's rebase and puts the PR behind `main` again.
 
 From then on Dependabot no longer rebases that PR (`maintainedByDependabot` false): catch it up by
 updating the branch, never `@dependabot rebase`, which would drop the fix. Wait for its checks
@@ -205,8 +233,8 @@ the PRs to land; "land the ready ones" names that list as shown. Hand them to `l
 in that order, each through all of its steps. Run `land` here, in the session the user spoke to:
 its merge is never handed to a subagent, which has no word from the user to merge with and is
 refused. A subagent may still read a PR or catch it up. After each merge, run step 1 again:
-Dependabot rebases the others, or closes one and opens a replacement, which is a new PR the user
-has not named.
+Dependabot rebases the ones the merge left in conflict, or closes one and opens a replacement,
+which is a new PR the user has not named.
 
 ## 10. Report
 

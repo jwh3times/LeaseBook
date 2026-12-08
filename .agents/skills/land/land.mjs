@@ -12,6 +12,8 @@
 // ruleset's required checks that never reported, the issues it will close against the ones its
 // link line names, and a `verdict`: merged, closed, head-moved, draft, conflicts, failed, pending,
 // missing-checks, behind, blocked or ready. A `blocked` PR also lists its open code scanning alerts.
+// `dependabot` says Dependabot opened the PR; `maintainedByDependabot`, that it still manages it,
+// which a Dependabot PR stops being once `othersCommitted` lists a commit by anyone else.
 // `release` finds the release workflow's run for the merge commit by its sha, the tags on the merge,
 // and the stamp commit on top of it. `runs` finds each named workflow's run for the merge, or for
 // the stamp commit above it, which is the sha a `workflow_run` run lists; `--check` reads a check
@@ -52,6 +54,8 @@ const MAX_FAILED_CALLS = 2;
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE", "ERROR"]);
 const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
 const STAMP_PREFIX = "chore(release):";
+// GraphQL gives the PR's author as `dependabot`; REST gives a commit's as `dependabot[bot]`.
+const DEPENDABOT = /^dependabot(\[bot\])?$/i;
 
 export class LandError extends Error {}
 
@@ -405,6 +409,14 @@ function readAlerts(api, repo, number) {
   }
 }
 
+// The commits on a Dependabot PR's branch by anyone but Dependabot: a fix someone pushed, or a
+// branch update merging `main` in. Once there is one, Dependabot no longer rebases the PR, as
+// `dependabot.mjs` reads it too. A commit whose author GitHub cannot link to an account counts.
+function readOthersCommitted(api, repo, number) {
+  const commits = api.rest(`repos/${repo.owner}/${repo.name}/pulls/${number}/commits?per_page=100`);
+  return commits.filter((commit) => !DEPENDABOT.test(commit.author?.login ?? "")).map((commit) => commit.sha);
+}
+
 export function readPr(api, options) {
   const { repo } = options;
   const data = api.graphql(PR_QUERY, { owner: repo.owner, name: repo.name, number: options.pr });
@@ -426,6 +438,8 @@ export function readPr(api, options) {
   const unexpectedClosing = closing.filter((ref) => !named.has(`${ref.repo}#${ref.number}`));
   const closingHere = new Set(closing.filter((ref) => ref.repo === here).map((ref) => ref.number));
   const verdict = prVerdict(pr, checks, options.expectHead);
+  const dependabot = DEPENDABOT.test(pr.author?.login ?? "");
+  const othersCommitted = dependabot ? readOthersCommitted(api, repo, pr.number) : [];
   const result = {
     repo: `${repo.owner}/${repo.name}`,
     number: pr.number,
@@ -435,7 +449,8 @@ export function readPr(api, options) {
     isDraft: pr.isDraft,
     author: pr.author?.login ?? null,
     authorIsBot: pr.author?.typename === "Bot",
-    dependabot: /^dependabot(\[bot\])?$/i.test(pr.author?.login ?? ""),
+    dependabot,
+    maintainedByDependabot: dependabot && othersCommitted.length === 0,
     headRefName: pr.headRefName,
     headSha: pr.headRefOid,
     baseRefName: pr.baseRefName,
@@ -452,6 +467,7 @@ export function readPr(api, options) {
     // A bot's body quotes upstream release notes, whose numbers are not this repository's.
     mentioned: pr.author?.typename === "Bot" ? [] : readIssueStates(api, repo, mentionedNumbers(pr.body, closingHere)),
   };
+  if (dependabot) result.othersCommitted = othersCommitted;
   if (rulesError) result.rulesError = rulesError;
   if (verdict === "blocked") result.codeScanningAlerts = readAlerts(api, repo, pr.number);
   return result;
