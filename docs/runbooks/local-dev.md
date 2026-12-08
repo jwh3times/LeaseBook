@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-30
+- **Last reviewed:** 2026-12-08
 
 ## Prerequisites
 
