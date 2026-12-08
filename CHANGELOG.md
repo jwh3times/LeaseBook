@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.28] - 2026-12-08
+
+### Fixed
+
+- The documentation policy no longer reads as if its seven named `docs/agents/` settings files were every file the shared skills read. It now names them as the settings files the skills write without lifecycle metadata, which `skillSettings` in `scripts/check-docs-policy.mjs` exempts from the metadata and review-date rules, and says the other files the skills read, such as `triage-labels.md` and `merging.md`, are living documents held to both (#896).
+
 ## [0.43.27] - 2026-12-08
 
 ### Fixed
@@ -3222,7 +3228,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.27...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.28...HEAD
+[0.43.28]: https://github.com/jwh3times/LeaseBook/compare/v0.43.27...v0.43.28
 [0.43.27]: https://github.com/jwh3times/LeaseBook/compare/v0.43.26...v0.43.27
 [0.43.26]: https://github.com/jwh3times/LeaseBook/compare/v0.43.25...v0.43.26
 [0.43.25]: https://github.com/jwh3times/LeaseBook/compare/v0.43.24...v0.43.25
