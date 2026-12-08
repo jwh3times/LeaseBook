@@ -35,14 +35,18 @@ gh issue view <n> --json state,labels,body,comments,assignees
 
 It is ready when it is open and one of:
 
-- **`ready-for-agent`**, with a body that is a `/to-spec` spec or a `/to-tickets` ticket whose
-  blockers are all closed, or with a `/triage` agent brief. `/triage` posts its brief as a comment,
-  so read the comments too.
+- **`ready-for-agent`**, with a body that is a `/to-spec` spec, a `/to-tickets` ticket whose
+  blockers are all closed, or a Filing drift record, or with a `/triage` agent brief. `/triage`
+  posts its brief as a comment, so read the comments too.
 - **`bug`**, worked through `/diagnosing-bugs`. The issue number is required; a spec is not.
 
+A **Filing drift record** is an issue labelled `documentation` whose body has all three of
+`## What's wrong`, `## What's needed` and `## Done when`: the record the **Filing drift** procedure
+in `issue-tracker.md` files.
+
 Any other triage label, no triage label, and a `wayfinder:*` map ticket are not ready. A
-`ready-for-agent` label on a free-form body is a raw issue. Reading code, running tests and answering
-questions need no issue.
+`ready-for-agent` label on any other free-form body is a raw issue. Reading code, running tests and
+answering questions need no issue.
 
 Claim the issue by assigning it when work begins: `gh issue edit <n> --add-assignee @me`.
 
@@ -69,8 +73,8 @@ and wait for the user to run it.
 | Not sure what to pick up | `/what-next`, which ranks the open work and names its route |
 
 "Nobody has started" means open, with no open blocker, no assignee, and no open PR naming it.
-Tickets `/to-spec` and `/to-tickets` publish are already `ready-for-agent`: they go to `/implement`,
-not `/triage`.
+Tickets `/to-spec` and `/to-tickets` publish, and the issues Filing drift files (not its board
+drafts), are already `ready-for-agent`: they go to `/implement`, not `/triage`.
 
 ### Phases
 

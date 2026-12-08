@@ -19,6 +19,26 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.31] - 2026-12-08
+
+### Changed
+
+- build(deps): Bump `msw` from `3.0.8` to `3.0.9` in `/web` in the npm-minor-and-patch group (#922)
+
+## [0.43.30] - 2026-12-08
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#919)
+
+## [0.43.29] - 2026-12-08
+
+### Fixed
+
+- The documentation policy's lifecycle metadata template no longer reads as a closed list of `Status`
+  values: it now says a document names its own kind or state, such as "Living runbook", may add a
+  short note, and is checked only for having the field.
+
 ## [0.43.28] - 2026-12-08
 
 ### Fixed
@@ -3228,7 +3248,10 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.28...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.31...HEAD
+[0.43.31]: https://github.com/jwh3times/LeaseBook/compare/v0.43.30...v0.43.31
+[0.43.30]: https://github.com/jwh3times/LeaseBook/compare/v0.43.29...v0.43.30
+[0.43.29]: https://github.com/jwh3times/LeaseBook/compare/v0.43.28...v0.43.29
 [0.43.28]: https://github.com/jwh3times/LeaseBook/compare/v0.43.27...v0.43.28
 [0.43.27]: https://github.com/jwh3times/LeaseBook/compare/v0.43.26...v0.43.27
 [0.43.26]: https://github.com/jwh3times/LeaseBook/compare/v0.43.25...v0.43.26
