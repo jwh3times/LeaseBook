@@ -78,10 +78,15 @@ Living documents under `docs/` should declare these fields immediately after the
 
 ```markdown
 - **Audience:** Who uses the document
-- **Status:** Living guide | Living policy | Draft | Historical baseline
+- **Status:** The document's kind or state, such as Living policy or Draft
 - **Owner:** Maintainers or the responsible team
 - **Last reviewed:** YYYY-MM-DD
 ```
+
+`Status` takes no fixed set of values. A document names its own kind or state, such as "Living
+runbook", "Living configuration", "Implemented, non-live only" or "Historical architecture
+baseline", and may add a short note, for example after a semicolon or a dash.
+`scripts/check-docs-policy.mjs` checks only that a living document has the field, not its value.
 
 ADRs retain their existing status/date format. Root community-health files use their conventional
 formats and do not need this metadata block.
