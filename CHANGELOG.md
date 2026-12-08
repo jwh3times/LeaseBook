@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.32] - 2026-12-08
+
+### Changed
+
+- build(deps): Bump `Stripe.net` from `53.2.0` to `53.2.1` (#923)
+
 ## [0.43.31] - 2026-12-08
 
 ### Changed
@@ -3248,7 +3254,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.31...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.32...HEAD
+[0.43.32]: https://github.com/jwh3times/LeaseBook/compare/v0.43.31...v0.43.32
 [0.43.31]: https://github.com/jwh3times/LeaseBook/compare/v0.43.30...v0.43.31
 [0.43.30]: https://github.com/jwh3times/LeaseBook/compare/v0.43.29...v0.43.30
 [0.43.29]: https://github.com/jwh3times/LeaseBook/compare/v0.43.28...v0.43.29
