@@ -347,20 +347,23 @@ public sealed class MyFeatureTests(PostgresFixture fixture)
     [Fact]
     public async Task DoesTheThing()
     {
-        await using var scope = await OrgScope.CreateAsync(fixture);
+        var ct = TestContext.Current.CancellationToken;
+        await using var scope = await OrgScope.CreateAsync(fixture, ct);
 
-        // Arrange: use scope.Db (AppDbContext) or scope.Executor for raw SQL
-        await scope.RunAsync(async (db, ct) =>
+        // Arrange: scope.Db is the app-role AppDbContext; use it inside scope.RunAsync
+        await scope.RunAsync(async () =>
         {
-            db.Add(new SomeEntity { OrgId = scope.OrgId, … });
-            await db.SaveChangesAsync(ct);
-        });
+            scope.Db.Add(SomeEntity.Create(…));
+            await scope.Db.SaveChangesAsync(ct);
+        }, ct);
 
-        // Act: dispatch through the real CQRS pipeline
-        var result = await scope.SendAsync(new MyCommand(…));
+        // Act: run the slice's handler inside the org's unit of work
+        MyResult? result = null;
+        await scope.RunAsync(
+            async () => result = await new MyHandler(scope.Db, …).Handle(new MyCommand(…), ct), ct);
 
-        // Assert
-        result.SomeField.Should().Be(expected);
+        // Assert (Shouldly)
+        result.ShouldNotBeNull().SomeField.ShouldBe(expected);
     }
 }
 ```
@@ -373,10 +376,11 @@ public sealed class MyFeatureTests(PostgresFixture fixture)
 ### Fixtures and the test host
 
 - **A new `DbContext` must also be re-pointed in `Tests.Common/ApiFactory.cs`.** The factory replaces
-  `DbContextOptions<AppDbContext>` only, so another context keeps reading `ConnectionStrings:Default`,
-  the developer's compose database, and nothing fails loudly. A second context also breaks EF
-  tooling's inference: every `dotnet ef` call site (the workflows, `AGENTS.md`, the Dockerfile) passes
-  `--context AppDbContext`, and a third context means updating them all.
+  the options of the contexts it names (`AppDbContext`, `KeyringDbContext`) one by one, so another
+  context keeps reading `ConnectionStrings:Default`, the developer's compose database, and nothing
+  fails loudly. A second context also breaks EF tooling's inference: every `dotnet ef` call site (the
+  workflows, `AGENTS.md`, the Dockerfile) passes `--context AppDbContext`, and a third context means
+  updating them all.
 - **The demo org is a frozen showcase.** Its figures are golden-locked across about a dozen test
   files and e2e, so a new posted event on it moves all of them. Extend the scenario org instead.
 - **A corrupted-org fixture must be committed**, not rolled back: a sweep reads on its own
@@ -390,6 +394,13 @@ public sealed class MyFeatureTests(PostgresFixture fixture)
   `IDataProtectionProvider`.** `PostgresFixture.CreateContext` and design-time contexts get a
   plaintext model, so never seed encrypted columns (`bank_micr_profiles`, `asp_net_user_tokens`)
   through them; read ciphertext over a raw connection with `RlsProbe.SetOrgAsync`.
+- **Outside `scope.RunAsync`, an `OrgScope`'s `Db` silently reaches no org-scoped rows.** Only the
+  executor sets `OrgContext.OrgId`, so the org filter compiles to `WHERE FALSE` (the read side is in
+  `docs/agents/verification.md`). With `IgnoreQueryFilters()`, RLS still filters to zero, since no
+  `app.org_id` or `app.persona` is set. So an `ExecuteUpdateAsync` there updates 0 rows without
+  throwing, on Directory's tables as on Accounting's. Write inside `scope.RunAsync`, or on the
+  migrator's connection with `RlsProbe.SetOrgAsync` as the harness seeds Directory, and assert the
+  affected-row count.
 - **Every org seeder runs as a system actor (`RunAsSystemAsync`) except `ScenarioSeeder`**, which
   runs as a real user (`Actor.User(adminId)`), so the scenario org looks operated by an admin.
 - **The test host reports a parent configuration node as an empty string**, not null, so a check
