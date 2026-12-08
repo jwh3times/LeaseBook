@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.35] - 2026-12-08
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#929)
+
 ## [0.43.34] - 2026-12-08
 
 ### Added
@@ -3273,7 +3279,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.34...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.35...HEAD
+[0.43.35]: https://github.com/jwh3times/LeaseBook/compare/v0.43.34...v0.43.35
 [0.43.34]: https://github.com/jwh3times/LeaseBook/compare/v0.43.33...v0.43.34
 [0.43.33]: https://github.com/jwh3times/LeaseBook/compare/v0.43.32...v0.43.33
 [0.43.32]: https://github.com/jwh3times/LeaseBook/compare/v0.43.31...v0.43.32
