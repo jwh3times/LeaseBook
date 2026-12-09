@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers configuring engineering skills
 - **Status:** Living configuration
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-24
+- **Last reviewed:** 2026-12-08
 
 The labels and what they mean are in `.agents/skills/open-pr/settings/triage-labels.md`. A skill's role name is the GitHub label to apply.
 
@@ -27,3 +27,7 @@ work.
 
 `wayfinder:map` and `wayfinder:<type>` mark architecture-map tickets (see
 [issue-tracker.md](issue-tracker.md)), and are not interchangeable with triage.
+
+`documentation` marks documentation work. For the gate, it also marks a Filing drift record, which
+is ready as filed once it carries `ready-for-agent` too; **The gate** in
+`.agents/skills/open-pr/settings/dev-flow.md` defines the record and its readiness.
