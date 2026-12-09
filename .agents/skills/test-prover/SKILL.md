@@ -82,6 +82,13 @@ the shell did not find it, a signal ended it): that run proves nothing either wa
 mutation it was for is reported unproven, never killed. A file inside a folder `setup` linked is
 never edited (`mutate.mjs` refuses it); a runner may still write its caches there.
 
+A linked folder is the checkout's own, so a package manager that installs from the worktree
+rewrites the checkout's dependencies with links into the worktree, which dangle once it is removed.
+Never run an install there, and prefer a runner called by its path (`node
+node_modules/vitest/vitest.mjs`) to `pnpm exec`; each run also tells pnpm not to reinstall before
+it runs. A run that changed the checkout anyway is an `error` whose `checkoutChanged` names the
+links it rewrote: stop running tests, go to step 7, and report it.
+
 ## 3. Each test runs, on its own
 
 For each test under proof:
@@ -165,6 +172,11 @@ node .agents/skills/test-prover/mutate.mjs teardown --root "$root"
 ```
 
 Always, even when a step failed. A `teardown` error leaves a folder to remove by hand: name it.
+Its `checkoutChanged` names the checkout's dependency links that pointed into the worktree and
+dangle now. When it is not empty, the checkout was changed after all: the report says so first,
+with the links and the fix, a reinstall in that folder from its lockfile (`pnpm install
+--frozen-lockfile`, with `--config.confirm-modules-purge=false` where there is no terminal), which
+the caller runs.
 
 ## 8. Report
 
@@ -179,6 +191,8 @@ Always, even when a step failed. A `teardown` error leaves a folder to remove by
 **Zero-match runs:** <command — what it printed>, or none.
 **Names:** <asserted text not found in the source>, or all found.
 **Not proven:** <tests that could not run here, and why>.
+**Checkout changed:** <the links `checkoutChanged` named, and the reinstall that restores them>,
+or untouched.
 **Verdict:** proven, or not proven: <the reasons, in one line each>.
 ```
 

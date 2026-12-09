@@ -22,7 +22,10 @@ it tells a run that tested nothing from a pass. Each setting below is a `##` hea
     filtered out or deselected, so a by-name run counts the one test, not the file's total;
   - what a scratch worktree needs before the command can run: dependency folders to link from the
     checkout (`node_modules`, `web/node_modules`), or a command (`dotnet restore`, `go mod
-    download`); `none` when it needs nothing.
+    download`); `none` when it needs nothing. A linked folder is the checkout's own, so the
+    command never installs into it: call the runner by its path (`node
+    node_modules/vitest/vitest.mjs run <file>`) rather than through `pnpm exec`, which can
+    reinstall first.
 
   A suite that cannot run on one file or one test (it needs a service, a browser or a deployed
   stack the machine lacks) is named with the reason, and `test-prover` reports its tests as not

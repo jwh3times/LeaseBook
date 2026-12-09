@@ -280,9 +280,12 @@ where the harness has one (it forks on its own where the harness reads its `cont
 given the base (`git merge-base origin/main HEAD`) and what the branch fixes; otherwise follow
 `.agents/skills/test-prover/SKILL.md` yourself. A subagent cannot ask the user, so complete its
 settings first, here, by following its step 0. It works in a scratch worktree and changes nothing
-here. A test it finds vacuous (green with the fix reverted), a surviving mutation, a run that
-matched no tests or an asserted name missing from the source is reported, and the push waits for
-the user: fixing the test is a change to the branch, and pushing as it is is their call.
+here. When its report's `Checkout changed` line names links, a package manager it ran rewrote this
+checkout's dependencies after all: run the reinstall that line names before anything else here
+runs, and say so in the report. A test it finds vacuous (green with the fix reverted), a surviving
+mutation, a run that matched no tests or an asserted name missing from the source is reported, and
+the push waits for the user: fixing the test is a change to the branch, and pushing as it is is
+their call.
 
 Then run `Hook: before PR` from `docs/agents/open-pr.md`. Its findings go in the report and, where it
 says, the PR body.
