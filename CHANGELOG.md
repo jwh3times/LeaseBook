@@ -19,6 +19,18 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.37] - 2026-12-08
+
+### Fixed
+
+- The comment on the `Stripe.net` pin in `Directory.Packages.props` no longer names a package or
+  API version that goes stale on each patch release: it says the package pins the API version the
+  Stripe sandbox adapter sends, which must match the probe's recorded version, and where the runbook
+  says how to raise it (#927).
+- The triage-label guide now lists the `documentation` label and points at the gate for what it
+  means: it marks a Filing drift record, which is ready as filed once it also carries
+  `ready-for-agent`.
+
 ## [0.43.36] - 2026-12-08
 
 ### Fixed
@@ -3289,7 +3301,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.36...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.37...HEAD
+[0.43.37]: https://github.com/jwh3times/LeaseBook/compare/v0.43.36...v0.43.37
 [0.43.36]: https://github.com/jwh3times/LeaseBook/compare/v0.43.35...v0.43.36
 [0.43.35]: https://github.com/jwh3times/LeaseBook/compare/v0.43.34...v0.43.35
 [0.43.34]: https://github.com/jwh3times/LeaseBook/compare/v0.43.33...v0.43.34
