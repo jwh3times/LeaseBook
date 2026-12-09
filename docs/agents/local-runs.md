@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-02
+- **Last reviewed:** 2026-12-08
 
 How to run builds, tests and gates on a development machine without a false green. The core
 commands are in `AGENTS.md` and the complete reference is
@@ -105,6 +105,11 @@ Use `npm run e2e:fresh` ([local-dev](../runbooks/local-dev.md#end-to-end-playwri
   file inside a symlinked directory instead of a link. Check with `git config core.symlinks` and
   `git add -n <path>`: a multi-file listing instead of one entry means it has happened.
 - **cspell scans Markdown only**: reword a one-off coinage rather than growing `cspell.json`.
+- **One pattern in `cspell.json` keeps code out of cspell.** It reads fences and code spans left to
+  right: a fence closes on its own run of backticks or tildes, and a code span on a backtick run of
+  its own length within its paragraph. A stray backtick in prose can still shift the pairing to the
+  end of its paragraph. To try another pattern, pass `--no-config-search` with `--config`: without
+  it, cspell also loads the repository's `cspell.json` next to each file and merges the two lists.
 - **A new table row wider than the columns makes Prettier reflow the whole table.** Pad the new row
   to the existing widths.
 - **Prettier is unstable on code fences nested in list items.**
