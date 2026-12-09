@@ -81,9 +81,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Stripe sandbox adapter (ADR-054). 53.1.0 pins API version 2026-10-28.endive, the version the
-         probe last recorded at; raise it only together with a fresh probe run
-         (docs/runbooks/stripe-sandbox-probe.md). Host-only. -->
+    <!-- Stripe sandbox adapter (ADR-054). Stripe.net pins the API version the adapter sends, which
+         must be the one API_VERSION names in scripts/stripe-probe.mjs, the version the probe last
+         recorded at; raise it only together with a fresh probe run
+         (docs/runbooks/stripe-sandbox-probe.md, "Raise the pinned API version"). Host-only. -->
     <PackageVersion Include="Stripe.net" Version="53.2.1" />
   </ItemGroup>
 
