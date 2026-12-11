@@ -34,15 +34,18 @@
 - **Read by:** end-session, land, open-pr, records-audit, what-next
 - **Value:** bulleted list, one per field the skills set: field name, its options, and when each
   applies (e.g. `Status: Todo / In Progress / Blocked / Parked / Done`; `Blocked by: <reason>` set
-  with `Blocked`). Field and option IDs are looked up at run time, never written here. A board may
-  have a date field, `Due` (a `DATE` field; another name is listed here as the deadline field): set
-  it only when the action has a real deadline (an expiry, a renewal, an offer's end, a date someone
-  else set), never an aspirational one, and leave it empty otherwise. `what-next` ranks overdue
-  items first, and `board.mjs audit` and `records-audit` report what is overdue or due within a
-  week.
+  with `Blocked`). Say which values park or defer an issue: `what-next` counts those as parked. A
+  priority or rank field only orders work, whatever its options are named (`P3 - parked`), unless
+  its entry here says a value parks. Field and option IDs are looked up at run time, never written
+  here. A board may have a date field, `Due` (a `DATE` field; another name is listed here as the
+  deadline field): set it only when the action has a real deadline (an expiry, a renewal, an
+  offer's end, a date someone else set), never an aspirational one, and leave it empty otherwise.
+  `what-next` ranks overdue items first, and `board.mjs audit` and `records-audit` report what is
+  overdue or due within a week.
 - **Discover:** `gh project field-list <number> --owner <owner> --format json`, and existing
   skills and docs for how each field is used. A deadline written only in an issue's title or body
-  belongs in `Due` once the board has the field.
+  belongs in `Due` once the board has the field. When a priority or rank option's name sounds like
+  a state (`P3 - parked`), ask whether it parks the issue or only ranks it.
 
 ## Priority order
 

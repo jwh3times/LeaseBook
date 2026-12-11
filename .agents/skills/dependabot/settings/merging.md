@@ -39,6 +39,8 @@ stale label, publishing an advisory's resolution), which `land` runs before the 
 - **Read by:** land
 - **Value:** the command that brings a pull request whose branch is behind `main` up to date, with
   `<n>` where its number goes; or `none`, when `main` does not require branches to be up to date.
+  It merges `main` in, never rebases: after it, `land` accepts only a new head that merges the old
+  head with a commit on `main`, and stops on any other as a push by someone else.
 - **Default:** `gh pr update-branch <n>`, which merges `main` into the branch on GitHub; `none` when
   the branch rules are not strict.
 - **Discover:** the `required_status_checks` rule's `strict_required_status_checks_policy`, and

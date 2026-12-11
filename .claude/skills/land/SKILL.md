@@ -90,7 +90,9 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
    no longer the old head, and answers for the new one, which is now the one being landed. Still on
    the old head when it returns (`timedOut`), run it again rather than the catch-up: a Dependabot
    command can take minutes, or go unanswered, and the `Guide` says how long to wait and what to do
-   next.
+   next. `head-moved` here means the new head is not the catch-up's own (`newHead.reason` says
+   why): someone pushed during the wait. Stop and ask (step 1), naming the new head and the
+   reason.
 4. Go to step 4 with the new head.
 
 ## 4. Wait for the checks
@@ -183,8 +185,9 @@ step the `Guide` says the user runs is given to them as exact commands, one per 
 ## 8. Issues and the board
 
 - **Read the PR again**, waiting for GitHub to close what it links:
-  `land.mjs pr --repo "<Public repository>" --pr <n> --wait 300`, which returns within a minute of
-  the merge. Each issue in `closing` should now be `CLOSED`. One still open is reported.
+  `land.mjs pr --repo "<Public repository>" --pr <n> --wait 300`, which returns once every issue in
+  `closing` is `CLOSED`, or a minute after the call while one is still open. Each issue in `closing`
+  should now be `CLOSED`. One still open is reported.
 - **Each issue in `mentioned` that was open before the merge must still be open.** One the merge
   closed by mistake is reported, and reopened when the user agrees or the `Guide` says to; reopening
   does not move its board item back, so set that too.
