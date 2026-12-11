@@ -19,6 +19,18 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.40] - 2026-12-11
+
+### Changed
+
+- build(deps): Bump `dotnet/sdk` from `cf3f65c` to `aff8e56` (#934)
+
+## [0.43.39] - 2026-12-11
+
+### Changed
+
+- build(deps): Bump the `dotnet-minor-and-patch` group with 9 updates (#937)
+
 ## [0.43.38] - 2026-12-08
 
 ### Changed
@@ -3307,7 +3319,9 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.38...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.40...HEAD
+[0.43.40]: https://github.com/jwh3times/LeaseBook/compare/v0.43.39...v0.43.40
+[0.43.39]: https://github.com/jwh3times/LeaseBook/compare/v0.43.38...v0.43.39
 [0.43.38]: https://github.com/jwh3times/LeaseBook/compare/v0.43.37...v0.43.38
 [0.43.37]: https://github.com/jwh3times/LeaseBook/compare/v0.43.36...v0.43.37
 [0.43.36]: https://github.com/jwh3times/LeaseBook/compare/v0.43.35...v0.43.36
