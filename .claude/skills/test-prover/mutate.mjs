@@ -10,7 +10,7 @@
 //   node .agents/skills/test-prover/mutate.mjs revert   --root <scratch> --base <ref> --file <path> ... --command "<test command>" [run options]
 //   node .agents/skills/test-prover/mutate.mjs teardown --root <scratch>
 //
-//   run options: [--cwd <dir inside the scratch>] [--timeout <seconds>] [--zero-match <text> ...] [--count <regex> ...]
+//   run options: [--cwd <dir inside the scratch, or . for its top>] [--timeout <seconds>] [--zero-match <text> ...] [--count <regex> ...]
 //
 // `setup` adds a detached worktree at the checkout's HEAD under the system's temporary folder, copies
 // the checkout's uncommitted work into it byte for byte (changed, added and untracked files; deleted
@@ -32,19 +32,22 @@
 // `--file` back as it was at `--base` (deleting one the base did not have) for the run. Each prints
 // `outcome`: `red` (the tests ran and failed), `green` (they passed), `zero-match` (it ran no tests),
 // `timeout`, or `error` (the command never ran or never finished on its own: it could not start, the
-// shell did not find it, or a signal ended it), with the exit code, the test count it read, the shell
-// and the output's last lines. After the run every touched file is put back as it was and read back;
-// a file that does not match is an error. An interrupt (SIGINT, SIGTERM) kills the command's process
-// tree and puts the files back before exiting.
+// shell did not find it, or a signal ended it; or it failed and printed no test count, so its
+// runner may never have started; or `checkoutChanged` is not empty, as above),
+// with the exit code, the test count it read, the shell and the output's last lines. After the run
+// every touched file is put back as it was and read back; a file that does not match is an error. An
+// interrupt (SIGINT, SIGTERM) kills the command's process tree and puts the files back before
+// exiting.
 //
 // The command runs in bash, so one command line works on every machine: Git Bash on Windows (found
 // from git's own install, never WSL's bash), bash elsewhere, sh where there is none. It runs from the
 // worktree, or `--cwd` inside it, with CI=true, colour off and MSYS_NO_PATHCONV=1, and is killed with
 // its whole process tree at the timeout (default 300 seconds). Zero-match signatures and test counts
 // of the common runners are built in: node's test runner, Vitest, Jest, Playwright, dotnet test,
-// pytest, and go test with `-v` (without it, go prints no per-test lines to count). A signature
-// counts only at the start of a line (after any leading marks, `Error:` or `testing: warning:`), or
-// at its end for a bracketed one (`[no test files]`), so one quoted in a failure message does not.
+// pytest, go test with `-v` (without it, go prints no per-test lines to count), cargo test, deno
+// test and Python's unittest. A signature counts only at the start of a line (after any leading
+// marks, `Error:` or `testing: warning:`), or at its end for a bracketed one (`[no test files]`), so
+// one quoted in a failure message does not.
 // `--zero-match` adds a signature, matched the same way in any case, and `--count` a regex whose
 // first group is the number of tests run (write it without backslashes, `tests ([0-9]+)`, since
 // shells mangle them). Every command prints one JSON object, and exits 1 with `{ "error": ... }` on
@@ -426,13 +429,14 @@ export function detect(output, { zeroMatch = [], count = [] } = {}) {
 }
 
 // A run that never ran its command, or never finished on its own, proves nothing either way: it is
-// an `error`, never a red. A failing run that counted tests is red whatever else its output says.
+// an `error`, never a red. So is a failing run that printed no test count, since its runner may
+// never have started (#203). A failing run that counted tests is red whatever else its output says.
 export function classify({ exitCode, timedOut, zeroMatch, testCount }) {
   if (timedOut) return "timeout";
   if (exitCode === null || exitCode === undefined || NOT_FOUND_EXIT_CODES.has(exitCode)) return "error";
   if (exitCode !== 0 && testCount > 0) return "red";
   if (zeroMatch || testCount === 0) return "zero-match";
-  return exitCode === 0 ? "green" : "red";
+  return exitCode === 0 ? "green" : "error";
 }
 
 function tail(text) {
@@ -665,10 +669,12 @@ function realParent(absolute) {
 }
 
 // The path inside the worktree, refusing one that leaves it, reaches into .git, or passes through a
-// folder `setup` linked from the checkout (which would write the checkout's own copy).
-function inside(root, file, { links = [], real = true } = {}) {
+// folder `setup` linked from the checkout (which would write the checkout's own copy). The worktree's
+// top is refused as a file, and accepted as a folder (`top`), where a root-level suite runs.
+function inside(root, file, { links = [], real = true, top = false } = {}) {
   const absolute = path.resolve(root, file);
   const relative = path.relative(root, absolute);
+  if (!relative && top) return { absolute: root, relative: "" };
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
     throw new MutateError(`${file} is not inside the worktree`);
   }
@@ -843,7 +849,7 @@ async function withChanges(changes, run) {
 }
 
 async function runAndRead(scratch, options) {
-  const cwd = options.cwd ? inside(scratch.root, options.cwd, { links: scratch.links }).absolute : scratch.root;
+  const cwd = options.cwd ? inside(scratch.root, options.cwd, { links: scratch.links, top: true }).absolute : scratch.root;
   const ran = await runShell(options.run, { cwd, timeoutMs: options.timeoutMs });
   const seen = detect(ran.output, { zeroMatch: options.zeroMatch, count: options.count });
   // A run that rewrote the checkout's dependencies proves nothing, and has broken the checkout.

@@ -28,6 +28,10 @@
 // open after that is one GitHub did not close. `--moved-from <sha>` waits instead for the head to
 // stop being that sha, as a catch-up that pushes later (`@dependabot rebase`) needs, then answers
 // for the new head; until then the old head's `behind` or `conflicts` does not end the wait. The
+// new head counts as the catch-up's own only in the shape a catch-up makes: a merge of the old
+// head with a commit on the base branch, or, on a PR whose commits are all Dependabot's, a rebase
+// onto a commit on the base branch. Any other head answers `head-moved`, and `newHead.reason` says
+// why: someone pushed during the wait, which the approval of the old head does not cover. The
 // repository is the `Public repository` setting; this script reads no settings.
 // Every command prints one JSON object, and exits 1 with `{ "error": ... }` on failure.
 //
@@ -216,7 +220,7 @@ const PR_QUERY = `query Pr($owner: String!, $name: String!, $number: Int!) {
       author { typename: __typename login }
       mergeCommit { oid }
       closingIssuesReferences(first: 50) { nodes { number state repository { nameWithOwner } } }
-      commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { nodes {
+      commits(last: 1) { nodes { commit { oid parents(first: 3) { nodes { oid } } statusCheckRollup { contexts(first: 100) { nodes {
         typename: __typename
         ... on CheckRun {
           name status conclusion title detailsUrl isRequired(pullRequestNumber: $number)
@@ -362,10 +366,12 @@ function readIssueStates(api, repo, numbers) {
     .map((node) => ({ number: node.number, kind: node.typename === "Issue" ? "issue" : "pr", state: node.state }));
 }
 
-export function prVerdict(pr, checks, expectHead) {
+// `newHead`, when `--moved-from` saw the head move, says whether the new head is the catch-up's own.
+export function prVerdict(pr, checks, expectHead, newHead = null) {
   if (pr.state === "MERGED") return "merged";
   if (pr.state === "CLOSED") return "closed";
   if (expectHead && pr.headRefOid !== expectHead) return "head-moved";
+  if (newHead && !newHead.catchUp) return "head-moved";
   if (pr.isDraft) return "draft";
   if (pr.mergeStateStatus === "DIRTY" || pr.mergeable === "CONFLICTING") return "conflicts";
   if (checks.failed.length > 0) return "failed";
@@ -413,12 +419,50 @@ function readAlerts(api, repo, number) {
   }
 }
 
+// A PR's commits, oldest first.
+function readPrCommits(api, repo, number) {
+  return api.rest(`repos/${repo.owner}/${repo.name}/pulls/${number}/commits?per_page=100`);
+}
+
 // The commits on a Dependabot PR's branch by anyone but Dependabot: a fix someone pushed, or a
 // branch update merging `main` in. Once there is one, Dependabot no longer rebases the PR, as
 // `dependabot.mjs` reads it too. A commit whose author GitHub cannot link to an account counts.
-function readOthersCommitted(api, repo, number) {
-  const commits = api.rest(`repos/${repo.owner}/${repo.name}/pulls/${number}/commits?per_page=100`);
+function othersCommittedIn(commits) {
   return commits.filter((commit) => !DEPENDABOT.test(commit.author?.login ?? "")).map((commit) => commit.sha);
+}
+
+// Whether a head that replaced `oldHead` during a `--moved-from` wait is the catch-up's own:
+// - a branch update's merge, whose first parent is the old head and second a commit on the base
+//   branch (`gh pr update-branch`);
+// - on a Dependabot PR whose commits are all still Dependabot's, a rebase onto a commit on the
+//   base branch (`@dependabot rebase`, `gh pr update-branch --rebase`), given `dependabotCommits`.
+// Any other head is someone else's push, which the user's approval of the old head does not cover.
+function judgeNewHead(api, repo, base, oldHead, parents, dependabotCommits) {
+  const refuse = (reason) => ({ catchUp: false, reason });
+  if (parents.length === 2) {
+    if (parents[0] !== oldHead) return refuse(`a merge whose first parent ${parents[0]} is not the old head`);
+    const offBase = notOnBranch(api, repo, base, parents[1]);
+    return offBase ? refuse(`a merge whose second parent ${offBase}`) : { catchUp: true, shape: "merge" };
+  }
+  const notMerge = `not a merge: the new head has ${parents.length} parent(s)`;
+  if (!dependabotCommits) return refuse(notMerge);
+  const others = othersCommittedIn(dependabotCommits);
+  if (others.length > 0) return refuse(`${notMerge}, and the branch has commits by others than Dependabot: ${others.join(", ")}`);
+  const rebasedOnto = dependabotCommits[0]?.parents?.[0]?.sha;
+  const offBase = rebasedOnto ? notOnBranch(api, repo, base, rebasedOnto) : "(none) is not on the base branch";
+  return offBase ? refuse(`a Dependabot rebase whose oldest commit's parent ${offBase}`) : { catchUp: true, shape: "dependabot-rebase" };
+}
+
+// Why `sha` is not on `branch`, or null when it is: the compare API puts an ancestor of the branch
+// behind it. A compare GitHub refuses (an unknown sha) is said as such, not as off the branch.
+function notOnBranch(api, repo, branch, sha) {
+  try {
+    const { status } = api.rest(`repos/${repo.owner}/${repo.name}/compare/${encodeURIComponent(branch)}...${sha}?per_page=1`);
+    return status === "behind" || status === "identical" ? null : `${sha} is not on the base branch ${branch}`;
+  } catch (error) {
+    if (error.retryable) throw error;
+    return `${sha} could not be compared with the base branch ${branch}: ${error.message}`;
+  }
 }
 
 export function readPr(api, options) {
@@ -441,9 +485,13 @@ export function readPr(api, options) {
   const named = new Set(linkLine.closes.map((ref) => `${ref.repo}#${ref.number}`));
   const unexpectedClosing = closing.filter((ref) => !named.has(`${ref.repo}#${ref.number}`));
   const closingHere = new Set(closing.filter((ref) => ref.repo === here).map((ref) => ref.number));
-  const verdict = prVerdict(pr, checks, options.expectHead);
   const dependabot = DEPENDABOT.test(pr.author?.login ?? "");
-  const othersCommitted = dependabot ? readOthersCommitted(api, repo, pr.number) : [];
+  const commits = dependabot ? readPrCommits(api, repo, pr.number) : null;
+  const othersCommitted = commits ? othersCommittedIn(commits) : [];
+  const moved = options.movedFrom && pr.state === "OPEN" && pr.headRefOid !== options.movedFrom;
+  const parents = (commit?.parents?.nodes ?? []).map((node) => node.oid);
+  const newHead = moved ? judgeNewHead(api, repo, pr.baseRefName, options.movedFrom, parents, commits) : null;
+  const verdict = prVerdict(pr, checks, options.expectHead, newHead);
   const result = {
     repo: `${repo.owner}/${repo.name}`,
     number: pr.number,
@@ -472,6 +520,7 @@ export function readPr(api, options) {
     mentioned: pr.author?.typename === "Bot" ? [] : readIssueStates(api, repo, mentionedNumbers(pr.body, closingHere)),
   };
   if (dependabot) result.othersCommitted = othersCommitted;
+  if (newHead) result.newHead = newHead;
   if (rulesError) result.rulesError = rulesError;
   if (verdict === "blocked") result.codeScanningAlerts = readAlerts(api, repo, pr.number);
   return result;

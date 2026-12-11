@@ -372,6 +372,22 @@ test("guard.md parses its three headings, continuations and none; other headings
   assert.deepEqual(parseGuardSettings("# Guard\r\n"), emptySettings());
 });
 
+// A wrapper's first word is read as a program name, as a command's first word is, so `cst.exe git`
+// and `/usr/local/bin/cst git` list the same wrapper as `cst git` (skills#169).
+test("a Git wrapper's first word is a program name: .exe and a path name the same wrapper", () => {
+  const prefixes = ["cst.exe git", "/usr/local/bin/cst git"];
+  const wrappersMd = (...list) => `## Git wrappers\n\n${list.map((p) => `- \`${p}\` — runs Git.\n`).join("")}`;
+  assert.deepEqual(parseGuardSettings(wrappersMd(...prefixes)).wrappers.map((w) => w.words), [
+    ["cst", "git"],
+    ["cst", "git"],
+  ]);
+  // Listed either way, the wrapper still meets a command spelled `cst git`.
+  for (const prefix of prefixes) {
+    const files = { "/repo/docs/agents/guard.md": wrappersMd(prefix) };
+    assert.deepEqual(rules(bash("cst git push --force origin feat/x", { files, git: DIRTY })), ["D5"], prefix);
+  }
+});
+
 test("a malformed guard.md throws, naming the line", () => {
   const bad = [
     ["## Deny commands\n\n- supabase db reset — no backticks\n", /guard\.md:3: expected `none` or a bullet/],

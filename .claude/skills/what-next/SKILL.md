@@ -42,7 +42,10 @@ From the settings, work out before collecting:
 - **Board meanings:** from `Board fields` and `Extra labels`, which values mean in progress, which
   mean parked or deferred, which mean waiting on something outside the code, which mean waiting on
   the owner, and which mean a spec or research must come first. A repository's own word for a state
-  counts (`Deferred`, `Deferred trigger`, `P3 - parked`, `deferred`, `blocked-by-human`).
+  counts (a `Deferred` or `Parked` status, a `Deferred trigger` track, a `deferred` or
+  `blocked-by-human` label). A priority or rank field, including any field named in
+  `Priority order`, only orders work: one of its values parks or defers an issue only where
+  `Board fields` says so.
 
 ## 1. Collect
 
