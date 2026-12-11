@@ -33,8 +33,8 @@
   },
   "dependencies": {
     "@fontsource/plus-jakarta-sans": "^5.3.1",
-    "@tanstack/react-query": "^5.108.6",
-    "@tanstack/react-query-devtools": "^5.108.6",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query-devtools": "^5.108.7",
     "@tanstack/react-virtual": "^3.14.32",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
@@ -58,12 +58,12 @@
     "jsdom": "^31.0.1",
     "markdownlint-cli2": "0.24.2",
     "monocart-coverage-reports": "3.3.1",
-    "msw": "^3.0.9",
-    "oxlint": "^1.96.0",
+    "msw": "^3.0.10",
+    "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
     "prettier": "^3.10.2",
     "typescript": "~7.0",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.0.3"
   },
   "overrides": {
