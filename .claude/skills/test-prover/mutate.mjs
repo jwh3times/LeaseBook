@@ -11,6 +11,7 @@
 //   node .agents/skills/test-prover/mutate.mjs teardown --root <scratch>
 //
 //   run options: [--cwd <dir inside the scratch, or . for its top>] [--timeout <seconds>] [--zero-match <text> ...] [--count <regex> ...]
+//                [--port <n> ...]
 //
 // `setup` adds a detached worktree at the checkout's HEAD under the system's temporary folder, copies
 // the checkout's uncommitted work into it byte for byte (changed, added and untracked files; deleted
@@ -53,6 +54,12 @@
 // shells mangle them). Every command prints one JSON object, and exits 1 with `{ "error": ... }` on
 // failure; a red test is a result, not a failure.
 //
+// `--port` names a local TCP port the run's servers listen on (a Playwright `webServer`), once per
+// port. Before `run`, `edit` or `revert` writes any file or starts the command, it checks each one
+// (`portsInUse`, below). When one is taken, nothing is written and nothing runs: the result is an
+// `error` whose `portsInUse` names the taken ports, and `edit` and `revert` add `applied: false`.
+// A run that goes ahead prints what it would without `--port`.
+//
 // It never runs a git command that discards work: only rev-parse, show, cat-file, diff, ls-files and
 // worktree add, remove and prune, so it runs under a guard that asks before those commands.
 
@@ -74,6 +81,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -288,6 +296,7 @@ export function parseArgs(argv) {
     timeoutMs: DEFAULT_TIMEOUT_MS,
     zeroMatch: [],
     count: [],
+    ports: [],
     files: [],
     search: null,
     replace: null,
@@ -306,15 +315,20 @@ export function parseArgs(argv) {
     "--base": "base",
   };
   const repeated = { "--link": "links", "--zero-match": "zeroMatch", "--count": "count", "--file": "files" };
+  const numericFlags = ["--timeout", "--occurrence", "--port"];
   for (let index = 0; index < rest.length; index += 1) {
     const flag = rest[index];
     const value = rest[index + 1];
-    const known = flag in single || flag in repeated || flag === "--timeout" || flag === "--occurrence";
+    const known = flag in single || flag in repeated || numericFlags.includes(flag);
     if (!known) throw new MutateError(`unknown argument: ${flag}`);
     if (value === undefined) throw new MutateError(`${flag} needs a value`);
     index += 1;
     if (flag in repeated) options[repeated[flag]].push(value);
-    else if (flag === "--timeout") {
+    else if (flag === "--port") {
+      const port = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+      if (!(port >= 1 && port <= 65535)) throw new MutateError(`--port takes a TCP port, 1 to 65535; got "${value}"`);
+      options.ports.push(port);
+    } else if (flag === "--timeout") {
       const seconds = Number(value);
       if (!Number.isFinite(seconds) || seconds <= 0) throw new MutateError(`--timeout takes seconds; got "${value}"`);
       options.timeoutMs = Math.round(seconds * 1000);
@@ -556,6 +570,63 @@ export function runShell(command, { cwd, timeoutMs }) {
     });
     child.on("close", (code, signal) => finish(code, signal));
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ports a run's servers need
+
+// Whether something on this machine accepts a TCP connection on `port` at `host`. The connection is
+// closed as soon as it opens. A refusal, an address the machine lacks (IPv6 turned off) or no answer
+// within a second is no listener.
+function accepts(host, port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    const done = (taken) => {
+      socket.destroy();
+      resolve(taken);
+    };
+    socket.setTimeout(1000, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+// The ports, of those given, that something already listens on, over IPv4 or IPv6 loopback. A
+// server already up on one (started from the checkout, or left behind by an earlier run) would be
+// reused by a suite that starts its own (Playwright's `reuseExistingServer`), so the run would test
+// that server's code, not the worktree's.
+// The ports and hosts are tried at once, so a free port costs one connect, not one per port.
+export async function portsInUse(ports) {
+  const unique = [...new Set(ports)];
+  const answers = await Promise.all(
+    unique.map(async (port) => (await Promise.all(["127.0.0.1", "::1"].map((host) => accepts(host, port)))).some(Boolean)),
+  );
+  return unique.filter((_, index) => answers[index]);
+}
+
+// The result of a run refused because a port it needs is taken, or null when every port is free.
+// It is an `error` that ran nothing, shaped like a run's result so a caller reads it the same way.
+async function portRefusal(options) {
+  const taken = await portsInUse(options.ports);
+  if (!taken.length) return null;
+  const list = taken.join(", ");
+  return {
+    command: options.run,
+    shell: findShell().name,
+    exitCode: null,
+    signal: null,
+    timedOut: false,
+    durationMs: 0,
+    zeroMatch: null,
+    testCount: null,
+    outcome: "error",
+    portsInUse: taken,
+    checkoutChanged: [],
+    tail: [
+      `not run: something already listens on port ${list}, which this run's servers need.`,
+      "Stop the server holding it and run again. This script never stops it.",
+    ],
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -885,7 +956,8 @@ function readEditSpec(options) {
 }
 
 async function commandRun(options) {
-  return runAndRead(scratchTop(options.root), options);
+  const scratch = scratchTop(options.root);
+  return (await portRefusal(options)) ?? runAndRead(scratch, options);
 }
 
 async function commandEdit(options) {
@@ -895,10 +967,14 @@ async function commandEdit(options) {
   if (!existsSync(target.absolute)) throw new MutateError(`${spec.file} does not exist in the worktree`);
   const original = readFileSync(target.absolute, "utf8");
   const edited = applyEdit(original, spec.search, spec.replace, spec.occurrence);
+  const change = { file: target.relative, search: spec.search, replace: spec.replace };
+  // Checked before the file is written, so a refused run leaves it untouched.
+  const refusal = await portRefusal(options);
+  if (refusal) return { ...change, ...refusal, applied: false };
   const result = await withChanges([{ absolute: target.absolute, content: Buffer.from(edited, "utf8") }], () =>
     runAndRead(scratch, options),
   );
-  return { file: target.relative, search: spec.search, replace: spec.replace, ...result, restored: true };
+  return { ...change, ...result, restored: true };
 }
 
 async function commandRevert(options) {
@@ -914,6 +990,8 @@ async function commandRevert(options) {
     changes.push({ absolute: target.absolute, content: present ? git(root, ["show", spec], { buffer: true }) : null });
     reverted.push({ file: target.relative, atBase: present ? "present" : "absent" });
   }
+  const refusal = await portRefusal(options);
+  if (refusal) return { base: options.base, reverted, ...refusal, applied: false };
   const result = await withChanges(changes, () => runAndRead(scratch, options));
   return { base: options.base, reverted, ...result, restored: true };
 }

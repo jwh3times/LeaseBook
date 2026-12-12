@@ -73,17 +73,23 @@ names inside the worktree. Keep `root` from the answer: every command below take
 `--root "$root"`, and runs there. Step 7 removes it, whatever happens in between.
 
 Each run below takes the test's single-test command from `Test commands` as `--command`, `--cwd`
-for its folder (`.` for one that runs from the repository's top), and `--zero-match` for each
-`Zero-match signature` line. The command runs in bash on every machine (Git Bash on Windows,
-which `mutate.mjs` finds from git's own install), so write it as any bash snippet: single quotes,
-`VAR=value command`, `&&`. A command that needs backslashes goes in a script file the command runs
-instead, since the shell that calls `mutate.mjs` mangles them. The `outcome` of a run is `red`,
+for its folder (`.` for one that runs from the repository's top), `--zero-match` for each
+`Zero-match signature` line, and `--port` for each of its suite's `ports`. The command runs in
+bash on every machine (Git Bash on Windows, which `mutate.mjs` finds from git's own install), so
+write it as any bash snippet: single quotes, `VAR=value command`, `&&`. A command that needs
+backslashes goes in a script file the command runs instead, since the shell that calls
+`mutate.mjs` mangles them. The `outcome` of a run is `red`,
 `green`, `zero-match`, `timeout` or `error`; read `tail` for why. `error` means the command never
 ran or never finished on its own (it could not start, the shell did not find it, a signal ended
 it), or it failed and printed no test count, so its runner may never have started (a package
 manager that failed before it), or the checkout's package links point into the worktree
 (`checkoutChanged`, below): that run proves nothing either way, so the test or mutation it was for
 is reported unproven, never killed.
+An `error` with `portsInUse` ran nothing and wrote nothing: something already listens on a port
+the suite's servers need (a dev server started from the checkout, or one an earlier run left
+behind). Report the test or mutation unproven, with the port, and leave that process running.
+Go on with every later run as planned: each checks its ports again, and goes ahead once they are
+free.
 A file inside a folder `setup` linked is never edited (`mutate.mjs` refuses it); a
 runner may still write its caches there.
 
@@ -107,9 +113,10 @@ failed; a skipped, todo or filtered-out test is not counted. `zero-match` means 
 selected nothing, or every test it selected skipped itself (a missing service or variable): the
 test as written never runs in that form, which is a finding, and the proof of that test stops
 there. `red` means it fails with the fix in place: report it and go on with the others.
-`error` with an empty `checkoutChanged` means the command never ran, never finished on its own, or
-failed before its runner printed a count: correct the command (and say which `Test commands` entry
-is wrong), or report the test unproven.
+`error` with an empty `checkoutChanged` and no `portsInUse` means the command never ran, never
+finished on its own, or failed before its runner printed a count: correct the command (and say
+which `Test commands` entry is wrong), or report the test unproven. One with `portsInUse` is the
+taken port of step 2, not a wrong command.
 A `testCount` of `null` means the runner printed no count this script reads: give it `--count`, or
 name the test as unproven for want of a count.
 
@@ -201,7 +208,8 @@ the caller runs.
 **Survivors:** <file:line — the mutation — the input a test would need>, or none.
 **Zero-match runs:** <command — what it printed>, or none.
 **Names:** <asserted text not found in the source>, or all found.
-**Not proven:** <tests that could not run here, and why>.
+**Not proven:** <tests that could not run here, and why; for a taken port, the port and "stop the
+server on it and run again">.
 **Checkout changed:** <the links `checkoutChanged` named, and the reinstall that restores them>,
 or untouched.
 **Verdict:** proven, or not proven: <the reasons, in one line each>.

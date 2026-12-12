@@ -26,14 +26,26 @@ it tells a run that tested nothing from a pass. Each setting below is a `##` hea
     command never installs into it: call the runner by its path (`node
     node_modules/vitest/vitest.mjs run <file>`) rather than through `pnpm exec`, which can
     reinstall first.
+  - the local TCP ports its servers listen on, when the command starts servers (a Playwright
+    `webServer`, a dev server, an API host): `ports: 5573, 8787`. Leave it out for a suite that
+    starts none. Before every run `mutate.mjs` checks each one, and refuses the run while
+    something already listens there: a suite that reuses a server already up
+    (`reuseExistingServer`, a server the command only waits for) would test that server's code,
+    from the checkout or an earlier run, instead of the worktree's. With every port free, the
+    suite starts its own servers from the worktree.
 
-  A suite that cannot run on one file or one test (it needs a service, a browser or a deployed
-  stack the machine lacks) is named with the reason, and `test-prover` reports its tests as not
-  proven rather than running them.
+  A browser suite whose command starts its own servers, on a machine with the browser installed,
+  is not one the machine lacks: it runs like any other, with its `ports`, and what it needs beyond
+  them (a seeded database, a local stack, env files) is written beside the command. A suite that
+  cannot run on one file or one test (it needs a service, a browser or a deployed stack the
+  machine lacks) is named with the reason, and `test-prover` reports its tests as not proven
+  rather than running them.
 - **Discover:** the `Fast checks` in `docs/agents/open-pr.md`, the `test` scripts in each
   `package.json` (and `*.csproj`, `go.mod`, `pyproject.toml`), the test jobs in
   `.github/workflows/`, and the repository's testing docs. Run one existing test with the proposed
-  command to confirm it runs exactly that test and prints its count.
+  command to confirm it runs exactly that test and prints its count. A suite's `ports` are the
+  ports in its runner config's server entries (Playwright's `webServer` `url` or `port`, and its
+  `baseURL`), and the repository's port registry where it keeps one.
 
 ## Zero-match signature
 
