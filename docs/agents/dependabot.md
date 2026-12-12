@@ -107,9 +107,9 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
   forward (`latestFeature`) does not cross a major, so a lone SDK image or runtime-versioned package
   major fails restore or build. Until #761 they are ignored in `.github/dependabot.yml`.
 - `TreatWarningsAsErrors` is on (`Directory.Build.props`): an obsoleted API, or a restore warning
-  such as `NU1608`, fails the build. So does a NuGet audit warning (`NU1901` to `NU1904`) for an
-  advisory published after a PR's checks ran, on any PR: a known red in
-  [merging](merging.md#dependency-pull-requests).
+  such as `NU1608`, fails the build. So does a NuGet audit warning (`NU1901` to `NU1904`): an
+  advisory published after a PR's checks ran turns any PR red, a known red in
+  [`merging.md`](merging.md#dependency-pull-requests).
 - `web/codegen/` stays on TypeScript 5 on purpose, and its TypeScript major is ignored (ADR-030);
   the SPA's own `typescript` is `~7.0`.
 - No bump reaches a deployed environment: nothing is deployed yet (`Stack`).
