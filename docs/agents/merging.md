@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-24
+- **Last reviewed:** 2026-12-11
 
 Everything from an open pull request to a finished merge. `/open-pr` stops when the PR opens, and the
 maintainer merges by saying so. Each rule here comes from a merge that went wrong.
@@ -154,6 +154,21 @@ ambiguous referent ("the PR" when two are open), and a check that isn't actually
 - **A green check proves the bump only against the base it was opened on.** Update the branch
   before signing one off: `cspell` and `oxlint` are CI gates, so a new dictionary or rule can fail on
   content merged since.
+- **A NuGet advisory published after a PR's checks ran turns its restore red** with no code change,
+  because `TreatWarningsAsErrors` makes NuGet's audit warning an error
+  ([dependabot](dependabot.md)).
+  - **Signature:** a `dotnet restore` step, or a step that restores inside it (the container build,
+    the API client check), fails with `error NU1902: Warning As Error` (`NU1901` to `NU1904` by
+    severity), naming the package, its version, "has a known … severity vulnerability" and the
+    advisory's URL, on a PR that may touch no .NET code; `main` shares it. Not every restoring job
+    goes red: on #938, the day GHSA-47j5-f64q-w7xc was published, four checks failed while three
+    restoring jobs in the same minute passed with no audit line at all.
+  - **Remedy:** for a package `Directory.Packages.props` pins directly, land the PR that moves it to
+    its patched version first (usually the open `dotnet-minor-and-patch` Dependabot group, or a hand
+    bump of its `PackageVersion`), then update the other open PRs. A package that arrives
+    transitively is pinned instead ([local runs](local-runs.md), NU1903). Re-running the red jobs
+    proves nothing either way, and no green check shows a PR survives the audit: not one that ran
+    before the advisory's publication, and not one beside a red restore on the same run.
 - **A red check doesn't prove the dependency broke.** Three times (Playwright, QuestPDF, msw 3) the
   fault was ours. Before pinning, ignoring or filing upstream:
   1. prove the product is unaffected under the new version, by checking the user-visible artifact;
