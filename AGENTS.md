@@ -148,9 +148,10 @@ never edited here: reinstalling overwrites a local edit.
 A fix goes upstream, and what they need to know about this repository goes in the settings files
 under `docs/agents/`, which each skill that needs them proposes on first run.
 
-The other shared skills come from one `mattpocock/skills` snapshot (v1.3.2, pinned by commit), the
-same in every repository, and are never edited here either: what they need to know goes in this
-file or `docs/agents/`. Moving to a newer snapshot is a change in `jwh3times/skills`. Keep
+The other shared skills come from one `mattpocock/skills` snapshot, pinned by commit: v1.3.2 plus
+the unreleased upstream commits up to `793bb190af`. It is the same in every repository, and its
+skills are never edited here either: what they need to know goes in this file or `docs/agents/`.
+Moving to a newer snapshot is a change in `jwh3times/skills`. Keep
 `.agents/skills/` out of every formatter: `scripts/check-skills.mjs` fails when an installed copy
 differs from `skills-lock.json`, or the lock from these commands.
 
@@ -159,7 +160,7 @@ linked to its source instead of copied:
 
 ```bash
 npx skills add jwh3times/skills -s end-session -s handoff -s lets-go -s open-pr -s land -s dependabot -s docs-updater -s what-next -s test-prover -s ci-triage -s records-audit -s tldr -a codex --copy -y
-npx skills add mattpocock/skills#d1478fcb140db0b93c0c8df17bcfd311844749d0 \
+npx skills add mattpocock/skills#793bb190af8077b579b3d0e1b6dcfc5f41c21f6f \
   -s ask-matt -s code-review -s codebase-design -s diagnosing-bugs -s domain-modeling -s grill-me \
   -s grill-with-docs -s grilling -s implement -s improve-codebase-architecture -s prototype \
   -s research -s setup-matt-pocock-skills -s tdd -s teach -s to-questionnaire -s to-spec \
