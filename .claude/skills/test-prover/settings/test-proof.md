@@ -25,7 +25,7 @@ it tells a run that tested nothing from a pass. Each setting below is a `##` hea
     download`); `none` when it needs nothing. A linked folder is the checkout's own, so the
     command never installs into it: call the runner by its path (`node
     node_modules/vitest/vitest.mjs run <file>`) rather than through `pnpm exec`, which can
-    reinstall first.
+    reinstall first;
   - the local TCP ports its servers listen on, when the command starts servers (a Playwright
     `webServer`, a dev server, an API host): `ports: 5573, 8787`. Leave it out for a suite that
     starts none. Before every run `mutate.mjs` checks each one, and refuses the run while
