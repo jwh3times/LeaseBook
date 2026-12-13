@@ -5,6 +5,7 @@
   "enableGlobDot": true,
   "files": [
     "*.md",
+    "changelog.d/*.md",
     "docs/**/*.md",
     "infra/**/*.md",
     ".github/**/*.md",
