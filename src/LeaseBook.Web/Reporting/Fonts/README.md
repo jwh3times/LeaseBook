@@ -57,8 +57,10 @@ the new file before updating the pin.
   with one glyph. 山 and 田 copy as the identical Kangxi radicals ⼭ and ⽥. Arabic copies as its
   presentation forms. A letter Noto builds from a dotless base plus a dot, such as final ي or ن,
   copies as the dotless form.
-- Noto Sans Arabic's line height is about 2.1 em against Lato's 1.2, so Arabic in a fixed-height
-  check field shrinks to fit: about 69% of the field's size in the payee line.
+- The fallback faces declare taller lines than Lato: Noto Sans Arabic about 2.1 em, CJK 1.45 and
+  Hebrew 1.36, against Lato's 1.2. A refund check fits each fixed field by line height, so a field
+  whose text needs a fallback face takes Lato's 1.2 line height and prints at full size (#882).
+  A field of Lato text alone keeps the font's own metrics, so its output is unchanged.
 
 ## Changing a face
 
@@ -67,3 +69,7 @@ URL and hash) and this table together, and bring the license beside it. `THIRD_P
 the owner's to edit, so report the change to them. `PdfScriptCoverageTests` pins the registered
 faces and the rendered output of each language; a new face that covers
 `PdfGlyphFixture.Unsupported` needs a new fixture character.
+
+Lato itself comes with QuestPDF. `PdfFonts.LatoCoverage` copies its character map, which decides
+whether a check field needs the compact line height, and `PdfFontCoverageTests` fails when a QuestPDF
+upgrade changes it, printing the table to paste in.

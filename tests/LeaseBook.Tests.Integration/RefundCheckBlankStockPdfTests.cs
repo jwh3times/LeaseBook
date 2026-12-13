@@ -132,6 +132,25 @@ public sealed class RefundCheckBlankStockPdfTests
         Stock.ToString().ShouldNotContain("123456789");
     }
 
+    [Theory]
+    [InlineData("check", "77e03a3e0c2c6c40891a27204c82434ed2d099cf9fc31dd85425923bba0e22ee")]
+    [InlineData("longest", "a63629b1ff53e478526bce0bf7e1973bb093542c3142032f041933021e31cd9c")]
+    [InlineData("specimen", "ab546ad08a655a3ef8c289971c82c4e3df89620e06f78825e974f20804dfbe11")]
+    public void Latin_only_output_is_unchanged_by_fallback_line_heights(string kind, string sha256)
+    {
+        // #882 gives a field a compact line height only when its text needs a fallback face, and Latin text
+        // never does, so a Latin-only check must keep printing exactly as it did. The hashes are of the page's
+        // drawing operations (the file's bytes carry a creation date), taken before #882 (main at 7cfe1d17).
+        var (check, stock) = kind switch
+        {
+            "longest" => (Longest, LongestStock),
+            "specimen" => (RefundCheckPdf.AlignmentSample(new DateOnly(2026, 3, 2)), Stock),
+            _ => (Check, Stock),
+        };
+
+        RefundCheckPdfLayoutTests.PageOperationsSha256(RefundCheckPdf.RenderBlank(check, stock)).ShouldBe(sha256);
+    }
+
     // Every fallback script in every face field above the band, the memo closest to it included.
     private static readonly RefundCheckDocument Scripts = Check with
     {

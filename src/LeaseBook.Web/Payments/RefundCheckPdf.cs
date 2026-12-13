@@ -46,6 +46,8 @@ public static class RefundCheckPdf
     private static readonly TextStyle StubTitleStyle = TextStyle.Default.FontSize(10.5f).Bold().FontColor(Colors.Black);
     private static readonly TextStyle LabelStyle = TextStyle.Default.FontSize(7).FontColor(Colors.Black);
     private static readonly TextStyle HeaderStyle = TextStyle.Default.FontSize(9).FontColor(Colors.Black);
+    // Lato's own line height (its ascent plus descent is 1.2 em), given to a field whose text needs a fallback face.
+    private const float CompactLineHeight = 1.2f;
 
     public static byte[] Render(RefundCheckDocument check, decimal offsetXPoints, decimal offsetYPoints)
     {
@@ -69,8 +71,8 @@ public static class RefundCheckPdf
 
                 // Each field owns a fixed box and shrinks to fit it, so a long but valid payee or address
                 // can never run into the next field on the stock.
-                void Place(float x, float y, float width, float height, Action<IContainer> content) =>
-                    content(layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(height).ScaleToFit());
+                void Place(float x, float y, float width, float height, Action<IContainer> content, params string?[] text) =>
+                    content(Field(layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(height), text));
 
                 if (check.AlignmentTest)
                 {
@@ -79,7 +81,7 @@ public static class RefundCheckPdf
 
                 // The check face.
                 Place(468, 48, 120, 16, c => c.Text(date));
-                Place(72, 86, 380, 16, c => c.Text(check.PayeeName));
+                Place(72, 86, 380, 16, c => c.Text(check.PayeeName), check.PayeeName);
                 Place(468, 86, 120, 16, c => c.Text(amount).Bold());
                 Place(36, 118, 430, 16, c => c.Text(words));
                 Place(72, 150, 300, 58, c => c.Column(col =>
@@ -88,13 +90,14 @@ public static class RefundCheckPdf
                     {
                         col.Item().Text(line);
                     }
-                }));
+                }), [.. check.AddressLines]);
                 if (!string.IsNullOrWhiteSpace(check.Memo))
                 {
-                    Place(54, 212, 280, 14, c => c.Text(check.Memo));
+                    Place(54, 212, 280, 14, c => c.Text(check.Memo), check.Memo);
                 }
 
-                Stubs(Place, check, check.CheckNumber.ToString(CultureInfo.InvariantCulture), date);
+                Stubs((x, y, width, height, content) => Place(x, y, width, height, content), check,
+                    check.CheckNumber.ToString(CultureInfo.InvariantCulture), date);
             });
         })).GeneratePdf();
     }
@@ -134,8 +137,8 @@ public static class RefundCheckPdf
             {
                 layers.PrimaryLayer().Height(PageHeight).Width(PageWidth);
 
-                void Place(float x, float y, float width, float height, Action<IContainer> content) =>
-                    content(layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(height).ScaleToFit());
+                void Place(float x, float y, float width, float height, Action<IContainer> content, params string?[] text) =>
+                    content(Field(layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(height), text));
                 void Rule(float x, float y, float width) =>
                     layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(0.75f).Background(Colors.Black);
 
@@ -148,8 +151,8 @@ public static class RefundCheckPdf
                     {
                         col.Item().Text(line).Style(HeaderStyle);
                     }
-                }));
-                Place(306, 14, 156, 28, c => c.Text(stock.BankName).Style(HeaderStyle));
+                }), [stock.OrganizationName, .. stock.OrganizationAddress]);
+                Place(306, 14, 156, 28, c => c.Text(stock.BankName).Style(HeaderStyle), stock.BankName);
                 Place(468, 14, 108, 16, c => c.AlignRight().Text($"No. {number}").Bold());
 
                 // The check face, with the labels and lines the stock would have printed.
@@ -161,7 +164,7 @@ public static class RefundCheckPdf
                     col.Item().Text("PAY TO THE").Style(LabelStyle);
                     col.Item().Text("ORDER OF").Style(LabelStyle);
                 }));
-                Place(104, 76, 348, 16, c => c.Text(check.PayeeName));
+                Place(104, 76, 348, 16, c => c.Text(check.PayeeName), check.PayeeName);
                 Rule(104, 93, 348);
                 Place(458, 78, 8, 14, c => c.Text("$").Bold());
                 Place(468, 76, 108, 16, c => c.Text(amount).Bold());
@@ -175,11 +178,11 @@ public static class RefundCheckPdf
                     {
                         col.Item().Text(line);
                     }
-                }));
+                }), [.. check.AddressLines]);
                 Place(36, 184, 30, 10, c => c.Text("MEMO").Style(LabelStyle));
                 if (!string.IsNullOrWhiteSpace(check.Memo))
                 {
-                    Place(68, 180, 232, 14, c => c.Text(check.Memo));
+                    Place(68, 180, 232, 14, c => c.Text(check.Memo), check.Memo);
                 }
 
                 Rule(68, 195, 232);
@@ -199,9 +202,23 @@ public static class RefundCheckPdf
                 layers.Layer().PaddingTop(CheckHeight - ClearBandHeight).Width(PageWidth)
                     .MicrLine(micr, stock.Micr.MicrOffsetXPoints, stock.Micr.MicrOffsetYPoints);
 
-                Stubs(Place, check, number, date);
+                Stubs((x, y, width, height, content) => Place(x, y, width, height, content), check, number, date);
             });
         })).GeneratePdf();
+    }
+
+    /// <summary>
+    /// A fixed field's box, shrinking its content to fit. The fallback faces behind Lato declare taller lines
+    /// (Noto Sans Arabic about 2.1 em, CJK 1.45 and Hebrew 1.36, against Lato's 1.2), and the fit is measured
+    /// by line height, not by ink: Arabic shrank to 7.55 pt in the 11 pt payee line, and to 6.62 pt in the
+    /// memo, where Hebrew and CJK shrank too (#882). So a field whose text needs a fallback face takes Lato's
+    /// compact line height and prints at full size. A field of Lato text alone is left exactly as it was: an
+    /// explicit line height moves even Lato's baseline, and pre-printed stock is calibrated to where it prints.
+    /// </summary>
+    private static IContainer Field(IContainer box, string?[] text)
+    {
+        box = box.ScaleToFit();
+        return text.Any(PdfFonts.NeedsFallback) ? box.DefaultTextStyle(s => s.LineHeight(CompactLineHeight)) : box;
     }
 
     /// <summary>Two identical stubs below the check: the file copy and the payee's copy.</summary>

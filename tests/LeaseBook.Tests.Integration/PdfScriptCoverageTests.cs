@@ -65,11 +65,20 @@ public sealed class PdfScriptCoverageTests
     private const string Mark = "\0";
 
     /// <summary>
-    /// The smallest text a field may shrink to. Noto Sans Arabic's line height is about 2.1 em against
-    /// Lato's 1.2, so Arabic shrinks to fit a fixed-height check field: to about 7.6 pt in the 11 pt payee
-    /// line and 6.6 pt in the memo. This floor fails a layout change that shrinks it further.
+    /// The smallest a name may print in a document that does not fit text to a fixed box (the owner
+    /// statement and the compliance-pack cover).
     /// </summary>
     private const double MinimumPointSize = 6;
+
+    /// <summary>
+    /// A refund check's fixed fields print at their nominal size in every script (#882). The fallback faces
+    /// declare taller lines than Lato (Noto Sans Arabic about 2.1 em against 1.2), so a field fitted by its
+    /// line height would shrink their text though the ink fits: Arabic printed at 7.55 pt in the 11 pt payee
+    /// line and 6.62 pt in the memo, and Hebrew and CJK shrank in the memo too.
+    /// </summary>
+    private const double FieldPointSize = 11;
+
+    private const double SizeTolerance = 0.05;
 
     public static TheoryData<string> Languages() => [.. Samples.Keys];
 
@@ -142,8 +151,8 @@ public sealed class PdfScriptCoverageTests
         var pdf = RefundCheckPdf.Render(check, 0m, 0m);
 
         // RefundCheckPdf.Render's fixed boxes: the payee line and the window-envelope address block.
-        AssertRendered(pdf, sample, new Box(72, 86, 380, 16), bold: false);
-        AssertRendered(pdf, sample, new Box(72, 150, 300, 58), bold: false);
+        AssertRendered(pdf, sample, new Box(72, 86, 380, 16), bold: false, pointSize: 11);
+        AssertRendered(pdf, sample, new Box(72, 150, 300, 58), bold: false, pointSize: 11);
         StubPayees(pdf, sample).ShouldBe(2, "each stub repeats the payee");
     }
 
@@ -158,15 +167,66 @@ public sealed class PdfScriptCoverageTests
 
         // RefundCheckPdf.RenderBlank's fixed boxes: the payee line, the window-envelope address block, the
         // drawer block (the organization's name, in bold) and the bank's name.
-        AssertRendered(pdf, sample, new Box(104, 76, 348, 16), bold: false);
-        AssertRendered(pdf, sample, new Box(72, 122, 300, 54), bold: false);
-        AssertRendered(pdf, sample, new Box(36, 14, 260, 54), bold: true);
-        AssertRendered(pdf, sample, new Box(306, 14, 156, 28), bold: false);
+        AssertRendered(pdf, sample, new Box(104, 76, 348, 16), bold: false, pointSize: 11);
+        AssertRendered(pdf, sample, new Box(72, 122, 300, 54), bold: false, pointSize: 11);
+        AssertRendered(pdf, sample, new Box(36, 14, 260, 54), bold: true, pointSize: 11);
+        AssertRendered(pdf, sample, new Box(306, 14, 156, 28), bold: false, pointSize: 9);
         StubPayees(pdf, sample).ShouldBe(2, "each stub repeats the payee");
 
         // The drawer block's address lines share its box with the name, so they get a render of their own.
         var addressed = RefundCheckPdf.RenderBlank(Check, Stock with { OrganizationAddress = [sample.Text, "Asheville, NC 28801"] });
-        AssertRendered(addressed, sample, new Box(36, 14, 260, 54), bold: false);
+        AssertRendered(addressed, sample, new Box(36, 14, 260, 54), bold: false, pointSize: 9);
+    }
+
+    [Fact]
+    public void Multi_line_fields_full_of_fallback_text_print_at_their_own_size()
+    {
+        // #882: each of these only fits at full size with the compact line height. Three Arabic lines at
+        // Noto's 2.1 em would need about 69 pt in an 11 pt address block of 54 or 58 pt; a wrapped Arabic bank
+        // name at 9 pt about 38 pt of a 28 pt box; and two Arabic drawer-address lines under a Latin name about
+        // 62 pt of 54. A one-line sample fits either way, so it cannot show the field took the compact height.
+        var sample = Samples["Arabic"];
+        var check = Check with { AddressLines = [sample.Text, sample.Text, sample.Text] };
+        var bankName = string.Join(' ', Enumerable.Repeat(sample.Text, 5));
+        var stock = Stock with { BankName = bankName };
+
+        AssertSize(RefundCheckPdf.Render(check, 0m, 0m), sample, new Box(72, 150, 300, 58), copies: 3, pointSize: 11);
+        var blank = RefundCheckPdf.RenderBlank(check, stock);
+        AssertSize(blank, sample, new Box(72, 122, 300, 54), copies: 3, pointSize: 11);
+        AssertSize(blank, sample, new Box(306, 14, 156, 28), copies: 5, pointSize: 9);
+
+        var drawer = RefundCheckPdf.RenderBlank(Check, Stock with { OrganizationAddress = [sample.Text, sample.Text] });
+        AssertSize(drawer, sample, new Box(36, 14, 260, 54), copies: 2, pointSize: 9);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_payee_too_long_for_its_line_still_shrinks_to_fit_it(bool blankStock)
+    {
+        // #882's compact line height lets a short name print at full size; it must not stop a long one shrinking.
+        var sample = Samples["Arabic"];
+        var name = string.Join(' ', Enumerable.Repeat(sample.Text, 12));
+        var check = Check with { PayeeName = name };
+        var pdf = blankStock ? RefundCheckPdf.RenderBlank(check, Stock) : RefundCheckPdf.Render(check, 0m, 0m);
+        var field = blankStock ? new Box(104, 76, 348, 16) : new Box(72, 86, 380, 16);
+
+        var letters = Inside(Letters(pdf), field, slack: 4).Where(l => l.Value != Mark && sample.LeftToRight.Contains(l.Value, StringComparison.Ordinal)).ToList();
+        letters.Count.ShouldBe(12 * sample.LeftToRight.Length, "every letter of the long name should print in the payee line");
+        letters.ShouldAllBe(l => FitsIn(l, field), $"the name should stay inside its field {field}");
+        letters.ShouldAllBe(l => l.PointSize < FieldPointSize - 1, "a name too long for the line should shrink to fit it");
+    }
+
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void A_memo_prints_at_its_field_size_on_both_stocks(string language)
+    {
+        // #882: the memo's 14 pt box is the tightest field, the one where Hebrew and CJK shrank too.
+        var sample = Samples[language];
+        var check = Check with { Memo = sample.Text };
+
+        AssertRendered(RefundCheckPdf.Render(check, 0m, 0m), sample, new Box(54, 212, 280, 14), bold: false, pointSize: 11);
+        AssertRendered(RefundCheckPdf.RenderBlank(check, Stock), sample, new Box(68, 180, 232, 14), bold: false, pointSize: 11);
     }
 
     // ─── Mixed direction ───────────────────────────────────────────────────────
@@ -196,12 +256,13 @@ public sealed class PdfScriptCoverageTests
         letters.Where(l => l.Value.All(char.IsAsciiLetterOrDigit)).ShouldAllBe(
             l => (l.FontName ?? "").Contains("Lato", StringComparison.Ordinal), "Latin text should stay in Lato");
         letters.ShouldAllBe(l => FitsIn(l, field), $"the memo should stay inside its field {field}");
-        letters.ShouldAllBe(l => l.PointSize >= MinimumPointSize, "the memo should stay legible");
+        letters.ShouldAllBe(l => Math.Abs(l.PointSize - FieldPointSize) < SizeTolerance,
+            $"the memo should print at its field's {FieldPointSize} pt");
     }
 
     // ─── Assertions ────────────────────────────────────────────────────────────
 
-    private static void AssertRendered(byte[] pdf, Sample sample, Box field, bool bold)
+    private static void AssertRendered(byte[] pdf, Sample sample, Box field, bool bold, double? pointSize = null)
     {
         var expected = sample.LeftToRight;
         // Everything the sample can draw, near the field; a letter drawn outside the field still counts
@@ -223,7 +284,27 @@ public sealed class PdfScriptCoverageTests
         }
 
         letters.ShouldAllBe(l => FitsIn(l, field), $"the name should stay inside its field {field}");
-        letters.ShouldAllBe(l => l.PointSize >= MinimumPointSize, $"the name should stay legible in {field}");
+        if (pointSize is { } size)
+        {
+            letters.ShouldAllBe(l => Math.Abs(l.PointSize - size) < SizeTolerance,
+                $"the name should print at its field's {size} pt in {field}, not shrunk to fit it");
+        }
+        else
+        {
+            letters.ShouldAllBe(l => l.PointSize >= MinimumPointSize, $"the name should stay legible in {field}");
+        }
+    }
+
+    // Every letter of each copy of the sample prints in the field, inside it, at the field's size.
+    private static void AssertSize(byte[] pdf, Sample sample, Box field, int copies, double pointSize)
+    {
+        var letters = Inside(Letters(pdf), field, slack: 4)
+            .Where(l => l.Value != Mark && sample.LeftToRight.Contains(l.Value, StringComparison.Ordinal))
+            .ToList();
+        letters.Count.ShouldBe(copies * sample.LeftToRight.Length, $"every letter should print in {field}");
+        letters.ShouldAllBe(l => FitsIn(l, field), $"the text should stay inside its field {field}");
+        letters.ShouldAllBe(l => Math.Abs(l.PointSize - pointSize) < SizeTolerance,
+            $"the text should print at its field's {pointSize} pt in {field}, not shrunk to fit it");
     }
 
     // The stub lines ("Payee: …") whose sample letters read as the whole name.
