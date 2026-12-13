@@ -3,7 +3,7 @@
 - **Audience:** Maintainers changing what LeaseBook's PDFs can draw
 - **Status:** Living reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-30
+- **Last reviewed:** 2026-12-13
 
 Every LeaseBook PDF draws text with QuestPDF's bundled Lato first, then these fallbacks, so names
 in Arabic, Hebrew, Chinese, Japanese and Korean render as entered (#876,
@@ -59,7 +59,8 @@ the new file before updating the pin.
   copies as the dotless form.
 - The fallback faces declare taller lines than Lato: Noto Sans Arabic about 2.1 em, CJK 1.45 and
   Hebrew 1.36, against Lato's 1.2. A refund check fits each fixed field by line height, so a field
-  whose text needs a fallback face takes Lato's 1.2 line height and prints at full size (#882).
+  on the check above its stubs whose text needs a fallback face takes Lato's 1.2 line height and
+  prints at full size (#882); the stubs keep the fallback faces' own line heights.
   A field of Lato text alone keeps the font's own metrics, so its output is unchanged. Arabic marks
   below the letters (kasra, hamza below) then hang up to about 2 pt below the field, which can touch
   the rule under a blank-stock field but stays clear of the next field and the MICR clear band.
