@@ -21,7 +21,7 @@ namespace LeaseBook.Web.Reporting;
 /// four languages.
 /// </para>
 /// </summary>
-internal static class PdfFonts
+internal static partial class PdfFonts
 {
     /// <summary>The fallback chain, in the order QuestPDF tries each family for a character.</summary>
     internal static readonly IReadOnlyList<string> Families =

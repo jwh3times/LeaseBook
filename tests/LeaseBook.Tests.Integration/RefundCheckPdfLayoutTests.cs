@@ -119,7 +119,7 @@ public sealed class RefundCheckPdfLayoutTests
         words.Where(w => w.Text == "Jasmine").OrderByDescending(w => w.BoundingBox.Bottom).ThenBy(w => w.BoundingBox.Left)
             .First().BoundingBox;
 
-    private static string PageOperationsSha256(byte[] pdf)
+    internal static string PageOperationsSha256(byte[] pdf)
     {
         using var document = PdfDocument.Open(pdf);
         document.NumberOfPages.ShouldBe(1);
