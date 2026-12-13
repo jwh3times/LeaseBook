@@ -145,7 +145,8 @@ public sealed class RefundCheckBlankStockPdfTests
         {
             "longest" => (Longest, LongestStock),
             "specimen" => (RefundCheckPdf.AlignmentSample(new DateOnly(2026, 3, 2)), Stock),
-            _ => (Check, Stock),
+            "check" => (Check, Stock),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "no such fixture"),
         };
 
         RefundCheckPdfLayoutTests.PageOperationsSha256(RefundCheckPdf.RenderBlank(check, stock)).ShouldBe(sha256);

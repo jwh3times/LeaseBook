@@ -4,7 +4,7 @@ using System.Text;
 using LeaseBook.Web.Reporting;
 using Shouldly;
 
-namespace LeaseBook.Tests.Integration;
+namespace LeaseBook.Tests.Web;
 
 /// <summary>
 /// #882: which text needs a fallback face. A refund check gives a field Lato's compact line height only when
@@ -180,6 +180,6 @@ public sealed class PdfFontCoverageTests
     }
 
     private static string Format(List<(int Start, int End)> ranges) =>
-        string.Join("\n", ranges.Chunk(6).Select(line =>
+        string.Join("\n", ranges.Chunk(5).Select(line =>
             "        " + string.Join(" ", line.Select(r => $"(0x{r.Start:X4}, 0x{r.End:X4}),"))));
 }

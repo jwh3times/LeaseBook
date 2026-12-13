@@ -65,8 +65,6 @@ Consequences:
 
 - A first build on a machine needs network access. A changed upstream file fails the build instead
   of changing the output.
-- Arabic's line metrics are tall, so Arabic shrank to fit a fixed-height check field.
-  [#882](https://github.com/jwh3times/LeaseBook/issues/882) gives a field whose text needs a fallback
-  face Lato's line height, so it prints at full size, and leaves Lato-only fields unchanged.
+- Arabic's line metrics are tall, so Arabic shrinks to fit a fixed-height check field.
 - Text copied out of a PDF can differ from the entered text where a font draws several code points
   with one glyph. The record keeps the entered text.

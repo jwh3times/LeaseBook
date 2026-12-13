@@ -46,7 +46,7 @@ public static class RefundCheckPdf
     private static readonly TextStyle StubTitleStyle = TextStyle.Default.FontSize(10.5f).Bold().FontColor(Colors.Black);
     private static readonly TextStyle LabelStyle = TextStyle.Default.FontSize(7).FontColor(Colors.Black);
     private static readonly TextStyle HeaderStyle = TextStyle.Default.FontSize(9).FontColor(Colors.Black);
-    // Lato's own line height (its ascent plus descent is 1.2 em), given to a field whose text needs a fallback face.
+    // Lato's own line height (its ascent plus descent is 1.2 em), for a field whose text needs a fallback face.
     private const float CompactLineHeight = 1.2f;
 
     public static byte[] Render(RefundCheckDocument check, decimal offsetXPoints, decimal offsetYPoints)
@@ -71,7 +71,8 @@ public static class RefundCheckPdf
 
                 // Each field owns a fixed box and shrinks to fit it, so a long but valid payee or address
                 // can never run into the next field on the stock.
-                void Place(float x, float y, float width, float height, Action<IContainer> content, params string?[] text) =>
+                void Place(
+                    float x, float y, float width, float height, Action<IContainer> content, params string?[] text) =>
                     content(Field(layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(height), text));
 
                 if (check.AlignmentTest)
@@ -137,7 +138,8 @@ public static class RefundCheckPdf
             {
                 layers.PrimaryLayer().Height(PageHeight).Width(PageWidth);
 
-                void Place(float x, float y, float width, float height, Action<IContainer> content, params string?[] text) =>
+                void Place(
+                    float x, float y, float width, float height, Action<IContainer> content, params string?[] text) =>
                     content(Field(layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(height), text));
                 void Rule(float x, float y, float width) =>
                     layers.Layer().PaddingLeft(x).PaddingTop(y).Width(width).Height(0.75f).Background(Colors.Black);
@@ -202,7 +204,8 @@ public static class RefundCheckPdf
                 layers.Layer().PaddingTop(CheckHeight - ClearBandHeight).Width(PageWidth)
                     .MicrLine(micr, stock.Micr.MicrOffsetXPoints, stock.Micr.MicrOffsetYPoints);
 
-                Stubs((x, y, width, height, content) => Place(x, y, width, height, content), check, number, date);
+                Stubs((x, y, width, height, content) => Place(x, y, width, height, content),
+                    check, number, date);
             });
         })).GeneratePdf();
     }
@@ -212,13 +215,18 @@ public static class RefundCheckPdf
     /// (Noto Sans Arabic about 2.1 em, CJK 1.45 and Hebrew 1.36, against Lato's 1.2), and the fit is measured
     /// by line height, not by ink: Arabic shrank to 7.55 pt in the 11 pt payee line, and to 6.62 pt in the
     /// memo, where Hebrew and CJK shrank too (#882). So a field whose text needs a fallback face takes Lato's
-    /// compact line height and prints at full size. A field of Lato text alone is left exactly as it was: an
-    /// explicit line height moves even Lato's baseline, and pre-printed stock is calibrated to where it prints.
+    /// compact line height and prints at full size. A field of Lato text alone is left exactly as it was:
+    /// an explicit line height moves even Lato's baseline, and pre-printed stock is calibrated to where it
+    /// prints. The cost, accepted for full-size text: Arabic marks below the letters (kasra, hamza below) hang
+    /// up to about 2 pt below the field, onto the rule a blank-stock field prints 1 pt under it, but clear of
+    /// every next field and of the MICR clear band.
     /// </summary>
     private static IContainer Field(IContainer box, string?[] text)
     {
         box = box.ScaleToFit();
-        return text.Any(PdfFonts.NeedsFallback) ? box.DefaultTextStyle(s => s.LineHeight(CompactLineHeight)) : box;
+        return text.Any(PdfFonts.NeedsFallback)
+            ? box.DefaultTextStyle(s => s.LineHeight(CompactLineHeight))
+            : box;
     }
 
     /// <summary>Two identical stubs below the check: the file copy and the payee's copy.</summary>

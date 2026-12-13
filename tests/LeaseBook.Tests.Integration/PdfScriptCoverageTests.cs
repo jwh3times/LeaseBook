@@ -211,10 +211,48 @@ public sealed class PdfScriptCoverageTests
         var pdf = blankStock ? RefundCheckPdf.RenderBlank(check, Stock) : RefundCheckPdf.Render(check, 0m, 0m);
         var field = blankStock ? new Box(104, 76, 348, 16) : new Box(72, 86, 380, 16);
 
-        var letters = Inside(Letters(pdf), field, slack: 4).Where(l => l.Value != Mark && sample.LeftToRight.Contains(l.Value, StringComparison.Ordinal)).ToList();
+        var letters = SampleLetters(pdf, sample, field);
         letters.Count.ShouldBe(12 * sample.LeftToRight.Length, "every letter of the long name should print in the payee line");
         letters.ShouldAllBe(l => FitsIn(l, field), $"the name should stay inside its field {field}");
         letters.ShouldAllBe(l => l.PointSize < FieldPointSize - 1, "a name too long for the line should shrink to fit it");
+    }
+
+    public static TheoryData<string, bool> VowelledFields() => new()
+    {
+        { "memo", false }, { "memo", true }, { "payee", false }, { "payee", true },
+    };
+
+    [Theory]
+    [MemberData(nameof(VowelledFields))]
+    public void Arabic_marks_below_the_letters_may_hang_at_most_two_points_below_a_full_size_field(
+        string fieldName, bool blankStock)
+    {
+        // #882, accepted by the maintainer: the compact line height is Lato's 1.2 em, far tighter than Noto Sans
+        // Arabic's 2.1, and QuestPDF sets the text low in it. Marks below the letters (kasra, hamza below) then
+        // hang below the field: fully vowelled, by about 1.7 pt in the 14 pt memo. That keeps Arabic at full
+        // size, where fitting the ink would print it at 6.6 pt. The marks may touch the rule printed 1 pt under
+        // a blank-stock field, but no more than 2 pt down they stay clear of every next field (the nearest is
+        // 4 pt below) and of the MICR clear band. The top of the ink stays inside the field.
+        const string Vowelled = "مُحَمَّدٌ إِبْرَاهِيمُ";
+        const double Hang = 2;
+        var check = fieldName == "memo" ? Check with { Memo = Vowelled } : Check with { PayeeName = Vowelled };
+        var pdf = blankStock ? RefundCheckPdf.RenderBlank(check, Stock) : RefundCheckPdf.Render(check, 0m, 0m);
+        var field = (fieldName, blankStock) switch
+        {
+            ("memo", false) => new Box(54, 212, 280, 14),
+            ("memo", true) => new Box(68, 180, 232, 14),
+            ("payee", false) => new Box(72, 86, 380, 16),
+            _ => new Box(104, 76, 348, 16),
+        };
+
+        var letters = Inside(Letters(pdf), field, slack: Hang + 1)
+            .Where(l => (l.FontName ?? "").Contains("NotoSansArabic", StringComparison.Ordinal))
+            .ToList();
+        letters.Count.ShouldBeGreaterThan(10, $"the {fieldName}'s letters and marks should print in its field");
+        letters.ShouldAllBe(l => Math.Abs(l.PointSize - FieldPointSize) < SizeTolerance,
+            $"the {fieldName} should print at its field's {FieldPointSize} pt");
+        var hanging = new Box(field.Left, field.Top, field.Width, field.Height + Hang);
+        letters.ShouldAllBe(l => FitsIn(l, hanging), $"the ink should stay inside {field}, marks hanging at most {Hang} pt");
     }
 
     [Theory]
@@ -295,17 +333,22 @@ public sealed class PdfScriptCoverageTests
         }
     }
 
-    // Every letter of each copy of the sample prints in the field, inside it, at the field's size.
+    // Every letter of each copy of the sample prints in the field, inside it, at the field's size; and the
+    // Latin lines sharing the field, which take the compact line height with it, stay inside it too.
     private static void AssertSize(byte[] pdf, Sample sample, Box field, int copies, double pointSize)
     {
-        var letters = Inside(Letters(pdf), field, slack: 4)
-            .Where(l => l.Value != Mark && sample.LeftToRight.Contains(l.Value, StringComparison.Ordinal))
-            .ToList();
+        var letters = SampleLetters(pdf, sample, field);
         letters.Count.ShouldBe(copies * sample.LeftToRight.Length, $"every letter should print in {field}");
-        letters.ShouldAllBe(l => FitsIn(l, field), $"the text should stay inside its field {field}");
+        Inside(Letters(pdf), field, slack: 0).ShouldAllBe(l => FitsIn(l, field), $"everything in {field} should stay inside it");
         letters.ShouldAllBe(l => Math.Abs(l.PointSize - pointSize) < SizeTolerance,
             $"the text should print at its field's {pointSize} pt in {field}, not shrunk to fit it");
     }
+
+    // The sample's drawn letters (not its marks) in and near a field.
+    private static List<Letter> SampleLetters(byte[] pdf, Sample sample, Box field) =>
+        Inside(Letters(pdf), field, slack: 4)
+            .Where(l => l.Value != Mark && sample.LeftToRight.Contains(l.Value, StringComparison.Ordinal))
+            .ToList();
 
     // The stub lines ("Payee: …") whose sample letters read as the whole name.
     private static int StubPayees(byte[] pdf, Sample sample)

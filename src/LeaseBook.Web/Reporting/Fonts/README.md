@@ -60,7 +60,9 @@ the new file before updating the pin.
 - The fallback faces declare taller lines than Lato: Noto Sans Arabic about 2.1 em, CJK 1.45 and
   Hebrew 1.36, against Lato's 1.2. A refund check fits each fixed field by line height, so a field
   whose text needs a fallback face takes Lato's 1.2 line height and prints at full size (#882).
-  A field of Lato text alone keeps the font's own metrics, so its output is unchanged.
+  A field of Lato text alone keeps the font's own metrics, so its output is unchanged. Arabic marks
+  below the letters (kasra, hamza below) then hang up to about 2 pt below the field, which can touch
+  the rule under a blank-stock field but stays clear of the next field and the MICR clear band.
 
 ## Changing a face
 
