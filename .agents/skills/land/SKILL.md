@@ -125,9 +125,25 @@ finished: read the job, as the `Guide` says, before waiting longer.
   that never started, or stop and report the checks by name.
 - **`blocked`** with every check green and nothing missing: a new code scanning alert, or a rule
   that is not a check. Report each of `codeScanningAlerts` (rule, path and line, link) and stop:
-  fixing one is a change to the branch, and dismissing one is the user's decision. With no alerts,
-  a CodeQL upload that never registered is the usual cause; the `Guide` names its remedy. Otherwise
-  report what `rules` requires and stop.
+  fixing one is a change to the branch, and dismissing one is the user's decision. With no alerts
+  and `rules.codeScanning` true, or the rules unread (`rulesError`), first check for a PR from a
+  fork under CodeQL default setup:
+
+  ```bash
+  gh pr view <n> -R "<Public repository>" --json isCrossRepository --jq .isCrossRepository  # true
+  gh api "repos/<Public repository>/code-scanning/default-setup" --jq .state  # configured
+  ```
+
+  - **Both hold:** default setup never analyzes a fork's PR (GitHub's *About setup types for code
+    scanning*), so no analysis will run on its head, and a push or reopening the PR never starts
+    one. Report that and stop. The ruleset holds it until the owner changes the ruleset (a bypass
+    actor) or moves CodeQL to advanced setup and sees a fork PR get an analysis.
+  - **A fork PR whose setup cannot be read** (the call fails, as it does for a token without
+    security access): report the fork and the failed read, and stop.
+  - **Otherwise** a CodeQL upload that never registered is the usual cause; the `Guide` names its
+    remedy.
+
+  With no alerts and `rules.codeScanning` false, report what `rules` requires and stop.
 - **`behind`:** step 3. **`conflicts`**, **`closed`**, **`draft`:** as in step 2.
 - **`ready`:** step 5.
 
