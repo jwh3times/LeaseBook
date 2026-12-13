@@ -190,7 +190,15 @@ public sealed class PdfScriptCoverageTests
         var bankName = string.Join(' ', Enumerable.Repeat(sample.Text, 5));
         var stock = Stock with { BankName = bankName };
 
-        AssertSize(RefundCheckPdf.Render(check, 0m, 0m), sample, new Box(72, 150, 300, 58), copies: 3, pointSize: 11);
+        var prePrinted = RefundCheckPdf.Render(check, 0m, 0m);
+        AssertSize(prePrinted, sample, new Box(72, 150, 300, 58), copies: 3, pointSize: 11);
+        // The compact line height itself, not just a fit: measured, the lines sit 11 pt x the line height plus
+        // about 0.75 pt apart (11.75, 12.85, 13.95 and 15.05 pt at 1.0, 1.1, 1.2 and 1.3 em), so 1.2 em is 13.95.
+        var baselines = SampleLetters(prePrinted, sample, new Box(72, 150, 300, 58))
+            .Select(l => Math.Round(l.StartBaseLine.Y, 1)).Distinct().OrderDescending().ToList();
+        baselines.Count.ShouldBe(3);
+        baselines.Zip(baselines.Skip(1), (upper, lower) => upper - lower)
+            .ShouldAllBe(gap => Math.Abs(gap - 13.95) < 0.15, "address lines should sit the compact 1.2 em apart");
         var blank = RefundCheckPdf.RenderBlank(check, stock);
         AssertSize(blank, sample, new Box(72, 122, 300, 54), copies: 3, pointSize: 11);
         AssertSize(blank, sample, new Box(306, 14, 156, 28), copies: 5, pointSize: 9);
@@ -245,8 +253,10 @@ public sealed class PdfScriptCoverageTests
             _ => new Box(104, 76, 348, 16),
         };
 
-        var letters = Inside(Letters(pdf), field, slack: Hang + 1)
-            .Where(l => (l.FontName ?? "").Contains("NotoSansArabic", StringComparison.Ordinal))
+        // Every Arabic glyph on the check face is this field's: no other face field holds Arabic here, and
+        // the stubs, which repeat it, start at 270 pt. So a mark hanging far below the field is still checked.
+        var letters = Letters(pdf)
+            .Where(l => (l.FontName ?? "").Contains("NotoSansArabic", StringComparison.Ordinal) && 792 - l.BoundingBox.Top < 252)
             .ToList();
         letters.Count.ShouldBeGreaterThan(10, $"the {fieldName}'s letters and marks should print in its field");
         letters.ShouldAllBe(l => Math.Abs(l.PointSize - FieldPointSize) < SizeTolerance,
@@ -339,6 +349,7 @@ public sealed class PdfScriptCoverageTests
     {
         var letters = SampleLetters(pdf, sample, field);
         letters.Count.ShouldBe(copies * sample.LeftToRight.Length, $"every letter should print in {field}");
+        letters.ShouldAllBe(l => FitsIn(l, field), $"the text should stay inside its field {field}");
         Inside(Letters(pdf), field, slack: 0).ShouldAllBe(l => FitsIn(l, field), $"everything in {field} should stay inside it");
         letters.ShouldAllBe(l => Math.Abs(l.PointSize - pointSize) < SizeTolerance,
             $"the text should print at its field's {pointSize} pt in {field}, not shrunk to fit it");
