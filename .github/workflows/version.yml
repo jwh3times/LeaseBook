@@ -16,10 +16,14 @@ name: Version
 #
 # The push uses a token from the release GitHub App, which the main ruleset lists as its one bypass
 # actor: `GITHUB_TOKEN` cannot bypass a ruleset. The App's client ID is the RELEASE_APP_CLIENT_ID
-# variable and its private key the RELEASE_APP_PRIVATE_KEY secret. `[skip ci]` keeps the App's push
-# from starting CI, Coverage, Docs links or this workflow again. Deploy (dev) follows CI's run on
-# the merge through `workflow_run` and checks out that run's commit, so it never builds a stamp
-# commit, though main's tip is the stamp commit by the time it starts.
+# variable and its private key the RELEASE_APP_PRIVATE_KEY secret. That secret is an environment
+# secret of `release`, not a repository secret, because a repository secret is readable by a
+# workflow on any branch. `release`'s deployment-branch policy admits only `main`, so only a job
+# running on main can read the key. The environment and its policy live in repository settings, not
+# in this file. `[skip ci]` keeps the App's push from starting CI, Coverage, Docs links or this
+# workflow again. Deploy (dev) follows CI's run on the merge through `workflow_run` and checks out
+# that run's commit, so it never builds a stamp commit, though main's tip is the stamp commit by the
+# time it starts.
 #
 # To see which release a checkout corresponds to: git describe --tags
 
@@ -42,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     # Typically under a minute. See ci.yml for why every job carries a bound.
     timeout-minutes: 10
+    # Holds the release App's private key; its branch policy admits only main (see header).
+    environment: release
     steps:
       - name: Create release App token
         id: app-token

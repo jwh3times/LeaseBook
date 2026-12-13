@@ -19,6 +19,16 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.50] - 2026-12-13
+
+### Security
+
+- The release App's private key, `RELEASE_APP_PRIVATE_KEY`, is now an environment secret of the
+  `release` environment, whose deployment-branch policy admits only `main`, instead of a
+  repository secret that a workflow on any branch could read. The `Version` job declares
+  `environment: release` to read it; the workflow header and `docs/agents/releases.md` say where
+  the key lives and why.
+
 ## [0.43.49] - 2026-12-13
 
 ### Fixed
@@ -3387,7 +3397,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.49...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.50...HEAD
+[0.43.50]: https://github.com/jwh3times/LeaseBook/compare/v0.43.49...v0.43.50
 [0.43.49]: https://github.com/jwh3times/LeaseBook/compare/v0.43.48...v0.43.49
 [0.43.48]: https://github.com/jwh3times/LeaseBook/compare/v0.43.47...v0.43.48
 [0.43.47]: https://github.com/jwh3times/LeaseBook/compare/v0.43.46...v0.43.47

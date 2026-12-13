@@ -8,6 +8,12 @@ stamp-on-tag — `.github/workflows/version.yml` tags every merge to `main`
 and tags the merge commit (`changelog.d/README.md`; ADR-058). `Unreleased` stays an empty
 placeholder.
 
+The workflow pushes with a token from the release GitHub App. The App's private key,
+`RELEASE_APP_PRIVATE_KEY`, is an environment secret of the `release` environment, and `Version`'s
+job declares `environment: release`. The environment's deployment-branch policy admits only `main`,
+so a workflow on another branch cannot read the key, as it could a repository secret. The
+environment, its policy and the secret are set in repository settings, not in code.
+
 ## Version file
 
 `VERSION` — the release line in `<major>.<minor>.<build>` form, whose build is a floor;
