@@ -19,6 +19,32 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.57] - 2026-12-14
+
+### Changed
+
+- build(deps): Bump `dotnet/aspnet` from `e4f02c0` to `db6fcdd` (#952)
+
+## [0.43.56] - 2026-12-14
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group across 1 directory with 6 updates (#950)
+
+## [0.43.55] - 2026-12-14
+
+### Changed
+
+- build(deps): Bump `dpage/pgadmin4` from `9.19` to `9.20` in the compose-minor-and-patch group across 1 directory (#949)
+
+## [0.43.54] - 2026-12-14
+
+### Changed
+
+- The merging guide now records a `Secret scan` red caused by a GitHub API outage, which a single
+  re-run clears. It also records that GitHub refuses to re-run a failed job while the rest of its
+  run is still going, so the land script can't wait out a red run; `gh run watch` does.
+
 ## [0.43.53] - 2026-12-14
 
 ### Changed
@@ -3421,7 +3447,11 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.53...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.57...HEAD
+[0.43.57]: https://github.com/jwh3times/LeaseBook/compare/v0.43.56...v0.43.57
+[0.43.56]: https://github.com/jwh3times/LeaseBook/compare/v0.43.55...v0.43.56
+[0.43.55]: https://github.com/jwh3times/LeaseBook/compare/v0.43.54...v0.43.55
+[0.43.54]: https://github.com/jwh3times/LeaseBook/compare/v0.43.53...v0.43.54
 [0.43.53]: https://github.com/jwh3times/LeaseBook/compare/v0.43.52...v0.43.53
 [0.43.52]: https://github.com/jwh3times/LeaseBook/compare/v0.43.51...v0.43.52
 [0.43.51]: https://github.com/jwh3times/LeaseBook/compare/v0.43.50...v0.43.51
