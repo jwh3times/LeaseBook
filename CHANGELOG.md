@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.54] - 2026-12-14
+
+### Changed
+
+- The merging guide now records a `Secret scan` red caused by a GitHub API outage, which a single
+  re-run clears. It also records that GitHub refuses to re-run a failed job while the rest of its
+  run is still going, so the land script can't wait out a red run; `gh run watch` does.
+
 ## [0.43.53] - 2026-12-14
 
 ### Changed
@@ -3421,7 +3429,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.53...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.54...HEAD
+[0.43.54]: https://github.com/jwh3times/LeaseBook/compare/v0.43.53...v0.43.54
 [0.43.53]: https://github.com/jwh3times/LeaseBook/compare/v0.43.52...v0.43.53
 [0.43.52]: https://github.com/jwh3times/LeaseBook/compare/v0.43.51...v0.43.52
 [0.43.51]: https://github.com/jwh3times/LeaseBook/compare/v0.43.50...v0.43.51
