@@ -166,7 +166,7 @@ is recreated.
   third-party E-13B outlines `E13BGlyphTests` checks against. `frozen`.
 - `src/LeaseBook.Web/Reporting/Fonts/README.md` — the PDF fallback fonts: each face's version,
   source, hash and license, how the CJK faces are fetched, and what the output looks like. **When:**
-  a face, its pin or the fallback chain in `PdfFonts.cs` changes.
+  a face, its pin, the fallback chain in `PdfFonts.cs` or the CI font cache step changes.
 - `.claude/agents/dotnet-api.md` — backend patterns, CQRS slices, module boundaries. **When:** the
   endpoint or slice pattern, or a boundary rule, changes. Mirrored to `.codex/agents/`, like every
   agent file.

@@ -36,6 +36,14 @@ back to `obj/pdf-fonts` in the project. Set the `LeaseBookPdfFontCache` MSBuild 
 environment variable to move it. A first build on a machine needs network access to
 `raw.githubusercontent.com`.
 
+In CI, every job that sets up .NET restores that Linux folder from the Actions cache before it
+builds, under a key that hashes `PdfFonts.targets`, so changing a pin downloads the new face once.
+A run on a branch restores what `main` saved. A cache miss or an unavailable cache service just
+downloads, as a fresh machine does. The step is copied into each job rather than shared, because
+Dependabot updates the action's pin only in workflow files; `PdfFontCacheWorkflowTests` fails when
+a job lacks it or a copy differs. The Docker image builds (the container smoke and the deploy
+workflows) still download the faces on every run, and so does the `deploy-dev` job.
+
 A cached copy is re-hashed on every build. One that no longer matches is deleted and the build
 fails; building again downloads it afresh. If the mismatch repeats, the source has changed: review
 the new file before updating the pin.

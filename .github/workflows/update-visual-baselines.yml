@@ -35,6 +35,13 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
+      # The PDF fonts LeaseBook.Web downloads at build time, kept between runs (#883). The same step
+      # is in every job that sets up .NET; PdfFontCacheWorkflowTests keeps the copies identical.
+      - name: Restore the PDF font cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/LeaseBook/pdf-fonts
+          key: pdf-fonts-${{ hashFiles('src/LeaseBook.Web/Reporting/Fonts/PdfFonts.targets') }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'

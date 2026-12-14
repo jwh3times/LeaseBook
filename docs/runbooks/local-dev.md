@@ -92,7 +92,7 @@ dotnet test --project <proj> --filter-method '*Reads_under_an_org_context_see_on
 
 The first build on a machine, or in a fresh image build, downloads the two Noto Sans CJK PDF fonts
 (about 33 MB) and fails unless they match their pinned hashes, so it needs network access. Later
-builds reuse a per-machine cache; the
+builds reuse a per-machine cache, which CI restores between runs; the
 [PDF fonts README](../../src/LeaseBook.Web/Reporting/Fonts/README.md) says where it lives and how to
 move it.
 
