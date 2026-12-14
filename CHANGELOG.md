@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.55] - 2026-12-14
+
+### Changed
+
+- build(deps): Bump `dpage/pgadmin4` from `9.19` to `9.20` in the compose-minor-and-patch group across 1 directory (#949)
+
 ## [0.43.54] - 2026-12-14
 
 ### Changed
@@ -3429,7 +3435,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.54...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.55...HEAD
+[0.43.55]: https://github.com/jwh3times/LeaseBook/compare/v0.43.54...v0.43.55
 [0.43.54]: https://github.com/jwh3times/LeaseBook/compare/v0.43.53...v0.43.54
 [0.43.53]: https://github.com/jwh3times/LeaseBook/compare/v0.43.52...v0.43.53
 [0.43.52]: https://github.com/jwh3times/LeaseBook/compare/v0.43.51...v0.43.52
