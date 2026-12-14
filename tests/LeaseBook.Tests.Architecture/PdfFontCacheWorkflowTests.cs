@@ -28,16 +28,20 @@ public sealed class PdfFontCacheWorkflowTests
     // LocalApplicationData/LeaseBook/pdf-fonts, which .NET resolves to ~/.local/share there.
     private const string CachedFolder = "~/.local/share/LeaseBook/pdf-fonts";
 
-    // The step every copy must match, without its comment lines.
-    private const string AgreedStep =
-        "      - name: Restore the PDF font cache\n" +
-        "        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n" +
-        "        with:\n" +
-        "          path: " + CachedFolder + "\n" +
-        "          key: pdf-fonts-${{ hashFiles('" + FontTargetsPath + "') }}";
+    // The step every copy must match, without its comment lines. The action may be any commit with
+    // its version beside it, so a Dependabot bump, which rewrites every copy at once, passes; that the
+    // copies agree with each other is checked separately.
+    private static readonly Regex AgreedStep = new(
+        "^" + Regex.Escape("      - name: Restore the PDF font cache\n") +
+        @"        uses: actions/cache@[0-9a-f]{40} # v\d+\.\d+\.\d+\n" +
+        Regex.Escape(
+            "        with:\n" +
+            "          path: " + CachedFolder + "\n" +
+            "          key: pdf-fonts-${{ hashFiles('" + FontTargetsPath + "') }}") + "$");
 
-    // A dotnet command that builds, or runs something that builds, the web project.
-    private static readonly Regex DotnetCommand = new(@"\bdotnet (build|run|test|restore|ef|publish|tool)\b");
+    // Any dotnet command: most of them build (build, run, test, ef, msbuild, pack, a tool), and a job
+    // using the runner's own dotnet is one this test should hear about either way.
+    private static readonly Regex DotnetCommand = new(@"\bdotnet\s+[a-z]");
 
     [Fact]
     public void Every_ci_job_that_sets_up_dotnet_restores_the_font_cache_next()
@@ -51,7 +55,7 @@ public sealed class PdfFontCacheWorkflowTests
         known.Except(jobs.Select(job => job.Name)).ShouldBeEmpty("jobs that set up .NET but were not found");
 
         var missing = jobs
-            .Where(job => job.Steps.ElementAtOrDefault(job.SetupDotnetIndex + 1) != AgreedStep)
+            .Where(job => !AgreedStep.IsMatch(job.Steps.ElementAtOrDefault(job.SetupDotnetIndex + 1) ?? ""))
             .Select(job => $"{job.Workflow} job `{job.Name}`")
             .ToList();
 
@@ -85,10 +89,14 @@ public sealed class PdfFontCacheWorkflowTests
             .ToList();
 
         steps.ShouldNotBeEmpty();
+        var first = steps[0];
         foreach (var (job, step) in steps)
         {
-            step.ShouldBe(AgreedStep,
-                $"{job.Workflow} job `{job.Name}`: every copy of the font cache step must be identical");
+            AgreedStep.IsMatch(step).ShouldBeTrue(
+                $"{job.Workflow} job `{job.Name}`: the font cache step is not the agreed step:\n{step}");
+            step.ShouldBe(first.step,
+                $"{job.Workflow} job `{job.Name}`: every copy of the font cache step must be identical, " +
+                $"action pin included (compare {first.job.Workflow} job `{first.job.Name}`)");
         }
     }
 
@@ -97,7 +105,7 @@ public sealed class PdfFontCacheWorkflowTests
     {
         // The agreed step's key hashes PdfFonts.targets, so it changes with a pin only while the pins
         // live there.
-        var pins = Regex.Matches(ReadRepoFile(FontTargetsPath),
+        var pins = Regex.Matches(FontTargets(),
             @"<LeaseBookDownloadedPdfFont Include=""[^""]+"">\s*<Url>[^<]+</Url>\s*<Sha256>[0-9a-f]{64}</Sha256>");
         pins.Count.ShouldBe(2, $"{FontTargetsPath} should declare both downloaded fonts with a URL and a SHA-256");
     }
@@ -105,9 +113,16 @@ public sealed class PdfFontCacheWorkflowTests
     [Fact]
     public void The_cached_folder_is_where_the_build_puts_the_fonts()
     {
-        ReadRepoFile(FontTargetsPath).ShouldContain(
-            "$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))/LeaseBook/pdf-fonts</LeaseBookPdfFontCache>",
-            customMessage: $"The workflows cache {CachedFolder}, the build's default font folder on Linux");
+        // The first assignment wins while the property is unset, so it must be the LocalApplicationData
+        // one, applying whenever that folder exists; the obj/ fallback after it is for systems without.
+        var assignments = Regex.Matches(FontTargets(), @"<LeaseBookPdfFontCache\b[^>]*>[^<]*</LeaseBookPdfFontCache>");
+        assignments.Count.ShouldBeGreaterThan(0);
+        assignments[0].Value.ShouldBe(
+            "<LeaseBookPdfFontCache Condition=\"'$(LeaseBookPdfFontCache)' == '' and " +
+            "'$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))' != ''\">" +
+            "$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))/LeaseBook/pdf-fonts" +
+            "</LeaseBookPdfFontCache>",
+            $"The workflows cache {CachedFolder}, the build's default font folder on Linux");
 
         // Where the cache runs, check how .NET resolves that folder, not only what the docs say.
         if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("XDG_DATA_HOME") is null or "")
@@ -165,6 +180,7 @@ public sealed class PdfFontCacheWorkflowTests
         }
     }
 
-    private static string ReadRepoFile(string relativePath)
-        => RepositorySource.Current.File(relativePath).Text;
+    // PdfFonts.targets without its XML comments, so a commented-out pin or default never counts.
+    private static string FontTargets() =>
+        Regex.Replace(RepositorySource.Current.File(FontTargetsPath).Text, "<!--.*?-->", "", RegexOptions.Singleline);
 }
