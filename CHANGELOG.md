@@ -19,6 +19,16 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.53] - 2026-12-14
+
+### Changed
+
+- CI keeps the two Noto Sans CJK PDF fonts (about 33 MB) between runs in the GitHub Actions cache,
+  so a job that sets up .NET no longer downloads them from `raw.githubusercontent.com` on every run.
+  Changing a font's pin downloads it once again, and the build still checks every cached copy
+  against its pinned hash. The Docker image builds, including the container smoke, and the deploy
+  workflows still download them, so an outage there still fails those (#883).
+
 ## [0.43.52] - 2026-12-13
 
 ### Changed
@@ -3411,7 +3421,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.52...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.53...HEAD
+[0.43.53]: https://github.com/jwh3times/LeaseBook/compare/v0.43.52...v0.43.53
 [0.43.52]: https://github.com/jwh3times/LeaseBook/compare/v0.43.51...v0.43.52
 [0.43.51]: https://github.com/jwh3times/LeaseBook/compare/v0.43.50...v0.43.51
 [0.43.50]: https://github.com/jwh3times/LeaseBook/compare/v0.43.49...v0.43.50
