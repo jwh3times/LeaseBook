@@ -52,7 +52,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The PDF fonts LeaseBook.Web downloads at build time, kept between runs (#883). The same step
-      # is in every job that sets up .NET; PdfFontCacheWorkflowTests keeps the copies identical.
+      # is in each CI job that sets up .NET, the deploys aside; PdfFontCacheWorkflowTests checks it.
       - name: Restore the PDF font cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -273,7 +273,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The PDF fonts LeaseBook.Web downloads at build time, kept between runs (#883). The same step
-      # is in every job that sets up .NET; PdfFontCacheWorkflowTests keeps the copies identical.
+      # is in each CI job that sets up .NET, the deploys aside; PdfFontCacheWorkflowTests checks it.
       - name: Restore the PDF font cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -332,7 +332,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The PDF fonts LeaseBook.Web downloads at build time, kept between runs (#883). The same step
-      # is in every job that sets up .NET; PdfFontCacheWorkflowTests keeps the copies identical.
+      # is in each CI job that sets up .NET, the deploys aside; PdfFontCacheWorkflowTests checks it.
       - name: Restore the PDF font cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -380,7 +380,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The PDF fonts LeaseBook.Web downloads at build time, kept between runs (#883). The same step
-      # is in every job that sets up .NET; PdfFontCacheWorkflowTests keeps the copies identical.
+      # is in each CI job that sets up .NET, the deploys aside; PdfFontCacheWorkflowTests checks it.
       - name: Restore the PDF font cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -430,7 +430,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The PDF fonts LeaseBook.Web downloads at build time, kept between runs (#883). The same step
-      # is in every job that sets up .NET; PdfFontCacheWorkflowTests keeps the copies identical.
+      # is in each CI job that sets up .NET, the deploys aside; PdfFontCacheWorkflowTests checks it.
       - name: Restore the PDF font cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -562,7 +562,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The PDF fonts LeaseBook.Web downloads at build time, kept between runs (#883). The same step
-      # is in every job that sets up .NET; PdfFontCacheWorkflowTests keeps the copies identical.
+      # is in each CI job that sets up .NET, the deploys aside; PdfFontCacheWorkflowTests checks it.
       - name: Restore the PDF font cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

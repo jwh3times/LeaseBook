@@ -7,7 +7,7 @@ namespace LeaseBook.Tests.Architecture;
 /// Pins the CI cache of the PDF fonts that <c>LeaseBook.Web</c> downloads at build time (#883).
 /// <para>
 /// <b>Why a test.</b> The build fetches the pinned Noto Sans CJK SC faces into a per-machine folder,
-/// and a hosted runner starts with that folder empty. So every job that builds the web project
+/// and a hosted runner starts with that folder empty. So every CI job that builds the web project
 /// restores the folder from the Actions cache, with one step that is copied into each job rather
 /// than defined once: Dependabot updates actions pinned in workflow files, but is not documented to
 /// reach one pinned inside a local composite action. Copies can drift, and a job that drops the step
@@ -20,25 +20,29 @@ public sealed class PdfFontCacheWorkflowTests
     private const string WorkflowsRoot = ".github/workflows";
     private const string FontTargetsPath = "src/LeaseBook.Web/Reporting/Fonts/PdfFonts.targets";
 
-    // The deploy workflows are operator-gated and not exercised (#883's brief leaves them as they are).
-    private static readonly HashSet<string> ExcludedWorkflows =
-        [".github/workflows/deploy-dev.yml", ".github/workflows/deploy-prod.yml"];
+    // deploy-dev also builds on the runner, but the deploy workflows are operator-gated and not
+    // exercised, so #883 leaves them as they are (the fonts README says it still downloads).
+    private const string ExcludedWorkflow = ".github/workflows/deploy-dev.yml";
 
     // Where the build puts the fonts on a Linux runner: PdfFonts.targets defaults LeaseBookPdfFontCache to
     // LocalApplicationData/LeaseBook/pdf-fonts, which .NET resolves to ~/.local/share there.
     private const string CachedFolder = "~/.local/share/LeaseBook/pdf-fonts";
 
-    private const string ExpectedStep =
+    // The step every copy must match, without its comment lines.
+    private const string AgreedStep =
         "      - name: Restore the PDF font cache\n" +
         "        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n" +
         "        with:\n" +
         "          path: " + CachedFolder + "\n" +
         "          key: pdf-fonts-${{ hashFiles('" + FontTargetsPath + "') }}";
 
+    // A dotnet command that builds, or runs something that builds, the web project.
+    private static readonly Regex DotnetCommand = new(@"\bdotnet (build|run|test|restore|ef|publish|tool)\b");
+
     [Fact]
-    public void Every_job_that_sets_up_dotnet_restores_the_font_cache_next()
+    public void Every_ci_job_that_sets_up_dotnet_restores_the_font_cache_next()
     {
-        var jobs = DotnetJobs().ToList();
+        var jobs = CiJobs().Where(job => job.SetupDotnetIndex >= 0).ToList();
 
         // Not vacuous: these are the jobs #883 found building the web project on the runner.
         string[] known =
@@ -47,39 +51,53 @@ public sealed class PdfFontCacheWorkflowTests
         known.Except(jobs.Select(job => job.Name)).ShouldBeEmpty("jobs that set up .NET but were not found");
 
         var missing = jobs
-            .Where(job => !IsAgreedStep(job.Steps.ElementAtOrDefault(job.SetupDotnetIndex + 1)))
+            .Where(job => job.Steps.ElementAtOrDefault(job.SetupDotnetIndex + 1) != AgreedStep)
             .Select(job => $"{job.Workflow} job `{job.Name}`")
             .ToList();
 
         missing.ShouldBeEmpty(
-            "Each job that sets up .NET builds LeaseBook.Web, so the step right after actions/setup-dotnet " +
+            "Each CI job that sets up .NET builds LeaseBook.Web, so the step right after actions/setup-dotnet " +
             "must be the PDF font cache step, exactly as the other jobs have it:\n" + string.Join('\n', missing));
+    }
+
+    [Fact]
+    public void A_ci_job_that_runs_dotnet_sets_it_up()
+    {
+        // The cache step follows actions/setup-dotnet, so a job that used the runner's own dotnet
+        // would build without it and pass the test above unseen.
+        var unset = CiJobs()
+            .Where(job => job.SetupDotnetIndex < 0 && job.Steps.Any(step => DotnetCommand.IsMatch(step)))
+            .Select(job => $"{job.Workflow} job `{job.Name}`")
+            .ToList();
+
+        unset.ShouldBeEmpty(
+            "A CI job runs dotnet without actions/setup-dotnet, so it never restores the PDF font cache:\n" +
+            string.Join('\n', unset));
     }
 
     [Fact]
     public void Every_font_cache_step_is_the_agreed_step()
     {
-        var steps = DotnetJobs()
+        var steps = CiJobs()
             .SelectMany(job => job.Steps.Select(step => (job, step)))
-            .Where(pair => pair.step.Contains("actions/cache@", StringComparison.Ordinal) &&
+            .Where(pair => pair.step.Contains("actions/cache", StringComparison.Ordinal) &&
                            pair.step.Contains("pdf-fonts", StringComparison.Ordinal))
             .ToList();
 
         steps.ShouldNotBeEmpty();
         foreach (var (job, step) in steps)
         {
-            Significant(step).ShouldBe(ExpectedStep,
+            step.ShouldBe(AgreedStep,
                 $"{job.Workflow} job `{job.Name}`: every copy of the font cache step must be identical");
         }
     }
 
     [Fact]
-    public void The_cache_key_hashes_the_file_that_pins_the_fonts()
+    public void The_hashed_file_still_declares_the_font_pins()
     {
-        var targets = ReadRepoFile(FontTargetsPath);
-
-        // The key changes when a pin changes because it hashes the file that declares the pins.
-        var pins = Regex.Matches(targets,
+        // The agreed step's key hashes PdfFonts.targets, so it changes with a pin only while the pins
+        // live there.
+        var pins = Regex.Matches(ReadRepoFile(FontTargetsPath),
             @"<LeaseBookDownloadedPdfFont Include=""[^""]+"">\s*<Url>[^<]+</Url>\s*<Sha256>[0-9a-f]{64}</Sha256>");
         pins.Count.ShouldBe(2, $"{FontTargetsPath} should declare both downloaded fonts with a URL and a SHA-256");
     }
@@ -87,8 +105,7 @@ public sealed class PdfFontCacheWorkflowTests
     [Fact]
     public void The_cached_folder_is_where_the_build_puts_the_fonts()
     {
-        var targets = ReadRepoFile(FontTargetsPath);
-        targets.ShouldContain(
+        ReadRepoFile(FontTargetsPath).ShouldContain(
             "$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))/LeaseBook/pdf-fonts</LeaseBookPdfFontCache>",
             customMessage: $"The workflows cache {CachedFolder}, the build's default font folder on Linux");
 
@@ -103,19 +120,15 @@ public sealed class PdfFontCacheWorkflowTests
 
     private sealed record Job(string Workflow, string Name, IReadOnlyList<string> Steps, int SetupDotnetIndex);
 
-    private static IEnumerable<Job> DotnetJobs()
+    // Every job in the workflows but the excluded one, its steps read without comment or blank lines.
+    private static IEnumerable<Job> CiJobs()
     {
         foreach (var file in RepositorySource.Current.FilesUnder(new HashSet<string> { ".yml", ".yaml" }, WorkflowsRoot))
         {
             var workflow = file.RelativePath.Replace('\\', '/');
-            if (ExcludedWorkflows.Contains(workflow))
+            if (workflow != ExcludedWorkflow)
             {
-                continue;
-            }
-
-            foreach (var job in Jobs(workflow, file.Text.Replace("\r\n", "\n")))
-            {
-                if (job.SetupDotnetIndex >= 0)
+                foreach (var job in Jobs(workflow, file.SignificantText))
                 {
                     yield return job;
                 }
@@ -145,20 +158,12 @@ public sealed class PdfFontCacheWorkflowTests
 
             var steps = Regex.Split(jobText[(stepsAt.Index + stepsAt.Length)..], @"\n(?=      - )")
                 .Where(step => step.StartsWith("      - ", StringComparison.Ordinal))
+                .Select(step => step.TrimEnd())
                 .ToList();
             var setupDotnet = steps.FindIndex(step => step.Contains("uses: actions/setup-dotnet@", StringComparison.Ordinal));
             yield return new Job(workflow, heads[i].Groups[1].Value, steps, setupDotnet);
         }
     }
-
-    // The whole step, not only its name: a step named right that only restores (actions/cache/restore)
-    // or caches another folder would keep every job green and save nothing.
-    private static bool IsAgreedStep(string? step) =>
-        step is not null && Significant(step) == ExpectedStep;
-
-    // The step without its comment and blank lines, so a comment above or inside it never counts.
-    private static string Significant(string step) =>
-        string.Join('\n', step.Split('\n').Where(line => line.Trim().Length > 0 && !line.TrimStart().StartsWith('#')));
 
     private static string ReadRepoFile(string relativePath)
         => RepositorySource.Current.File(relativePath).Text;
