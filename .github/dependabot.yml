@@ -220,7 +220,7 @@ updates:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
 
-  # Action versions pinned in .github/workflows/*.yml (ci, deploy-dev, deploy-prod).
+  # Action versions pinned in .github/workflows/*.yml, every workflow there.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
