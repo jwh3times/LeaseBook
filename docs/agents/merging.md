@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-11
+- **Last reviewed:** 2026-12-14
 
 Everything from an open pull request to a finished merge. `/open-pr` stops when the PR opens, and the
 maintainer merges by saying so. Each rule here comes from a merge that went wrong.
@@ -71,6 +71,10 @@ maintainer merges by saying so. Each rule here comes from a merge that went wron
   failure a re-run turned green. Read each attempt with
   `gh api repos/jwh3times/LeaseBook/actions/runs/<id>/attempts/<n>/jobs`; the run's `run_attempt`
   (`attempt` in `gh run view --json`) says how many there are.
+- **`gh run rerun <id> --failed` is refused while any other job of the run is still going**
+  ("cannot be rerun; This workflow is already running"). Wait for the whole run to finish
+  (`gh run watch <id>`), then re-run the failed job. `land.mjs pr --wait` can't do that wait: it
+  returns at once when the verdict is `failed`, however many checks are still pending.
 - **A re-run stuck at `queued` that cancel, force-cancel and rerun all refuse** is cleared by
   `gh pr close <n> && gh pr reopen <n>`, which re-runs every check on the same sha.
 - **A step that fails with `Process completed with exit code 1` and no `::error` annotation** died
@@ -79,11 +83,21 @@ maintainer merges by saying so. Each rule here comes from a merge that went wron
   be available when it is complete"), even once the failed job has finished. Read that job's log at
   once with `gh api --allow-escape-sequences repos/jwh3times/LeaseBook/actions/jobs/<job id>/logs`;
   without the flag, `gh api` refuses the colored log.
+- **A re-run puts the run back in progress**, so `gh run view <run> --job <id> --log` for a job of an
+  earlier attempt answers "run … is still in progress; logs will be available when it is complete"
+  until the re-run finishes. Read the failed job's log before re-running it.
 - **An e2e step red with test after test failing `net::ERR_CONNECTION_REFUSED`** usually means a web
   server Playwright started died mid-run (#798: a V8 abort in the Vite dev server on Node 26,
   nodejs/node#66870), not that the product regressed. Every workflow Playwright run goes through
   `scripts/e2e-server-crash.mjs`, which then adds an `E2E web server crashed` annotation quoting the
   first sign; re-run the job. A server that hung rather than died leaves no annotation.
+- **`Secret scan` can go red on a GitHub API outage before it scans anything.**
+  - **Signature:** the `gitleaks/gitleaks-action` step fails with
+    `RequestError [HttpError]: No server is currently available to service your request.` and
+    `status: 503`, on `GET /repos/<owner>/<repo>/pulls/<n>/commits`. The log names no finding, rule
+    or file (#951, 2026-12-14).
+  - **Remedy:** re-run the failed job once; on #951 the re-run passed. A red that names a finding is
+    a real one.
 
 ## Merging several PRs
 
