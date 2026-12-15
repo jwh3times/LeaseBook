@@ -93,7 +93,8 @@ access to `documents`. Keep ingress restricted until the live checks pass.
 (Git Bash on Windows), run `dotnet tool restore`, `dotnet restore src/LeaseBook.Web`, then
 `node --test infra/db/supabase.test.mjs`. The disposable Supabase PostgreSQL 17 server listens only
 on loopback. The test uses generated credentials and a temporary TLS certificate, applies the real
-migrations, seeds development fixtures and checks invariants and isolation. It also introduces bad
+migrations, exercises the Production demo command and a local cutover fixture, and checks invariants
+and isolation. It forces a one-cent reconciliation mismatch to verify rollback. It also introduces bad
 grants and disables forced row security inside that disposable server to test the verifier.
 PostgreSQL 18 remains the normal development and CI target.
 
@@ -140,12 +141,54 @@ and `btree_gist` in `public`. Stop if either extension already lives elsewhere.
    psql -X -W -f infra/db/supabase-verify.sql
    ```
 
-4. After approved synthetic seeding, export `LEASEBOOK_ORG_ID` for each known fixture in turn and run
+4. After [approved synthetic seeding](#provision-the-hosted-demo), export `LEASEBOOK_ORG_ID` for each known fixture in turn and run
    `psql -X -W -v ON_ERROR_STOP=1 -f infra/db/verify.sql` as ops. Compare journal counts with the
    fixture. Verify allowed and denied organization and persona reads and `check-invariants --all`
    through the reviewed operator path before publication. Never run the development seeder there.
    Record sanitized outcomes, including hosted version, route and extension checks. Local evidence
    cannot establish the hosted provider grants, TLS chain or session pooler behavior.
+
+### Provision the hosted demo
+
+Use only after operator approval, migration and role verification on the empty, dedicated demo
+database. Keep ingress restricted. Run the reviewed runtime image from a trusted operator host.
+The CLI starts no web server. Never use `seed --org demo` or a development password here.
+
+1. Set `DEMO_IMAGE` to the approved runtime image by digest. Supply `ConnectionStrings__Default`
+   from the runtime secret through the approved secret manager. Use database `postgres`,
+   `SSL Mode=VerifyFull` and an issuer trusted inside the image. Leave migration credentials out.
+   Independently set `HostedDemo__ExpectedEndpoint` to the approved host and port
+   (`hostname:5432`) and `HostedDemo__ExpectedUser` to the complete runtime login, including the
+   project suffix for a session pooler. Export all three settings. PostgreSQL must report the
+   effective role `leasebook_app`.
+2. Verify the operator address independently and set `DEMO_ADMIN_EMAIL`. The account is marked
+   confirmed without email delivery. Generate a unique single-line password in the secret manager
+   (24–1024 characters with uppercase, lowercase, digit and symbol). Replace
+   `<secure-password-source>` below with its stdout command. Disable shell tracing and keep the
+   password out of arguments, environment variables, logs and files.
+
+   ```bash
+   set -o pipefail
+   <secure-password-source> | docker run --rm -i \
+     -e ASPNETCORE_ENVIRONMENT=Production -e Auth__EnforceAdminMfa=true \
+     -e ConnectionStrings__Default -e HostedDemo__ExpectedEndpoint -e HostedDemo__ExpectedUser \
+     "$DEMO_IMAGE" provision-demo --email "$DEMO_ADMIN_EMAIL"
+   ```
+
+3. Expect exit zero and `Hosted demo verified.` The initial run creates the demo organization,
+   administrator and synthetic books together. Any invariant violation rolls that transaction back.
+   Global Identity roles can remain. Repeating the command checks the original administrator,
+   current password and books without resetting credentials or replaying entries. Another
+   organization or a different administrator stops the command. On failure keep ingress restricted,
+   check the target and credentials and investigate the database state before retrying.
+4. Run the independent sweep below and require a clean result for one organization. Use
+   `01923000-0000-7000-8000-0000000d3110` for the ops check in step 4 above. Enroll administrator
+   MFA on first restricted sign-in and verify access before promotion.
+
+   ```bash
+   docker run --rm -e ASPNETCORE_ENVIRONMENT=Production -e ConnectionStrings__Default \
+     "$DEMO_IMAGE" check-invariants --all
+   ```
 
 ## Layout
 

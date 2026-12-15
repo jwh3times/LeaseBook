@@ -13,6 +13,7 @@ internal static class CliApplication
     private static readonly IReadOnlyList<ICliVerb> Verbs =
     [
         new SeedVerb(),
+        new ProvisionDemoVerb(),
         new LeaseBook.Web.Payments.PaymentSimulationVerb(),
         new AccountsVerb(),
         new InvariantSweepVerb(),
