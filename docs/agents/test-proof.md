@@ -3,13 +3,17 @@
 - **Audience:** Coding agents and maintainers configuring engineering skills
 - **Status:** Living configuration
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-26
+- **Last reviewed:** 2026-12-15
 
 How `test-prover` runs one test on its own here, and how it tells a run that tested nothing from a
 pass.
 
 ## Test commands
 
+- repo root: `infra/db/supabase.test.mjs` runs with `node --test infra/db/supabase.test.mjs`.
+  Use Node's test count. The scratch worktree needs Docker, OpenSSL on PATH (Git Bash on Windows),
+  and the .NET SDK. Run `dotnet tool restore` and `dotnet restore src/LeaseBook.Web` in the scratch
+  worktree first. The replay builds the host and uses a disposable database.
 - repo root: the .NET suites, `tests/LeaseBook.Tests.*/**/*Tests.cs` (xUnit v3 on Microsoft
   Testing Platform), one test project per folder under `tests/`.
   - One file (a file holds one class):
