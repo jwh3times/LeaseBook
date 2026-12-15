@@ -119,6 +119,12 @@ while (( SECONDS < deadline )); do
     fail "Could not verify readiness for revision $revision. Inspect the app before retrying."
   fi
   if [[ "$ready" == "$revision" ]]; then
+    if ! image=$(timeout 90s az containerapp revision show --name "$APP_NAME" \
+      --resource-group "$RESOURCE_GROUP" --revision "$revision" \
+      --query 'properties.template.containers[0].image' -o tsv --only-show-errors) ||
+      [[ "$image" != "$RUNTIME_IMAGE" ]]; then
+      fail "The ready revision $revision does not report the selected runtime digest. Inspect the app before retrying."
+    fi
     printf 'Ready demo revision: %s\n' "$revision"
     exit 0
   fi

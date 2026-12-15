@@ -36,8 +36,8 @@ been reviewed.
    The app resolves its separate runtime credential. Configure both connections with
    `SSL Mode=VerifyFull`. The build exercises the exact migrator image's verified-TLS preflight
    without making a database connection. The workflow checks anonymous pull, starts a single
-   migration, updates the app image after its named execution succeeds, and waits for Azure to
-   report that revision ready.
+   migration, updates the app image after its named execution succeeds, and verifies the ready
+   revision's image digest through Azure.
 4. Record the migration execution ID, image digests, revision and hosted verification evidence.
    If a migration start or status is ambiguous, inspect that job and its executions before retrying.
    Before rolling back to a prior digest, verify it works with the migrated schema. Ingress changes

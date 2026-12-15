@@ -103,6 +103,8 @@ function runRelease(t, scenario, runtime = runtimeImage) {
       "      *) echo Succeeded ;;",
       "    esac ;;",
       '  "containerapp update --name lb-demo-app") echo lb-demo-app--new ;;',
+      '  "containerapp revision show --name")',
+      '    if [[ "$DEMO_TEST_SCENARIO" == wrong-image ]]; then echo "$MIGRATOR_IMAGE"; else echo "$RUNTIME_IMAGE"; fi ;;',
       '  *) echo "Unexpected Azure command" >&2; exit 2 ;;',
       "esac",
       "",
@@ -136,9 +138,8 @@ function runRelease(t, scenario, runtime = runtimeImage) {
 test("promotes the reviewed runtime digest after the exact migration succeeds", (t) => {
   const result = runRelease(t, "success");
   assert.equal(result.status, 0, result.stderr);
-  const [app, job, existing, start, execution, update, ready] = result.calls
-    .trim()
-    .split(/\r?\n/);
+  const [app, job, existing, start, execution, update, ready, deployed] =
+    result.calls.trim().split(/\r?\n/);
   assert.match(app, /^containerapp show /);
   assert.match(app, /activeRevisionsMode == 'Single'/);
   assert.match(job, /^containerapp job show /);
@@ -159,6 +160,7 @@ test("promotes the reviewed runtime digest after the exact migration succeeds", 
   assert.ok(update.includes("--image " + runtimeImage));
   assert.doesNotMatch(update, /ingress|secret/);
   assert.match(ready, /--query properties\.latestReadyRevisionName/);
+  assert.match(deployed, /--revision lb-demo-app--new/);
   assert.match(result.stdout, /Ready demo revision: lb-demo-app--new/);
 });
 
@@ -201,6 +203,13 @@ test("reports failure if Azure keeps the old revision ready", (t) => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /revision lb-demo-app--new did not become ready/);
   assert.match(result.calls, /^containerapp update /m);
+  assert.doesNotMatch(result.stdout, /Ready demo revision/);
+});
+
+test("rejects a ready revision with a different image digest", (t) => {
+  const result = runRelease(t, "wrong-image");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /does not report the selected runtime digest/);
   assert.doesNotMatch(result.stdout, /Ready demo revision/);
 });
 
