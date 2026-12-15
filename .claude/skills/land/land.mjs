@@ -315,8 +315,30 @@ export function parseRules(rules) {
 const KEYWORD = String.raw`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)`;
 const REF = String.raw`(?:([\w.-]+\/[\w.-]+))?#(\d+)`;
 
+const CLOSES = String.raw`\b${KEYWORD}:?\s+${REF}`;
+
 // A line holding only link references: `Closes #109`, `Part of #12.`, `Fixes #3 and closes #4`.
 const LINK_ONLY = new RegExp(String.raw`^(?:(?:${KEYWORD}:?|part of)\s+${REF}[\s,.;]*(?:and\s+)?)+$`, "i");
+
+function references(text, pattern, here) {
+  return [...text.matchAll(new RegExp(pattern, "gi"))].map((match) => ({
+    repo: (match[1] ?? here).toLowerCase(),
+    number: Number(match[2]),
+  }));
+}
+
+// Every reference a closing keyword names anywhere in the body, as GitHub reads them: negated,
+// in prose, or on the link line.
+export function closingKeywordRefs(body, repo) {
+  const here = `${repo.owner}/${repo.name}`.toLowerCase();
+  const seen = new Set();
+  return references(body ?? "", CLOSES, here).filter((ref) => {
+    const key = `${ref.repo}#${ref.number}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 // The link line the development flow asks a PR body to open with: `Closes #N` or `Part of #N`. A
 // PR that finishes several issues may give each its own line at the top, so the link line runs on
@@ -335,13 +357,8 @@ export function parseLinkLine(body, repo) {
   }
   const line = block.join("\n");
   const here = `${repo.owner}/${repo.name}`.toLowerCase();
-  const refs = (pattern) =>
-    [...line.matchAll(new RegExp(pattern, "gi"))].map((match) => ({
-      repo: (match[1] ?? here).toLowerCase(),
-      number: Number(match[2]),
-    }));
-  const closes = refs(String.raw`\b${KEYWORD}:?\s+${REF}`);
-  const partOf = refs(String.raw`\bpart of\s+${REF}`);
+  const closes = references(line, CLOSES, here);
+  const partOf = references(line, String.raw`\bpart of\s+${REF}`, here);
   return { text: line, closes, partOf };
 }
 
@@ -364,6 +381,23 @@ function readIssueStates(api, repo, numbers) {
     .map((n) => data.repository[`i${n}`])
     .filter(Boolean)
     .map((node) => ({ number: node.number, kind: node.typename === "Issue" ? "issue" : "pr", state: node.state }));
+}
+
+// The pull requests among `refs`, read once per repository. A reference to a repository or
+// number the token cannot see comes back null and is dropped.
+function readPullRequests(api, refs) {
+  const byRepo = new Map();
+  for (const ref of refs) byRepo.set(ref.repo, [...(byRepo.get(ref.repo) ?? []), ref.number]);
+  const found = [];
+  for (const [name, numbers] of byRepo) {
+    const [owner, repoName] = name.split("/");
+    const data = api.graphql(ISSUES_QUERY(numbers), { owner, name: repoName }, { allowNotFound: true });
+    for (const number of numbers) {
+      const node = data?.repository?.[`i${number}`];
+      if (node?.typename === "PullRequest") found.push({ repo: name, number, state: node.state });
+    }
+  }
+  return found;
 }
 
 // `newHead`, when `--moved-from` saw the head move, says whether the new head is the catch-up's own.
@@ -481,9 +515,19 @@ export function readPr(api, options) {
   }));
   const linkLine = parseLinkLine(pr.body, repo);
   // GitHub reads a closing keyword anywhere in the body, negated or not ("does not close #22"), so
-  // every issue the merge will close must be one the link line names with a keyword.
-  const named = new Set(linkLine.closes.map((ref) => `${ref.repo}#${ref.number}`));
-  const unexpectedClosing = closing.filter((ref) => !named.has(`${ref.repo}#${ref.number}`));
+  // every issue the merge will close must be one the link line names with a keyword. It closes a
+  // pull request a keyword names as well, which closingIssuesReferences never lists, so each other
+  // keyword reference is looked up (#239). A bot's body quotes upstream notes, whose numbers are
+  // not this repository's.
+  const key = (ref) => `${ref.repo}#${ref.number}`;
+  const named = new Set(linkLine.closes.map(key));
+  const listed = new Set(closing.map(key));
+  const authorIsBot = pr.author?.typename === "Bot";
+  const unlisted = authorIsBot ? [] : closingKeywordRefs(pr.body, repo).filter((ref) => !named.has(key(ref)) && !listed.has(key(ref)));
+  const unexpectedClosing = [
+    ...closing.filter((ref) => !named.has(key(ref))).map((ref) => ({ ...ref, kind: "issue" })),
+    ...(unlisted.length > 0 ? readPullRequests(api, unlisted) : []).map((ref) => ({ ...ref, kind: "pr" })),
+  ];
   const closingHere = new Set(closing.filter((ref) => ref.repo === here).map((ref) => ref.number));
   const dependabot = DEPENDABOT.test(pr.author?.login ?? "");
   const commits = dependabot ? readPrCommits(api, repo, pr.number) : null;
@@ -500,7 +544,7 @@ export function readPr(api, options) {
     state: pr.state,
     isDraft: pr.isDraft,
     author: pr.author?.login ?? null,
-    authorIsBot: pr.author?.typename === "Bot",
+    authorIsBot,
     dependabot,
     maintainedByDependabot: dependabot && othersCommitted.length === 0,
     headRefName: pr.headRefName,
@@ -517,7 +561,7 @@ export function readPr(api, options) {
     linkLine,
     unexpectedClosing,
     // A bot's body quotes upstream release notes, whose numbers are not this repository's.
-    mentioned: pr.author?.typename === "Bot" ? [] : readIssueStates(api, repo, mentionedNumbers(pr.body, closingHere)),
+    mentioned: authorIsBot ? [] : readIssueStates(api, repo, mentionedNumbers(pr.body, closingHere)),
   };
   if (dependabot) result.othersCommitted = othersCommitted;
   if (newHead) result.newHead = newHead;
