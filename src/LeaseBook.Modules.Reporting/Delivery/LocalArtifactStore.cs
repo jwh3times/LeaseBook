@@ -6,9 +6,6 @@ namespace LeaseBook.Modules.Reporting.Delivery;
 /// File-system implementation of <see cref="IArtifactStore"/> for development and integration
 /// tests. Writes to <c>Reporting:ArtifactDirectory</c> from configuration (falls back to the
 /// system temp directory so tests work without any configuration).
-/// <para>
-/// Replace with an Azure Blob / Azurite-backed implementation in the deployed environment (M8).
-/// </para>
 /// </summary>
 public sealed class LocalArtifactStore : IArtifactStore
 {

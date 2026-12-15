@@ -3,7 +3,7 @@
 - **Audience:** Contributors, maintainers, and the external compliance reviewer
 - **Status:** Draft — pending external GLBA/NCREC compliance review
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-30
+- **Last reviewed:** 2026-12-15
 
 > **Draft status.** This document is engineering-authored and **not yet accepted**. What blocks
 > acceptance is the external trust-accounting and privacy compliance review — the NCREC-facing review
@@ -95,8 +95,10 @@ re-rendering it, so every send of a statement — including one that bounced and
 followed — refers to the same bytes (ADR-040). Alongside the PDF, the `statement_artifacts` row records
 the ending balance the statement presented and when its figures were read, so the owner's next
 statement can carry forward from exactly what they were given (ADR-045); like the rest of the delivery
-history, the row is append-only. The store is a local filesystem today and moves to
-Azure Blob Storage at go-live (two containers — `statements` and `documents`). Compliance packs,
+history, the row is append-only. Local runs use the filesystem. The hosted demo configuration
+stores PDFs in the private Azure Blob `statements` container. The runtime identity can read and
+create blobs there. Conditional writes reject changes to issued bytes. This does not impose a
+retention lock on storage administrators. Compliance packs,
 report CSVs, on-demand statement downloads, and refund-check PDFs (which carry the payee, mailing
 address, and amount) are streamed to the requester and **not** persisted.
 

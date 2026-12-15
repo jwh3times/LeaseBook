@@ -3,10 +3,11 @@
 param env string
 param location string
 
-var storageName = 'lb${env}storage${uniqueString(resourceGroup().id)}'
+@export()
+func storageName(environmentName string, groupId string) string => take('lb${environmentName}storage${uniqueString(groupId)}', 24)
 
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: take(storageName, 24)
+  name: storageName(env, resourceGroup().id)
   location: location
   sku: { name: 'Standard_LRS' }
   kind: 'StorageV2'

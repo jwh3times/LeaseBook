@@ -1,14 +1,8 @@
 namespace LeaseBook.Modules.Reporting.Delivery;
 
 /// <summary>
-/// Write-once artifact store for immutable PDF bytes. The local implementation writes to a
-/// configured directory; the deployed implementation writes to Azure Blob / Azurite behind the
-/// same interface (M8 / ADR to be filed when ACS is wired).
-/// <para>
-/// Keys are opaque strings. <see cref="PutAsync"/> is idempotent: a second put with the same key
-/// overwrites the existing bytes (last-writer-wins). Callers should use a collision-resistant key
-/// (e.g. a UUID-v7 delivery id) to avoid accidental overwrites.
-/// </para>
+/// Stores issued PDF bytes under opaque, unique artifact keys. Callers must never reuse
+/// a key for different content. The hosted Blob store enforces this on every write.
 /// </summary>
 public interface IArtifactStore
 {

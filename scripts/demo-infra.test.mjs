@@ -78,6 +78,46 @@ test("manual migration matches the workflow override and keeps credentials separ
   );
 });
 
+test("demo grants only runtime read and create on statements", () => {
+  const { resources } = compile("infra/demo-foundation.bicep");
+  const role = resources.find(
+    (r) => r.type === "Microsoft.Authorization/roleDefinitions",
+  );
+  const blobs =
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/";
+  assert.deepEqual(role.properties.permissions, [
+    { actions: [], dataActions: [blobs + "read", blobs + "add/action"] },
+  ]);
+  const grants = resources.filter(
+    (r) =>
+      r.type === "Microsoft.Authorization/roleAssignments" &&
+      r.scope?.includes("Microsoft.Storage"),
+  );
+  assert.equal(grants.length, 1);
+  assert.ok(grants[0].scope.includes("/default/statements'"));
+  assert.equal(
+    grants[0].properties.principalId,
+    "[reference('runtime').principalId]",
+  );
+  assert.ok(
+    grants[0].properties.roleDefinitionId.includes(role.name.slice(1, -1)),
+  );
+  const workloads = compile().resources;
+  for (const type of ["containerApps", "jobs"]) {
+    const target = workloads.find((r) => r.type === "Microsoft.App/" + type);
+    const account = target.properties.template.containers[0].env.find(
+      (e) => e.name === "Reporting__ArtifactStorageAccount",
+    );
+    if (type === "jobs") assert.equal(account, undefined);
+    else {
+      assert.ok(
+        account.value.includes("storageName('demo', resourceGroup().id)"),
+      );
+      assert.ok(grants[0].scope.includes(account.value.slice(1, -1)));
+    }
+  }
+});
+
 test("foundation limits each workload to its own database secret", () => {
   const { resources, parameters, variables } = compile(
     "infra/demo-foundation.bicep",

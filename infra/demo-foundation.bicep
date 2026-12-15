@@ -1,4 +1,5 @@
 // Dedicated demo resource group. Enable secret grants after the operator stores both connections.
+import { storageName } from 'modules/storage.bicep'
 param grantDatabaseAccess bool = false
 
 var secretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
@@ -40,6 +41,39 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
 resource runtime 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: '${prefix}-runtime'
   location: location
+}
+
+resource statements 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' existing = {
+  name: '${storageName('demo', resourceGroup().id)}/default/statements'
+}
+
+resource statementRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(resourceGroup().id, 'statement-artifacts')
+  properties: {
+    roleName: 'LeaseBook statement reader and creator ${uniqueString(resourceGroup().id)}'
+    type: 'CustomRole'
+    assignableScopes: [resourceGroup().id]
+    permissions: [
+      {
+        actions: []
+        dataActions: [
+          'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'
+          'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action'
+        ]
+      }
+    ]
+  }
+}
+
+resource statementAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: statements
+  name: guid(statements.id, runtime.id, statementRole.id)
+  properties: {
+    roleDefinitionId: statementRole.id
+    principalId: runtime.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+  dependsOn: [storage]
 }
 
 resource runtimeSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' existing = {

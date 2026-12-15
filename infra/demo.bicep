@@ -1,4 +1,5 @@
 // Resource-group scope. Apply the foundation and bootstrap the database first.
+import { storageName } from 'modules/storage.bicep'
 var location = 'eastus2'
 var prefix = 'lb-demo'
 
@@ -69,6 +70,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (runtimeDigest != nul
             { name: 'ForwardedHeaders__Enabled', value: 'true' }
             { name: 'ForwardedHeaders__KnownNetworks__0', value: ingressProxyNetwork }
             { name: 'AZURE_CLIENT_ID', value: runtime.properties.clientId }
+            { name: 'Reporting__ArtifactStorageAccount', value: storageName('demo', resourceGroup().id) }
             { name: 'DataProtection__KeyVaultKeyUri', value: '${vault.properties.vaultUri}keys/dataprotection' }
             { name: 'ConnectionStrings__Default', secretRef: 'connectionstrings-default' }
             { name: 'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command', value: 'None' }
