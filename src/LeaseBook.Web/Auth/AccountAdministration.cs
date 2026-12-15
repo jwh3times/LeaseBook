@@ -17,24 +17,29 @@ public sealed class AccountAdministration(
             throw new ArgumentException("Organization and display names are required (maximum 200 characters).");
         }
         var orgId = UuidV7.NewId();
-        await executor.RunAsSystemAsync(orgId, "accounts:create-admin", async () =>
-        {
-            db.Orgs.Add(new Org { Id = orgId, Name = orgName });
-            await db.SaveChangesAsync(ct);
-            var user = new AppUser
-            {
-                Id = UuidV7.NewId(),
-                OrgId = orgId,
-                UserName = email,
-                Email = email,
-                DisplayName = name,
-                EmailConfirmed = true,
-            };
-            AccountSecurityAudit.RequireSuccess(await users.CreateAsync(user, password));
-            AccountSecurityAudit.RequireSuccess(await users.AddToRoleAsync(user, Roles.PMAdmin));
-            await audit.RecordAsync(user, "admin-created", ct);
-        }, ct);
+        await executor.RunAsSystemAsync(orgId, "accounts:create-admin",
+            () => CreateInScopeAsync(orgId, orgName, email, name, password, ct), ct);
         return orgId;
+    }
+
+    // The caller owns the org transaction so a hosted demo can include its books in the same commit.
+    internal async Task CreateInScopeAsync(Guid orgId, string orgName, string email, string name,
+        string password, CancellationToken ct)
+    {
+        db.Orgs.Add(new Org { Id = orgId, Name = orgName });
+        await db.SaveChangesAsync(ct);
+        var user = new AppUser
+        {
+            Id = UuidV7.NewId(),
+            OrgId = orgId,
+            UserName = email,
+            Email = email,
+            DisplayName = name,
+            EmailConfirmed = true,
+        };
+        AccountSecurityAudit.RequireSuccess(await users.CreateAsync(user, password));
+        AccountSecurityAudit.RequireSuccess(await users.AddToRoleAsync(user, Roles.PMAdmin));
+        await audit.RecordAsync(user, "admin-created", ct);
     }
 
     public Task ResetMfaAsync(Guid orgId, string email, CancellationToken ct) =>

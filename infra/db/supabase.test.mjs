@@ -19,7 +19,12 @@ function run(command, args, options = {}) {
     ...options,
   });
   if (result.error) throw result.error;
-  assert.equal(result.status, 0, (result.stdout + result.stderr).slice(-1800));
+  // Keep the exception message ahead of the CLI stack trace, even on long scratch paths.
+  assert.equal(
+    result.status,
+    0,
+    result.stderr.slice(0, 900) + result.stdout.slice(-900),
+  );
   return result.stdout.trim();
 }
 
@@ -249,9 +254,97 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
         },
       },
     );
-  cli("seed", "--org", "demo");
-  cli("seed", "--org", "cutover");
-  cli("check-invariants", "--all");
+  // Exercise the production CLI with a disposable secret over the verified app connection.
+  const email = "operator@example.test";
+  const password = "Aa1!" + randomUUID();
+  const provision = (
+    overrides = {},
+    input = password,
+    args = [],
+    login = email,
+  ) => {
+    const result = spawnSync(
+      "dotnet",
+      ["LeaseBook.Web.dll", "provision-demo", "--email", login, ...args],
+      {
+        encoding: "utf8",
+        cwd: join(project, "bin", "Debug", "net10.0"),
+        timeout: 60000,
+        input: input + "\n",
+        env: {
+          ...process.env,
+          ASPNETCORE_ENVIRONMENT: "Production",
+          DOTNET_ENVIRONMENT: "Production",
+          ConnectionStrings__Default: connection("app"),
+          HostedDemo__ExpectedEndpoint: "127.0.0.1:" + port,
+          HostedDemo__ExpectedUser: "leasebook_app",
+          ...overrides,
+        },
+      },
+    );
+    if (result.error) throw result.error;
+    const output = result.stdout + result.stderr;
+    if (input) assert.ok(!output.includes(input));
+    assert.ok(!output.includes(login));
+    return result.status;
+  };
+  assert.equal(
+    provision({ HostedDemo__ExpectedEndpoint: "different:" + port }),
+    1,
+  );
+  assert.equal(provision({ HostedDemo__ExpectedEndpoint: "127.0.0.1:1" }), 1);
+  assert.equal(
+    provision({ HostedDemo__ExpectedUser: "leasebook_app.other" }),
+    1,
+  );
+  assert.equal(provision({ Auth__EnforceAdminMfa: "false" }), 1);
+  assert.equal(
+    provision({
+      DOTNET_ENVIRONMENT: "Development",
+      ASPNETCORE_ENVIRONMENT: "Development",
+      Auth__EnforceAdminMfa: "true",
+    }),
+    1,
+  );
+  assert.equal(
+    provision({
+      ConnectionStrings__Default: connection("app").replace(
+        "VerifyFull",
+        "VerifyCA",
+      ),
+    }),
+    1,
+  );
+  assert.equal(
+    provision({
+      ConnectionStrings__Default: connection("migrator"),
+      HostedDemo__ExpectedUser: "leasebook_migrator",
+    }),
+    1,
+  );
+  assert.equal(provision({}, password, ["--password", "invalid"]), 1);
+  assert.equal(provision({}, ""), 1);
+  assert.equal(provision({}, "Aa1!" + "x".repeat(19)), 1);
+  assert.equal(provision({}, password, [], "invalid-email"), 1);
+  assert.equal(provision({}, "a".repeat(40)), 1);
+  const inspect = (query) => sql("supabase_admin", query);
+  // Force invariant I12 to fail inside the seed transaction on this disposable database.
+  inspect(`
+    CREATE FUNCTION public.offset_statement() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      NEW.statement_ending_balance := NEW.statement_ending_balance + 0.01;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER offset_statement BEFORE INSERT ON public.bank_reconciliations
+    FOR EACH ROW EXECUTE FUNCTION public.offset_statement();
+  `);
+  assert.equal(provision(), 1);
+  inspect(
+    "DROP TRIGGER offset_statement ON public.bank_reconciliations; DROP FUNCTION public.offset_statement();",
+  );
+  assert.equal(inspect("SELECT count(*) FROM public.orgs;"), "0");
+  assert.equal(inspect("SELECT count(*) FROM public.asp_net_users;"), "0");
+  assert.equal(provision(), 0);
   docker("cp", "infra/db/verify.sql", name + ":/tmp/verify.sql");
   const client = (role, input, org = "") =>
     run(
@@ -289,7 +382,36 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
     );
   const verify = (org) =>
     client("ops", "\\i /tmp/verify.sql\n", org).split("\n").at(-1);
-  assert.match(verify("01923000-0000-7000-8000-0000000d3110"), /^[1-9]\d*\|/);
+  const demoId = "01923000-0000-7000-8000-0000000d3110";
+  const account = () =>
+    client(
+      "app",
+      `
+    SELECT u.email, r.name, u.org_id, u.id
+    FROM public.asp_net_users u JOIN public.asp_net_user_roles ur ON ur.user_id=u.id
+      JOIN public.asp_net_roles r ON r.id=ur.role_id;
+  `,
+    );
+  const original = account();
+  assert.match(
+    original,
+    /^operator@example\.test\|PMAdmin\|01923000-0000-7000-8000-0000000d3110\|[a-f0-9-]{36}$/,
+  );
+  const journal = verify(demoId);
+  assert.match(journal, /^[1-9]\d*\|/);
+  assert.throws(() => cli("seed", "--org", "demo"), /hosted demo/);
+  assert.equal(account(), original);
+  assert.equal(provision(), 0);
+  assert.equal(provision({}, "Aa1!" + randomUUID()), 1);
+  assert.equal(provision({}, password, [], "other@example.test"), 1);
+  assert.equal(provision(), 0);
+  assert.equal(account(), original);
+  assert.equal(verify(demoId), journal);
+  cli("seed", "--org", "cutover");
+  assert.equal(provision({}, password, [], "admin@cutover.test"), 1);
+  assert.equal(provision(), 1);
+  cli("check-invariants", "--all");
+  assert.equal(verify(demoId), journal);
   assert.equal(verify("01923000-0000-7000-8000-0000000c7700"), "0|");
   assert.equal(
     client("app", "SELECT count(*) FROM public.journal_entries;"),
