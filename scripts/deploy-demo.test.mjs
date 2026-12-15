@@ -18,6 +18,51 @@ const bash =
 const runtimeImage = "ghcr.io/example/leasebook-demo@sha256:" + "a".repeat(64);
 const migratorImage =
   "ghcr.io/example/leasebook-demo-migrator@sha256:" + "b".repeat(64);
+const ciRun = {
+  workflow_id: 123,
+  event: "push",
+  head_branch: "main",
+  head_repository: { id: 456 },
+  status: "completed",
+  conclusion: "success",
+  head_sha: "c".repeat(40),
+};
+
+function selectSource(run) {
+  return spawnSync(
+    process.execPath,
+    ["scripts/demo-release-source.mjs", "123", "456"],
+    {
+      cwd: path.resolve(import.meta.dirname, ".."),
+      encoding: "utf8",
+      input: JSON.stringify(run),
+      timeout: 10_000,
+    },
+  );
+}
+
+test("selects the immutable source of the successful main CI run", () => {
+  const result = selectSource(ciRun);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), ciRun.head_sha);
+});
+
+for (const [field, value] of Object.entries({
+  workflow_id: 789,
+  event: "pull_request",
+  head_branch: "feature",
+  head_repository: { id: 789 },
+  status: "in_progress",
+  conclusion: "failure",
+  head_sha: "main",
+})) {
+  test("rejects a CI run with ineligible " + field, () => {
+    const result = selectSource({ ...ciRun, [field]: value });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /successful main push run/);
+    assert.equal(result.stdout, "");
+  });
+}
 
 function runRelease(t, scenario, runtime = runtimeImage) {
   const directory = mkdtempSync(
@@ -34,9 +79,14 @@ function runRelease(t, scenario, runtime = runtimeImage) {
       'printf "%s\\n" "$*" >> "$DEMO_TEST_CALLS"',
       'case "$1 $2 $3 $4" in',
       '  "containerapp show --name lb-demo-app")',
-      '    if [[ "$DEMO_TEST_SCENARIO" == unrestricted ]]; then echo false; else echo true; fi ;;',
+      '    if [[ "$*" == *latestReadyRevisionName* ]]; then',
+      '      if [[ "$DEMO_TEST_SCENARIO" == unready ]]; then echo lb-demo-app--old; else echo lb-demo-app--new; fi',
+      '    elif [[ "$DEMO_TEST_SCENARIO" == unrestricted || ( "$DEMO_TEST_SCENARIO" == multi-revision && "$*" == *activeRevisionsMode* ) ]]; then echo false; else echo true; fi ;;',
+      '  "containerapp job show --name")',
+      '    if [[ "$DEMO_TEST_SCENARIO" == retries ]]; then echo false; else echo true; fi ;;',
       '  "containerapp job execution list")',
-      '    if [[ "$DEMO_TEST_SCENARIO" == active ]]; then echo Running; fi ;;',
+      '    if [[ "$DEMO_TEST_SCENARIO" == active ]]; then echo lb-demo-migrate-running;',
+      '    elif [[ "$*" != *"properties.status != \'Stopped\'"* ]]; then echo lb-demo-migrate-stopped; fi ;;',
       '  "containerapp job start --name")',
       '    case "$DEMO_TEST_SCENARIO" in',
       "      start-error) echo lb-demo-migrate-abcd; exit 1 ;;",
@@ -47,11 +97,12 @@ function runRelease(t, scenario, runtime = runtimeImage) {
       '    case "$DEMO_TEST_SCENARIO" in',
       "      tls-failed) echo Failed ;;",
       "      cancelled) echo Cancelled ;;",
+      "      stopped) echo Stopped ;;",
       "      timeout) echo Running ;;",
       "      status-error) exit 1 ;;",
       "      *) echo Succeeded ;;",
       "    esac ;;",
-      '  "containerapp update --name lb-demo-app") echo "demo revision updated" ;;',
+      '  "containerapp update --name lb-demo-app") echo lb-demo-app--new ;;',
       '  *) echo "Unexpected Azure command" >&2; exit 2 ;;',
       "esac",
       "",
@@ -73,6 +124,7 @@ function runRelease(t, scenario, runtime = runtimeImage) {
       RUNTIME_IMAGE: runtime,
       MIGRATOR_IMAGE: migratorImage,
       MIGRATION_WAIT_SECONDS: scenario === "timeout" ? "1" : "5",
+      REVISION_WAIT_SECONDS: scenario === "unready" ? "1" : "5",
     },
     timeout: 20_000,
   });
@@ -84,10 +136,15 @@ function runRelease(t, scenario, runtime = runtimeImage) {
 test("promotes the reviewed runtime digest after the exact migration succeeds", (t) => {
   const result = runRelease(t, "success");
   assert.equal(result.status, 0, result.stderr);
-  const [app, existing, start, execution, update] = result.calls
+  const [app, job, existing, start, execution, update, ready] = result.calls
     .trim()
     .split(/\r?\n/);
   assert.match(app, /^containerapp show /);
+  assert.match(app, /activeRevisionsMode == 'Single'/);
+  assert.match(job, /^containerapp job show /);
+  assert.match(job, /replicaRetryLimit == .0./);
+  assert.match(job, /replicaCompletionCount == .1./);
+  assert.match(job, /parallelism == .1./);
   assert.match(existing, /^containerapp job execution list /);
   assert.match(start, /^containerapp job start /);
   assert.ok(start.includes("--image " + migratorImage));
@@ -101,15 +158,20 @@ test("promotes the reviewed runtime digest after the exact migration succeeds", 
   assert.ok(update.startsWith("containerapp update "));
   assert.ok(update.includes("--image " + runtimeImage));
   assert.doesNotMatch(update, /ingress|secret/);
+  assert.match(ready, /--query properties\.latestReadyRevisionName/);
+  assert.match(result.stdout, /Ready demo revision: lb-demo-app--new/);
 });
 
 for (const [scenario, error] of [
   ["unrestricted", /restricted HTTPS demo app/],
+  ["multi-revision", /restricted HTTPS demo app/],
+  ["retries", /single-attempt manual migration job/],
   ["active", /already has a nonterminal execution/],
   ["start-error", /job start failed/],
   ["missing-execution", /no unambiguous execution name/],
   ["tls-failed", /ended as Failed/],
   ["cancelled", /ended as Cancelled/],
+  ["stopped", /ended as Stopped/],
   ["status-error", /could not read migration execution/],
   ["timeout", /timed out waiting/],
 ]) {
@@ -120,7 +182,11 @@ for (const [scenario, error] of [
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, error);
       assert.doesNotMatch(result.calls, /^containerapp update /m);
-      if (["unrestricted", "active"].includes(scenario)) {
+      if (
+        ["unrestricted", "multi-revision", "retries", "active"].includes(
+          scenario,
+        )
+      ) {
         assert.doesNotMatch(result.calls, /^containerapp job start /m);
       }
       if (["start-error", "missing-execution"].includes(scenario)) {
@@ -129,6 +195,14 @@ for (const [scenario, error] of [
     },
   );
 }
+
+test("reports failure if Azure keeps the old revision ready", (t) => {
+  const result = runRelease(t, "unready");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /revision lb-demo-app--new did not become ready/);
+  assert.match(result.calls, /^containerapp update /m);
+  assert.doesNotMatch(result.stdout, /Ready demo revision/);
+});
 
 test("refuses a mutable runtime tag before contacting Azure", (t) => {
   const result = runRelease(

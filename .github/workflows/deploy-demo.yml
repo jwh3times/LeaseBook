@@ -29,6 +29,9 @@ jobs:
       runtime: ${{ steps.build.outputs.runtime }}
       migrator: ${{ steps.build.outputs.migrator }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Resolve the CI-tested source
         id: source
         env:
@@ -38,16 +41,13 @@ jobs:
           set -euo pipefail
           [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Enter a numeric CI run ID."; exit 1; }
           workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml" --jq .id)
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID")
-          sha=$(printf '%s' "$run" | jq -er --argjson workflow "$workflow_id" --argjson repository "$GITHUB_REPOSITORY_ID" '
-            select(.workflow_id == $workflow and .event == "push" and .head_branch == "main" and
-              .head_repository.id == $repository and .status == "completed" and .conclusion == "success") |
-            .head_sha | select(test("^[a-f0-9]{40}$"))
-          ') || { echo "::error::Select a successful main push run of this repository's CI."; exit 1; }
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" |
+            node scripts/demo-release-source.mjs "$workflow_id" "$GITHUB_REPOSITORY_ID")
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.source.outputs.sha }}
+          path: release-source
           persist-credentials: false
       - name: Build and push private candidates
         id: build
@@ -56,33 +56,41 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$(git -C release-source rev-parse HEAD)" == "$SOURCE_SHA" ]]
           owner=${GITHUB_REPOSITORY_OWNER,,}
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker buildx create --driver docker-container --use
           for target in runtime migrator; do
             package="leasebook-demo-$target-candidate"
-            # The user-package endpoint requires authentication and can hide private packages.
-            # GitHub gives first publication private visibility. Explicitly refuse visible
-            # non-private candidates and any response other than a successful lookup or 404.
-            package_metadata="$RUNNER_TEMP/$target-package.json"
-            status=$(printf 'header = "Authorization: Bearer %s"\n' "$GHCR_TOKEN" |
-              curl --config - --silent --show-error --max-time 30 --output "$package_metadata" \
-                --write-out '%{http_code}' "$GITHUB_API_URL/users/$owner/packages/container/$package")
-            case "$status" in
-              404) ;;
-              200) jq -e '.visibility == "private"' "$package_metadata" > /dev/null ||
-                { echo "::error::Keep $package private."; exit 1; } ;;
-              *) echo "::error::Could not verify candidate package visibility (HTTP $status)."; exit 1 ;;
-            esac
+            # Ask GHCR itself for anonymous pull access. A new package is private by default.
+            # A recognized denial covers existing private and as-yet nonexistent packages.
+            visibility="$RUNNER_TEMP/$target-visibility.json"
+            status=$(curl --silent --show-error --max-time 30 --output "$visibility" --write-out '%{http_code}' \
+              "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$package:pull")
+            if [[ "$status" != 403 ]] || ! jq -e 'any(.errors[]; .code == "DENIED")' "$visibility" > /dev/null; then
+              echo "::error::GHCR did not explicitly deny anonymous pull access to $package (HTTP $status)."
+              exit 1
+            fi
             registry="ghcr.io/$owner/$package"
             metadata="$RUNNER_TEMP/$target-build.json"
             docker buildx build --platform linux/amd64 --target "$target" --provenance=mode=min \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$SOURCE_SHA" \
               --tag "$registry:$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-              --metadata-file "$metadata" --push .
+              --metadata-file "$metadata" --push release-source
             digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
+            if [[ "$target" == migrator ]]; then
+              # Prove the built entrypoint enforces the guard even for a historical CI commit.
+              # The sentinel command can succeed only if the check is bypassed. No database is used.
+              if probe=$(docker run --rm --network none --platform linux/amd64 \
+                --env LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS=true \
+                --env 'ConnectionStrings__Migrations=Host=invalid;SSL Mode=Disable' \
+                "$registry@$digest" /bin/true 2>&1) ||
+                ! grep -qF 'uses an SSL Mode that does not verify the server certificate' <<< "$probe"; then
+                echo "::error::The exact migrator image did not prove it refuses a connection without verified TLS."
+                exit 1
+              fi
+            fi
             echo "$target=$registry@$digest" >> "$GITHUB_OUTPUT"
             echo "- $target: $registry@$digest" >> "$GITHUB_STEP_SUMMARY"
           done
@@ -126,10 +134,9 @@ jobs:
               .mediaType == "application/vnd.oci.image.index.v1+json" and
               any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64")
             ' > /dev/null
-            metadata="$RUNNER_TEMP/$target-publish.json"
-            docker buildx imagetools create --prefer-index=false --metadata-file "$metadata" \
-              --tag "$release:$SOURCE_SHA" "$candidate"
-            digest=$(jq -er '."containerimage.descriptor".digest' "$metadata")
+            docker buildx imagetools create --prefer-index=false --tag "$release:$SOURCE_SHA" "$candidate"
+            digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$release:$SOURCE_SHA" |
+              jq -er '.digest')
             [[ "$digest" == "${candidate##*@}" ]] || { echo "::error::The release digest differs from the reviewed candidate."; exit 1; }
             echo "$target=$release@$digest" >> "$GITHUB_OUTPUT"
             echo "- $target: $release@$digest" >> "$GITHUB_STEP_SUMMARY"

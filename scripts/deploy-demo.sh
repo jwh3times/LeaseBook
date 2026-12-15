@@ -21,12 +21,17 @@ if [[ ! "$RUNTIME_IMAGE" =~ ${registry_pattern}leasebook-demo${digest_pattern} |
 fi
 
 migration_wait=${MIGRATION_WAIT_SECONDS:-2100}
+revision_wait=${REVISION_WAIT_SECONDS:-300}
 if [[ ! "$migration_wait" =~ ^[1-9][0-9]{0,3}$ ]] || (( migration_wait > 2100 )); then
   fail "The migration polling limit must be between 1 and 2100 seconds."
+fi
+if [[ ! "$revision_wait" =~ ^[1-9][0-9]{0,2}$ ]] || (( revision_wait > 300 )); then
+  fail "The revision polling limit must be between 1 and 300 seconds."
 fi
 
 # The initial release must use a preprovisioned, restricted app. Only its image is updated below.
 app_query="properties.template.scale.minReplicas == \`0\` && "
+app_query+="properties.configuration.activeRevisionsMode == 'Single' && "
 app_query+="properties.configuration.ingress.allowInsecure == \`false\` && "
 app_query+="(properties.configuration.ingress.external == \`false\` || "
 app_query+="(length(properties.configuration.ingress.ipSecurityRestrictions || \`[]\`) > \`0\` && "
@@ -34,11 +39,22 @@ app_query+="length(properties.configuration.ingress.ipSecurityRestrictions[?acti
 app_query+="ipAddressRange == '0.0.0.0/0' || ipAddressRange == '::/0']) == \`0\`))"
 if ! restricted=$(timeout 90s az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
   --query "$app_query" -o tsv --only-show-errors) || [[ "${restricted,,}" != true ]]; then
-  fail "Expected a restricted HTTPS demo app with zero minimum replicas."
+  fail "Expected a restricted HTTPS demo app in single-revision mode with zero minimum replicas."
+fi
+
+job_query="properties.configuration.triggerType == 'Manual' && "
+job_query+="properties.configuration.replicaRetryLimit == \`0\` && "
+job_query+="properties.configuration.manualTriggerConfig.parallelism == \`1\` && "
+job_query+="properties.configuration.manualTriggerConfig.replicaCompletionCount == \`1\` && "
+job_query+="properties.configuration.replicaTimeout > \`0\` && properties.configuration.replicaTimeout <= \`1800\`"
+if ! job_ready=$(timeout 90s az containerapp job show --name "$MIGRATOR_JOB_NAME" \
+  --resource-group "$RESOURCE_GROUP" --query "$job_query" -o tsv --only-show-errors) ||
+  [[ "${job_ready,,}" != true ]]; then
+  fail "Expected a single-attempt manual migration job with one replica and a bounded timeout."
 fi
 
 active_query="[?properties.status != 'Succeeded' && properties.status != 'Failed' && "
-active_query+="properties.status != 'Cancelled' && properties.status != 'Degraded'].name"
+active_query+="properties.status != 'Cancelled' && properties.status != 'Stopped' && properties.status != 'Degraded'].name"
 if ! existing=$(timeout 90s az containerapp job execution list --name "$MIGRATOR_JOB_NAME" \
   --resource-group "$RESOURCE_GROUP" --query "$active_query" -o tsv --only-show-errors); then
   fail "Could not check the migration job's existing executions."
@@ -62,6 +78,7 @@ fi
 printf 'Migration execution: %s\n' "$execution"
 
 deadline=$((SECONDS + migration_wait))
+status=
 while (( SECONDS < deadline )); do
   remaining=$((deadline - SECONDS))
   if ! status=$(timeout "${remaining}s" az containerapp job execution show --name "$MIGRATOR_JOB_NAME" \
@@ -71,11 +88,8 @@ while (( SECONDS < deadline )); do
   fi
   case "$status" in
     Succeeded)
-      (( SECONDS < deadline )) || break
-      az containerapp update --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
-        --image "$RUNTIME_IMAGE" --query properties.latestRevisionName -o tsv --only-show-errors
-      exit 0 ;;
-    Failed|Cancelled|Degraded)
+      break ;;
+    Failed|Cancelled|Stopped|Degraded)
       fail "Migration execution $execution ended as $status. Inspect it before retrying." ;;
     Processing|Running|Pending)
       remaining=$((deadline - SECONDS))
@@ -87,4 +101,31 @@ while (( SECONDS < deadline )); do
   esac
 done
 
-fail "The release timed out waiting for migration execution $execution. Inspect it before retrying."
+if [[ "$status" != Succeeded ]] || (( SECONDS >= deadline )); then
+  fail "The release timed out waiting for migration execution $execution. Inspect it before retrying."
+fi
+
+if ! revision=$(timeout 180s az containerapp update --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
+  --image "$RUNTIME_IMAGE" --query properties.latestRevisionName -o tsv --only-show-errors) ||
+  [[ "$revision" != "$APP_NAME"--* || ! "$revision" =~ ^[a-z0-9-]+$ ]]; then
+  fail "The app update returned no confirmed revision. Inspect the app before retrying."
+fi
+
+deadline=$((SECONDS + revision_wait))
+while (( SECONDS < deadline )); do
+  remaining=$((deadline - SECONDS))
+  if ! ready=$(timeout "${remaining}s" az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
+    --query properties.latestReadyRevisionName -o tsv --only-show-errors); then
+    fail "Could not verify readiness for revision $revision. Inspect the app before retrying."
+  fi
+  if [[ "$ready" == "$revision" ]]; then
+    printf 'Ready demo revision: %s\n' "$revision"
+    exit 0
+  fi
+  remaining=$((deadline - SECONDS))
+  if (( remaining > 0 )); then
+    sleep "$((remaining < 15 ? remaining : 15))"
+  fi
+done
+
+fail "The demo revision $revision did not become ready. Inspect the app before retrying."

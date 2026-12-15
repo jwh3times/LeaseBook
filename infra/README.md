@@ -30,11 +30,14 @@ been reviewed.
    the image source and revision labels. For first publication, review the package contents before
    making either release package public. GitHub's public visibility change is irreversible.
 3. Approve `demo` after the resources and credentials are ready. The app must have restricted HTTPS
-   ingress and zero minimum replicas. The manual job must be in the demo resource group, with
+   ingress, single-revision mode and zero minimum replicas. The manual job must use one replica and
+   completion, zero retries and a timeout of at most 30 minutes. Put the job in the demo resource group with
    `connectionstrings-migrations` configured as a Key Vault reference on its own managed identity.
    The app resolves its separate runtime credential. Configure both connections with
-   `SSL Mode=VerifyFull`. The workflow checks anonymous pull, starts a single migration, and updates
-   only the app image after its named execution succeeds.
+   `SSL Mode=VerifyFull`. The build exercises the exact migrator image's verified-TLS preflight
+   without making a database connection. The workflow checks anonymous pull, starts a single
+   migration, updates the app image after its named execution succeeds, and waits for Azure to
+   report that revision ready.
 4. Record the migration execution ID, image digests, revision and hosted verification evidence.
    If a migration start or status is ambiguous, inspect that job and its executions before retrying.
    Before rolling back to a prior digest, verify it works with the migrated schema. Ingress changes
