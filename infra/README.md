@@ -97,8 +97,8 @@ and trusted CA for the chosen endpoint. Confirm PostgreSQL 17 and permission to 
 and `btree_gist` in `public`. Stop if either extension already lives elsewhere.
 
 1. Use a clean Bash session with PostgreSQL 17 `psql`. Select the direct connection, or the session
-   pooler for IPv4. Both use port 5432. Set `PGHOST`, `PGUSER` (the project administrator login)
-   and `PGSSLROOTCERT` (trusted CA path). Independently set `LEASEBOOK_CONFIRM_HOST` and
+   pooler for IPv4. Both use port 5432. Export `PGHOST`, `PGUSER` (the project administrator login)
+   and `PGSSLROOTCERT` (trusted CA path). Independently export `LEASEBOOK_CONFIRM_HOST` and
    `LEASEBOOK_CONFIRM_USER` from the approved target. The shared pooler needs the project suffix
    on the login, including for each workload. Omit the suffix from SQL role names.
 
@@ -132,7 +132,7 @@ and `btree_gist` in `public`. Stop if either extension already lives elsewhere.
    psql -X -W -f infra/db/supabase-verify.sql
    ```
 
-4. After approved synthetic seeding, set `LEASEBOOK_ORG_ID` for each known fixture in turn and run
+4. After approved synthetic seeding, export `LEASEBOOK_ORG_ID` for each known fixture in turn and run
    `psql -X -W -v ON_ERROR_STOP=1 -f infra/db/verify.sql` as ops. Compare journal counts with the
    fixture. Verify allowed and denied organization and persona reads and `check-invariants --all`
    through the reviewed operator path before publication. Never run the development seeder there.
