@@ -1,6 +1,6 @@
 # Infrastructure (Bicep)
 
-Authored Azure infrastructure for `dev` and `prod`. LeaseBook is not publicly deployed. Deployment
+Azure infrastructure for `dev`, `prod` and the restricted hosted demo. LeaseBook is not publicly deployed. Deployment
 work is deferred to public distribution under the consolidated deployment handoff; local checks
 such as `az bicep build` do not constitute deployment acceptance.
 
@@ -81,6 +81,8 @@ remain prerequisites for hosted verification.
 
 ## Layout
 
+- `demo-foundation.bicep` and `demo.bicep` — resource-group entry points for the
+  [restricted demo](#restricted-demo-infrastructure).
 - `main.bicep` — subscription-scoped entry point: creates the resource group and wires the modules.
 - `modules/` — `monitoring` (Log Analytics + App Insights), `registry` (ACR), `database`
   (PostgreSQL Flexible Server 18), `vault` (Key Vault, RBAC), `storage` (blobs), `network` (VNet,
@@ -120,6 +122,9 @@ LEASEBOOK_PG_ADMIN_PASSWORD=... az deployment sub create \
 ```
 
 ## Secrets contract
+
+The table covers `dev` and `prod`. The [restricted demo](#restricted-demo-infrastructure)
+uses its own identities for the same two database settings.
 
 The app reads configuration from environment variables supplied by Container Apps, each referencing
 a Key Vault secret (resolved via the app's managed identity):
