@@ -1,6 +1,8 @@
 // Dedicated demo resource group. Enable secret grants after the operator stores both connections.
 param grantDatabaseAccess bool = false
 
+var secretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
+var cryptoUser = '12338af0-0e69-4776-bea7-57ae8d297424'
 var prefix = 'lb-demo'
 var location = 'eastus2'
 var vaultPrefix = '${prefix}-${uniqueString(resourceGroup().id)}'
@@ -47,9 +49,9 @@ resource runtimeSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' existing =
 
 resource runtimeRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (grantDatabaseAccess) {
   scope: runtimeSecret
-  name: guid(runtimeSecret.id, runtime.id, 'Secrets User')
+  name: guid(runtimeSecret.id, runtime.id, secretsUser)
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', secretsUser)
     principalId: runtime.properties.principalId
     principalType: 'ServicePrincipal'
   }
@@ -67,9 +69,9 @@ resource migratorSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' existing 
 
 resource migratorRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (grantDatabaseAccess) {
   scope: migratorSecret
-  name: guid(migratorSecret.id, migrator.id, 'Secrets User')
+  name: guid(migratorSecret.id, migrator.id, secretsUser)
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', secretsUser)
     principalId: migrator.properties.principalId
     principalType: 'ServicePrincipal'
   }
@@ -82,9 +84,9 @@ resource wrappingKey 'Microsoft.KeyVault/vaults/keys@2023-07-01' existing = {
 
 resource wrap 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: wrappingKey
-  name: guid(wrappingKey.id, runtime.id, 'Crypto User')
+  name: guid(wrappingKey.id, runtime.id, cryptoUser)
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '12338af0-0e69-4776-bea7-57ae8d297424')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', cryptoUser)
     principalId: runtime.properties.principalId
     principalType: 'ServicePrincipal'
   }

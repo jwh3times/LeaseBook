@@ -10,17 +10,20 @@ function compile(file = "infra/demo.bicep") {
       ? join(homedir(), ".azure", "bin", "bicep.exe")
       : "az";
   const args = compiler === "az" ? ["bicep", "build", "--file"] : ["build"];
-  const { resources } = JSON.parse(
+  const { resources, parameters, variables } = JSON.parse(
     execFileSync(compiler, [...args, file, "--stdout"]),
   );
-  return Object.values(resources);
+  return { resources: Object.values(resources), parameters, variables };
 }
 
 test("restricted demo matches the release ingress and scaling gate", () => {
-  const resources = compile();
-  const { properties: app } = resources.find(
+  const { resources, parameters } = compile();
+  const { properties: app, condition } = resources.find(
     (r) => r.type === "Microsoft.App/containerApps",
   );
+  assert.equal(parameters.runtimeDigest.nullable, true);
+  assert.equal(parameters.runtimeDigest.defaultValue, undefined);
+  assert.equal(condition, "[not(equals(parameters('runtimeDigest'), null()))]");
   assert.equal(app.configuration.activeRevisionsMode, "Single");
   assert.equal(app.configuration.ingress.external, false);
   assert.equal(app.configuration.ingress.allowInsecure, false);
@@ -31,7 +34,7 @@ test("restricted demo matches the release ingress and scaling gate", () => {
 });
 
 test("manual migration matches the workflow override and keeps credentials separate", () => {
-  const resources = compile();
+  const { resources } = compile();
   const job = resources.find((r) => r.type === "Microsoft.App/jobs");
   const app = resources.find((r) => r.type === "Microsoft.App/containerApps");
   const config = job.properties.configuration;
@@ -76,15 +79,20 @@ test("manual migration matches the workflow override and keeps credentials separ
 });
 
 test("foundation limits each workload to its own database secret", () => {
-  const resources = compile("infra/demo-foundation.bicep");
+  const { resources, parameters, variables } = compile(
+    "infra/demo-foundation.bicep",
+  );
+  assert.equal(parameters.grantDatabaseAccess.defaultValue, false);
   const grants = resources.filter(
     (r) => r.type === "Microsoft.Authorization/roleAssignments",
   );
-  const readers = grants.filter((g) =>
-    g.properties.roleDefinitionId.includes(
-      "4633458b-17de-408a-b874-0445c86b69e6",
-    ),
-  );
+  const readers = grants.filter((g) => {
+    const role = g.properties.roleDefinitionId.replace(
+      /variables\('([^']+)'\)/g,
+      (_, name) => variables[name],
+    );
+    return role.includes("4633458b-17de-408a-b874-0445c86b69e6");
+  });
   assert.equal(readers.length, 2);
   for (const [identity, secret] of [
     ["runtime", "default"],
@@ -94,5 +102,6 @@ test("foundation limits each workload to its own database secret", () => {
       g.scope?.includes("connectionstrings-" + secret),
     );
     assert.ok(grant?.properties.principalId.includes(identity));
+    assert.equal(grant.condition, "[parameters('grantDatabaseAccess')]");
   }
 });
