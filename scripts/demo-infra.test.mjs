@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+function compile(file = "infra/demo.bicep") {
+  const compiler =
+    process.platform === "win32"
+      ? join(homedir(), ".azure", "bin", "bicep.exe")
+      : "az";
+  const args = compiler === "az" ? ["bicep", "build", "--file"] : ["build"];
+  const { resources, parameters, variables } = JSON.parse(
+    execFileSync(compiler, [...args, file, "--stdout"]),
+  );
+  return { resources: Object.values(resources), parameters, variables };
+}
+
+test("restricted demo matches the release ingress and scaling gate", () => {
+  const { resources, parameters } = compile();
+  const { properties: app, condition } = resources.find(
+    (r) => r.type === "Microsoft.App/containerApps",
+  );
+  assert.equal(parameters.runtimeDigest.nullable, true);
+  assert.equal(parameters.runtimeDigest.defaultValue, undefined);
+  assert.equal(condition, "[not(equals(parameters('runtimeDigest'), null()))]");
+  assert.equal(app.configuration.activeRevisionsMode, "Single");
+  assert.equal(app.configuration.ingress.external, false);
+  assert.equal(app.configuration.ingress.allowInsecure, false);
+  assert.equal(app.configuration.ingress.targetPort, 8080);
+  assert.equal(app.template.scale.minReplicas, 0);
+  assert.ok(app.template.scale.rules.some((rule) => rule.http));
+  assert.equal(app.workloadProfileName, "Consumption");
+});
+
+test("manual migration matches the workflow override and keeps credentials separate", () => {
+  const { resources } = compile();
+  const job = resources.find((r) => r.type === "Microsoft.App/jobs");
+  const app = resources.find((r) => r.type === "Microsoft.App/containerApps");
+  const config = job.properties.configuration;
+  assert.equal(config.triggerType, "Manual");
+  assert.deepEqual(config.manualTriggerConfig, {
+    parallelism: 1,
+    replicaCompletionCount: 1,
+  });
+  assert.equal(config.replicaRetryLimit, 0);
+  assert.ok(config.replicaTimeout > 0 && config.replicaTimeout <= 1800);
+  assert.equal(job.properties.template.containers[0].name, "migrate");
+  const identities = [];
+  for (const [target, key] of [
+    [job, "Migrations"],
+    [app, "Default"],
+  ]) {
+    const [container] = target.properties.template.containers;
+    const secret = "connectionstrings-" + key.toLowerCase();
+    const refs = target.properties.configuration.secrets;
+    assert.deepEqual(
+      refs.map((s) => s.name),
+      [secret],
+    );
+    assert.ok(refs[0].keyVaultUrl.includes("secrets/" + secret));
+    const assigned = Object.keys(target.identity.userAssignedIdentities);
+    assert.equal(assigned.length, 1);
+    assert.ok(assigned[0].includes(refs[0].identity.slice(1, -1)));
+    identities.push(refs[0].identity);
+    assert.deepEqual(
+      container.env.filter((e) => e.name.startsWith("ConnectionStrings__")),
+      [{ name: "ConnectionStrings__" + key, secretRef: secret }],
+    );
+  }
+  assert.notEqual(...identities);
+  assert.ok(
+    job.properties.template.containers[0].env.some(
+      (e) =>
+        e.name === "LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS" &&
+        e.value === "true",
+    ),
+  );
+});
+
+test("foundation limits each workload to its own database secret", () => {
+  const { resources, parameters, variables } = compile(
+    "infra/demo-foundation.bicep",
+  );
+  assert.equal(parameters.grantDatabaseAccess.defaultValue, false);
+  const grants = resources.filter(
+    (r) => r.type === "Microsoft.Authorization/roleAssignments",
+  );
+  const readers = grants.filter((g) => {
+    const role = g.properties.roleDefinitionId.replace(
+      /variables\('([^']+)'\)/g,
+      (_, name) => variables[name],
+    );
+    return role.includes("4633458b-17de-408a-b874-0445c86b69e6");
+  });
+  assert.equal(readers.length, 2);
+  for (const [identity, secret] of [
+    ["runtime", "default"],
+    ["migrator", "migrations"],
+  ]) {
+    const grant = readers.find((g) =>
+      g.scope?.includes("connectionstrings-" + secret),
+    );
+    assert.ok(grant?.properties.principalId.includes(identity));
+    assert.equal(grant.condition, "[parameters('grantDatabaseAccess')]");
+  }
+});

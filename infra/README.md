@@ -1,6 +1,6 @@
 # Infrastructure (Bicep)
 
-Authored Azure infrastructure for `dev` and `prod`. LeaseBook is not publicly deployed. Deployment
+Azure infrastructure for `dev`, `prod` and the restricted hosted demo. LeaseBook is not publicly deployed. Deployment
 work is deferred to public distribution under the consolidated deployment handoff; local checks
 such as `az bicep build` do not constitute deployment acceptance.
 
@@ -12,7 +12,7 @@ takes the numeric run ID of a successful push run of **CI** on `main`. It builds
 that run's commit and writes the candidate digests and source link to the run summary. The legacy
 Bicep entry point below describes the Azure PostgreSQL environments.
 
-Before the first dispatch, the operator must prepare the restricted demo infrastructure and the
+Before the first dispatch, prepare the [demo foundation](#restricted-demo-infrastructure) and
 separate database roles. Configure these GitHub Actions environments with required reviewers and
 deployments limited to `main`. Enable each environment only after its protections and scope have
 been reviewed.
@@ -29,7 +29,7 @@ been reviewed.
    Provide clear directions to the corresponding source alongside the public packages and verify
    the image source and revision labels. For first publication, review the package contents before
    making either release package public. GitHub's public visibility change is irreversible.
-3. Approve `demo` after the resources and credentials are ready. The app must have restricted HTTPS
+3. Approve `demo` only after the initial migration and restricted app setup below. The app must have restricted HTTPS
    ingress, single-revision mode and zero minimum replicas. The manual job must use one replica and
    completion, zero retries and a timeout of at most 30 minutes. Put the job in the demo resource group with
    `connectionstrings-migrations` configured as a Key Vault reference on its own managed identity.
@@ -46,8 +46,43 @@ been reviewed.
 The demo workflow does not create resources, configure GitHub environments, seed the database or
 change ingress. The provisioning and secure seeding procedures must be reviewed before operator use.
 
+### Restricted demo infrastructure
+
+Both entry points target a dedicated resource group in East US 2. Compile and check their
+release settings locally with `node --test scripts/demo-infra.test.mjs` from the repository root
+(requires Azure CLI with Bicep installed). Provisioning and first migration are operator steps.
+Use incremental deployments. Omitting a resource or a grant on a later apply does not revoke it.
+
+1. `infra/demo-foundation.bicep` creates the Consumption environment, two managed identities,
+   a vault with a Data Protection wrapping key and private Blob containers. Use its `vaultName`
+   output to store `connectionstrings-default` (runtime) and `connectionstrings-migrations`
+   (schema owner) separately after role bootstrap. Both require `SSL Mode=VerifyFull`.
+2. Reapply the foundation with `grantDatabaseAccess=true` after both secrets exist. Verify the
+   runtime can read only its own connection and use the wrapping key. The migrator can read only
+   its own connection. Wait for grant propagation before provisioning workloads.
+3. After image review and publication, verify anonymous pulls of both digests. Supply the
+   64 hexadecimal characters of the approved `migratorDigest` to `infra/demo.bicep`, along with
+   the verified single-hop ingress CIDR in `ingressProxyNetwork`. Omit `runtimeDigest` on the first
+   apply. This creates the manual job without starting it. Follow the reviewed bootstrap procedure
+   to run and verify that exact execution before creating the first app. Stop on any ambiguous
+   outcome. The normal release script requires an existing app, so it cannot bootstrap this step.
+4. After migration succeeds, include the matching `runtimeDigest` to create the restricted app.
+   Use `resourceGroupName`, `appTarget` and `migratorJobName` for the workflow variables above.
+   Use the release workflow for subsequent image changes. Reapplying infrastructure with stale
+   digests can roll back the app outside the migration gate.
+5. Verify from inside the environment using the internal HTTPS hostname. The app forwards to
+   port 8080 and trusts only the configured proxy network. Verify host filtering, client addresses,
+   key persistence and sign-in after scale-to-zero. Public ingress needs separate approval.
+
+The storage account rejects shared keys and public Blob access. The host still registers
+`LocalArtifactStore`. A managed-identity Blob implementation and scoped storage grant are required
+before artifact durability can be accepted. Secure seeding and the initial operator commands also
+remain prerequisites for hosted verification.
+
 ## Layout
 
+- `demo-foundation.bicep` and `demo.bicep` — resource-group entry points for the
+  [restricted demo](#restricted-demo-infrastructure).
 - `main.bicep` — subscription-scoped entry point: creates the resource group and wires the modules.
 - `modules/` — `monitoring` (Log Analytics + App Insights), `registry` (ACR), `database`
   (PostgreSQL Flexible Server 18), `vault` (Key Vault, RBAC), `storage` (blobs), `network` (VNet,
@@ -87,6 +122,9 @@ LEASEBOOK_PG_ADMIN_PASSWORD=... az deployment sub create \
 ```
 
 ## Secrets contract
+
+The table covers `dev` and `prod`. The [restricted demo](#restricted-demo-infrastructure)
+uses its own identities for the same two database settings.
 
 The app reads configuration from environment variables supplied by Container Apps, each referencing
 a Key Vault secret (resolved via the app's managed identity):
