@@ -13,7 +13,7 @@ that run's commit and writes the candidate digests and source link to the run su
 Bicep entry point below describes the Azure PostgreSQL environments.
 
 Before the first dispatch, prepare the [demo foundation](#restricted-demo-infrastructure) and
-separate database roles. Configure these GitHub Actions environments with required reviewers and
+[separate database roles](#supabase-demo-database). Configure these GitHub Actions environments with required reviewers and
 deployments limited to `main`. Enable each environment only after its protections and scope have
 been reviewed.
 
@@ -76,8 +76,68 @@ Use incremental deployments. Omitting a resource or a grant on a later apply doe
 
 The storage account rejects shared keys and public Blob access. The host still registers
 `LocalArtifactStore`. A managed-identity Blob implementation and scoped storage grant are required
-before artifact durability can be accepted. Secure seeding and the initial operator commands also
+before artifact durability can be accepted. Secure seeding and the first migration procedure also
 remain prerequisites for hosted verification.
+
+### Supabase demo database
+
+**Local replay.** From the repository root with Docker, OpenSSL, Node and the .NET SDK available
+(Git Bash on Windows), run `dotnet tool restore`, `dotnet restore src/LeaseBook.Web`, then
+`node --test infra/db/supabase.test.mjs`. The disposable Supabase PostgreSQL 17 server listens only
+on loopback. The test uses generated credentials and a temporary TLS certificate, applies the real
+migrations, seeds development fixtures and checks invariants and isolation. It also introduces bad
+grants and disables forced row security inside that disposable server to test the verifier.
+PostgreSQL 18 remains the normal development and CI target.
+
+**Hosted first install (operator approval required).** Use a dedicated, empty demo project.
+Changing ownership of `public` and revoking API access would disrupt a shared project. Disable
+the [Data API](https://supabase.com/docs/guides/api/securing-your-api) and enforce SSL in the project.
+Use the provider's [connection details](https://supabase.com/docs/guides/database/connecting-to-postgres)
+and trusted CA for the chosen endpoint. Confirm PostgreSQL 17 and permission to install `pg_trgm`
+and `btree_gist` in `public`. Stop if either extension already lives elsewhere.
+
+1. Use a clean Bash session with PostgreSQL 17 `psql`. Select the direct connection, or the session
+   pooler for IPv4. Both use port 5432. Set `PGHOST`, `PGUSER` (the project administrator login)
+   and `PGSSLROOTCERT` (trusted CA path). Independently set `LEASEBOOK_CONFIRM_HOST` and
+   `LEASEBOOK_CONFIRM_USER` from the approved target. The shared pooler needs the project suffix
+   on the login, including for each workload. Omit the suffix from SQL role names.
+
+   ```bash
+   unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS PGPASSWORD
+   export PGDATABASE=postgres PGPORT=5432 PGSSLMODE=verify-full PGCONNECT_TIMEOUT=15
+   psql -X -W -c '\conninfo'
+   ```
+
+2. Check the reported host, login, database and TLS before running the following once. Use the
+   administrator password at connection time, then enter and confirm distinct generated passwords
+   from the approved secret store for migrator, runtime and ops, in order. The client hashes them
+   with SCRAM. Keep credentials out of SQL, command arguments, logs and evidence.
+
+   ```bash
+   psql -X -W -f infra/db/supabase-bootstrap.sql
+   ```
+
+   Expect `COMMIT`. The transaction refuses pre-existing application roles. If the connection
+   drops, inspect the roles, schema owners and extension locations before retrying. Retry only on
+   a confirmed empty target after rollback. Never drop a role or reset an existing project to
+   clear a failure. Rotate credentials separately if the transaction committed.
+
+3. Verify separate logins with the same endpoint and CA. Store only the runtime and migration
+   connections in their respective demo secrets with `SSL Mode=VerifyFull`. Ensure each container
+   trusts the issuer before enabling deployment. Keep ops credentials outside both workloads.
+   Apply migrations only through the reviewed manual job. After terminal success set `PGUSER`
+   to the ops login and run the read-only checks below. Expect `COMMIT`. Stop on any discrepancy.
+
+   ```bash
+   psql -X -W -f infra/db/supabase-verify.sql
+   ```
+
+4. After approved synthetic seeding, set `LEASEBOOK_ORG_ID` for each known fixture in turn and run
+   `psql -X -W -v ON_ERROR_STOP=1 -f infra/db/verify.sql` as ops. Compare journal counts with the
+   fixture. Verify allowed and denied organization and persona reads and `check-invariants --all`
+   through the reviewed operator path before publication. Never run the development seeder there.
+   Record sanitized outcomes, including hosted version, route and extension checks. Local evidence
+   cannot establish the hosted provider grants, TLS chain or session pooler behavior.
 
 ## Layout
 

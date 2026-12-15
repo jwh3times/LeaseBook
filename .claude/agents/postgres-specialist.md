@@ -19,6 +19,10 @@ You own all Postgres work in LeaseBook: schema design, RLS policy authorship, mi
 
 The app **never** connects as `leasebook_migrator`. Migrations run as a one-shot container at deploy time (EF bundle via the `migrator` Dockerfile target), never at app startup. `FORCE ROW LEVEL SECURITY` on every org-scoped table means `leasebook_app`'s own rows are filtered even if the role owns the table.
 
+The hosted demo uses the [Supabase bootstrap](../../infra/README.md#supabase-demo-database)
+on a dedicated PostgreSQL 17 project. The administrator installs extensions before migration.
+Keep the three-role grants in sync and run `node --test infra/db/supabase.test.mjs` locally.
+
 ### The one non-`public` schema: `hangfire`
 
 `infra/db/bootstrap.sql` §5 pre-creates a `hangfire` schema owned by **`leasebook_app`**, not the migrator. Hangfire installs and upgrades its own objects at runtime and its upgrade scripts `ALTER TABLE` / `ALTER SEQUENCE` / `DROP INDEX` them, which Postgres permits only to the owner — migrator ownership would pass on day one and break on the first Hangfire version bump (ADR-001). `CREATE` inside that schema is the runtime role's only DDL privilege anywhere; it has none on the database and none on `public`. `leasebook_ops` gets USAGE + default SELECT there because no dashboard is mounted, so pgAdmin is the only window onto failed jobs.
