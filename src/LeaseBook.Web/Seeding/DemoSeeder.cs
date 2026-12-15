@@ -13,9 +13,8 @@ namespace LeaseBook.Web.Seeding;
 
 /// <summary>
 /// Provisions the demo org ("Tarheel Property Group") and its admin from the embedded golden dataset.
-/// Idempotent — safe to re-run. Structured as ordered steps so later milestones extend it without
-/// reshaping: a global step (org), an identity step (admin), then org-scoped steps run through
-/// <see cref="OrgScopedExecutor"/>. Hosted provisioning shares only the synthetic data replay.
+/// Development and hosted provisioning share the synthetic data replay. Each checks its own
+/// administrator under the demo organization before using the books.
 /// </summary>
 public static class DemoSeeder
 {
@@ -28,6 +27,7 @@ public static class DemoSeeder
     public const string AdminPassword = "Tarheel-Trust-2026!";
 
     private const string ProvisionAuditEntityType = "org-provisioned";
+    private const string HostedProcess = "provision-demo";
 
     public static async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
@@ -45,26 +45,26 @@ public static class DemoSeeder
         // Step 1 (global-class): the org itself — it has no org_id, so no context is needed.
         await EnsureOrgAsync(sp.GetRequiredService<AppDbContext>(), data.Pm.Company, ct);
 
-        // Step 2 (identity-class): the admin, bound to the org. MFA is left unenrolled: admin MFA is
-        // enforced only where Auth:EnforceAdminMfa is on (Production, where this seeder refuses to
-        // run), and enrolling is optional here, from Account security. Identity tables carry no RLS,
-        // so again no organization context.
-        await EnsureAdminAsync(sp.GetRequiredService<UserManager<AppUser>>(), data.Pm.User.Name, ct);
-
-        // Step 3 (org-scoped): runs inside the OrgScopedExecutor unit of work — app.org_id is set,
-        // so the write passes RLS WITH CHECK. Records a single provisioning event in the audit log,
-        // materialises the directory (M2), then replays the demo journal (§C.8). The directory step runs
-        // BEFORE the journal so every journal-dimension FK (P38 / ADR-008) has a target when it posts.
         var executor = sp.GetRequiredService<OrgScopedExecutor>();
-        await executor.RunAsSystemAsync(DemoOrgId, "seed:demo", () => SeedRecordsAsync(sp, data, ct), ct);
+        await executor.RunAsSystemAsync(DemoOrgId, "seed:demo", async () =>
+        {
+            // An operator can point a Development process at the wrong database.
+            var db = sp.GetRequiredService<AppDbContext>();
+            if (await db.AuditEvents.AnyAsync(e => e.ActorProcess == HostedProcess && e.EntityType == ProvisionAuditEntityType, ct))
+            {
+                throw new InvalidOperationException("Refusing development credentials on the hosted demo.");
+            }
+
+            await EnsureAdminAsync(sp.GetRequiredService<UserManager<AppUser>>(), data.Pm.User.Name, ct);
+            await SeedRecordsAsync(sp, data, ct);
+        }, ct);
     }
 
     internal static async Task ProvisionHostedAsync(IServiceProvider sp, string email, string password, CancellationToken ct)
     {
-        const string process = "provision-demo";
         var db = sp.GetRequiredService<AppDbContext>();
         var executor = sp.GetRequiredService<OrgScopedExecutor>();
-        await executor.RunAsSystemAsync(DemoOrgId, process, async () =>
+        await executor.RunAsSystemAsync(DemoOrgId, HostedProcess, async () =>
         {
             var data = LoadDataset();
             var users = sp.GetRequiredService<UserManager<AppUser>>();
@@ -79,10 +79,10 @@ public static class DemoSeeder
             {
                 // A retry verifies the original installation. Never adopt a development fixture,
                 // reset credentials or replay missing records into a populated tenant.
-                var admin = await users.FindByEmailAsync(email);
+                var admin = await FindDemoUserAsync(users, email, ct);
                 if (await db.Orgs.AnyAsync(o => o.Id != DemoOrgId, ct)
-                    || admin?.OrgId != DemoOrgId
-                    || !await db.AuditEvents.AnyAsync(e => e.ActorProcess == process && e.EntityId == admin.Id
+                    || admin is null
+                    || !await db.AuditEvents.AnyAsync(e => e.ActorProcess == HostedProcess && e.EntityId == admin.Id
                         && e.EntityType == "account-security" && e.Action == "admin-created", ct)
                     || !await users.IsInRoleAsync(admin, Roles.PMAdmin)
                     || !await users.CheckPasswordAsync(admin, password))
@@ -137,9 +137,15 @@ public static class DemoSeeder
         await db.SaveChangesAsync(ct);
     }
 
+    private static Task<AppUser?> FindDemoUserAsync(UserManager<AppUser> users, string email, CancellationToken ct)
+    {
+        var normalized = users.NormalizeEmail(email);
+        return users.Users.SingleOrDefaultAsync(u => u.OrgId == DemoOrgId && u.NormalizedEmail == normalized, ct);
+    }
+
     private static async Task EnsureAdminAsync(UserManager<AppUser> userManager, string displayName, CancellationToken ct)
     {
-        if (await userManager.FindByEmailAsync(AdminEmail) is not null)
+        if (await FindDemoUserAsync(userManager, AdminEmail, ct) is not null)
         {
             return;
         }

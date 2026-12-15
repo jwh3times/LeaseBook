@@ -19,7 +19,12 @@ function run(command, args, options = {}) {
     ...options,
   });
   if (result.error) throw result.error;
-  assert.equal(result.status, 0, (result.stdout + result.stderr).slice(-1800));
+  // Keep the exception message ahead of the CLI stack trace, even on long scratch paths.
+  assert.equal(
+    result.status,
+    0,
+    result.stderr.slice(0, 900) + result.stdout.slice(-900),
+  );
   return result.stdout.trim();
 }
 
@@ -279,7 +284,8 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
     );
     if (result.error) throw result.error;
     const output = result.stdout + result.stderr;
-    assert.ok(!output.includes(password) && !output.includes(login));
+    if (input) assert.ok(!output.includes(input));
+    assert.ok(!output.includes(login));
     return result.status;
   };
   assert.equal(
@@ -393,6 +399,8 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
   );
   const journal = verify(demoId);
   assert.match(journal, /^[1-9]\d*\|/);
+  assert.throws(() => cli("seed", "--org", "demo"), /hosted demo/);
+  assert.equal(account(), original);
   assert.equal(provision(), 0);
   assert.equal(provision({}, "Aa1!" + randomUUID()), 1);
   assert.equal(provision({}, password, [], "other@example.test"), 1);
@@ -400,6 +408,7 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
   assert.equal(account(), original);
   assert.equal(verify(demoId), journal);
   cli("seed", "--org", "cutover");
+  assert.equal(provision({}, password, [], "admin@cutover.test"), 1);
   assert.equal(provision(), 1);
   cli("check-invariants", "--all");
   assert.equal(verify(demoId), journal);
