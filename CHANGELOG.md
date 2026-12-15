@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.64] - 2026-12-15
+
+### Added
+
+- Operators can prepare a new Supabase PostgreSQL 17 project for the hosted demo and verify
+  database permissions after migration. The checks flag unexpected write access, missing
+  organization and persona safeguards, and changes to append-only journal permissions.
+
 ## [0.43.63] - 2026-12-15
 
 ### Changed
@@ -3486,7 +3494,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.63...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.64...HEAD
+[0.43.64]: https://github.com/jwh3times/LeaseBook/compare/v0.43.63...v0.43.64
 [0.43.63]: https://github.com/jwh3times/LeaseBook/compare/v0.43.62...v0.43.63
 [0.43.62]: https://github.com/jwh3times/LeaseBook/compare/v0.43.61...v0.43.62
 [0.43.61]: https://github.com/jwh3times/LeaseBook/compare/v0.43.60...v0.43.61
