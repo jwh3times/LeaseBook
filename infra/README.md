@@ -4,6 +4,45 @@ Authored Azure infrastructure for `dev` and `prod`. LeaseBook is not publicly de
 work is deferred to public distribution under the consolidated deployment handoff; local checks
 such as `az bicep build` do not constitute deployment acceptance.
 
+## Hosted demo release
+
+[ADR-060](../docs/adr/ADR-060-hosted-demo-deployment.md) defines the seeded demo on Container Apps
+Consumption, GHCR and dedicated Supabase PostgreSQL. The [manual release workflow](../.github/workflows/deploy-demo.yml)
+takes the numeric run ID of a successful push run of **CI** on `main`. It builds both images from
+that run's commit and writes the candidate digests and source link to the run summary. The legacy
+Bicep entry point below describes the Azure PostgreSQL environments.
+
+Before the first dispatch, the operator must prepare the restricted demo infrastructure and the
+separate database roles. Configure these GitHub Actions environments with required reviewers and
+deployments limited to `main`. Enable each environment only after its protections and scope have
+been reviewed.
+
+| Environment   | Configuration                                                                                                                                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `demo-images` | Environment variable `DEMO_IMAGE_PUBLICATION_ENABLED=true`. Approve publication only after inspecting the two exact candidate digests and matching source revision.                                                                            |
+| `demo`        | Environment variables `DEMO_DEPLOYMENT_ENABLED=true`, `RESOURCE_GROUP`, `APP_NAME` and `MIGRATOR_JOB_NAME`. Environment secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` identify the scoped OIDC deployment identity. |
+
+1. Dispatch **Release hosted demo** on `main` with the CI run ID. The build pushes only to the
+   `leasebook-demo-runtime-candidate` and `leasebook-demo-migrator-candidate` packages. Keep these
+   packages private. A reviewer inspects the candidates by digest before approving `demo-images`.
+2. Confirm both exact reviewed digests reached `leasebook-demo` and `leasebook-demo-migrator`.
+   Provide clear directions to the corresponding source alongside the public packages and verify
+   the image source and revision labels. For first publication, review the package contents before
+   making either release package public. GitHub's public visibility change is irreversible.
+3. Approve `demo` after the resources and credentials are ready. The app must have restricted HTTPS
+   ingress and zero minimum replicas. The manual job must be in the demo resource group, with
+   `connectionstrings-migrations` configured as a Key Vault reference on its own managed identity.
+   The app resolves its separate runtime credential. Configure both connections with
+   `SSL Mode=VerifyFull`. The workflow checks anonymous pull, starts a single migration, and updates
+   only the app image after its named execution succeeds.
+4. Record the migration execution ID, image digests, revision and hosted verification evidence.
+   If a migration start or status is ambiguous, inspect that job and its executions before retrying.
+   Before rolling back to a prior digest, verify it works with the migrated schema. Ingress changes
+   and first exposure follow the operator procedure after restricted verification.
+
+The demo workflow does not create resources, configure GitHub environments, seed the database or
+change ingress. The provisioning and secure seeding procedures must be reviewed before operator use.
+
 ## Layout
 
 - `main.bicep` — subscription-scoped entry point: creates the resource group and wires the modules.
