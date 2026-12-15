@@ -77,9 +77,10 @@ Use incremental deployments. Omitting a resource or a grant on a later apply doe
 The foundation deployer needs permission to create a custom role and assign it. Only the runtime
 identity receives Blob read and create (`add/action`) on the `statements` container. The role grants
 no overwrite or delete access. Check for broader inherited grants. Shared keys and anonymous Blob
-access are disabled. The app uses `Reporting__ArtifactStorageAccount` and `AZURE_CLIENT_ID` together.
-Supplying only one fails startup. With neither setting, local runs use `Reporting:ArtifactDirectory`
-or a temporary directory. Existing local files are not copied.
+access are disabled. The demo sets `Reporting__RequireBlobStorage=true` so missing
+`Reporting__ArtifactStorageAccount` or `AZURE_CLIENT_ID` fails startup. Configuring an account also
+selects Blob storage. Otherwise local runs use `Reporting:ArtifactDirectory` or a temporary directory,
+even if an Azure client ID is present. Existing local files are not copied.
 
 After secure seeding and the first migration, issue a synthetic owner statement. Download the issued
 copy again after restart and after scale-to-zero. Compare SHA-256 hashes and verify access to the

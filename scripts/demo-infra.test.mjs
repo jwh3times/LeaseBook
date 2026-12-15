@@ -105,11 +105,20 @@ test("demo grants only runtime read and create on statements", () => {
   const workloads = compile().resources;
   for (const type of ["containerApps", "jobs"]) {
     const target = workloads.find((r) => r.type === "Microsoft.App/" + type);
-    const account = target.properties.template.containers[0].env.find(
+    const { env } = target.properties.template.containers[0];
+    const account = env.find(
       (e) => e.name === "Reporting__ArtifactStorageAccount",
     );
     if (type === "jobs") assert.equal(account, undefined);
     else {
+      assert.equal(
+        env.find((e) => e.name === "AZURE_CLIENT_ID")?.value,
+        "[reference('runtime').clientId]",
+      );
+      assert.equal(
+        env.find((e) => e.name === "Reporting__RequireBlobStorage")?.value,
+        "true",
+      );
       assert.ok(
         account.value.includes("storageName('demo', resourceGroup().id)"),
       );

@@ -19,6 +19,14 @@ public sealed class BlobArtifactStoreTests
         using var config = new ConfigurationManager();
         var services = new ServiceCollection();
         config["AZURE_CLIENT_ID"] = Guid.NewGuid().ToString();
+        var local = new ServiceCollection();
+        local.AddSingleton<IConfiguration>(config);
+        local.AddStatementArtifacts(config);
+        using var localProvider = local.BuildServiceProvider();
+        using var scope = localProvider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IArtifactStore>().ShouldBeOfType<LocalArtifactStore>();
+
+        config["Reporting:RequireBlobStorage"] = "true";
         Should.Throw<InvalidOperationException>(() => services.AddStatementArtifacts(config));
         foreach (var invalid in new[] { "ab", "invalid/path", new string('a', 25) })
         {
@@ -30,6 +38,7 @@ public sealed class BlobArtifactStoreTests
         services.AddStatementArtifacts(config);
         using var provider = services.BuildServiceProvider();
         provider.GetRequiredService<IArtifactStore>().ShouldBeOfType<BlobArtifactStore>();
+        config["Reporting:RequireBlobStorage"] = null;
         config["AZURE_CLIENT_ID"] = Guid.Empty.ToString();
         Should.Throw<InvalidOperationException>(() => services.AddStatementArtifacts(config));
         config["AZURE_CLIENT_ID"] = "invalid";

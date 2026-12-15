@@ -13,7 +13,7 @@ internal static class StatementArtifactRegistration
     {
         var account = config["Reporting:ArtifactStorageAccount"];
         var clientId = config["AZURE_CLIENT_ID"];
-        if (account is null && clientId is null)
+        if (account is null && !config.GetValue<bool>("Reporting:RequireBlobStorage"))
         {
             services.AddScoped<IArtifactStore, LocalArtifactStore>();
             return;
