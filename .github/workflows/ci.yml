@@ -226,6 +226,9 @@ jobs:
       - name: Test the challenged links script
         working-directory: ${{ github.workspace }}
         run: node --test scripts/challenged-links.test.mjs
+      - name: Test the hosted demo release gate
+        working-directory: ${{ github.workspace }}
+        run: node --test scripts/deploy-demo.test.mjs
       # The guard on the named steps above (#692): its own header says what it checks and what it
       # cannot. This step is what puts the guard's own file under it.
       - name: Test that every script test file runs in a step
@@ -350,6 +353,8 @@ jobs:
         run: dotnet ef database update --project src/LeaseBook.Web --context AppDbContext
         env:
           ConnectionStrings__Migrations: Host=localhost;Port=5432;Database=leasebook;Username=leasebook_migrator;Password=dev_migrator_pw
+      - name: Replay the restricted demo bootstrap on disposable Supabase PostgreSQL 17
+        run: node --test infra/db/supabase.test.mjs
 
   # The load fixture is deterministic (fixture-order PRNG) and self-verifying: LoadSeeder asserts
   # the pinned 12-month pm_income accumulation (intended-until-C1, ADR-018) after seeding, so this
@@ -655,6 +660,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build main template
         run: az bicep build --file infra/main.bicep --stdout > /dev/null
+      - name: Compile the restricted demo and check its release prerequisites
+        run: node --test scripts/demo-infra.test.mjs
       - name: Exercise the production migrator TLS preflight
         run: python3 scripts/test-migrator-tls-guard.py
       - name: Build each module independently

@@ -35,7 +35,11 @@ maintainer elects public distribution and complete on its deployment acceptance.
 
 ## 2. Environment model
 
-Two tiers: `dev` and `prod`. Staging is deferred (M0.4) and is not an existing environment.
+The Azure PostgreSQL Bicep defines `dev` and `prod`. Staging is deferred (M0.4). The
+[hosted demo release](../../infra/README.md#hosted-demo-release) targets separate infrastructure.
+Its resource-group templates are `infra/demo-foundation.bicep` and `infra/demo.bicep`.
+Keep demo database grants scoped to individual secrets on distinct identities. The first migration
+precedes app creation. Check the compiled contract with `node --test scripts/demo-infra.test.mjs`.
 
 | Property             | dev                                              | prod                                |
 | -------------------- | ------------------------------------------------ | ----------------------------------- |
@@ -131,6 +135,9 @@ Never commit a real password. The `.bicepparam` files source the admin password 
 
 ## 7. Postgres role bootstrap
 
+For the hosted demo use the [Supabase procedure](../../infra/README.md#supabase-demo-database).
+The Azure administration image below applies only to Flexible Server.
+
 Bicep cannot create Postgres roles. Use `infra/db/azure-bootstrap.md` for bootstrap, replay,
 failure recovery and restore spot-checks. `infra/db/azure-bootstrap.sql` is the executable Azure
 adaptation of the local-only bootstrap; do not reproduce SQL/password snippets in guidance.
@@ -153,7 +160,9 @@ constitute Flexible Server deployment evidence. Live execution remains operator-
 
 ## 8. Deploy workflows (OIDC)
 
-Both workflows use `azure/login@v3` with OIDC — no stored Azure credentials.
+The `dev` and `prod` workflows use `azure/login@v3` with OIDC. The
+[hosted demo workflow](../../infra/README.md#hosted-demo-release) has its own publication and
+deployment approvals and requires an existing restricted demo target.
 
 ```yaml
 permissions:

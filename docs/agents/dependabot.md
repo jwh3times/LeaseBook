@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-11
+- **Last reviewed:** 2026-12-15
 
 What reviewing a Dependabot pull request takes here, read by the `dependabot` skill in a session
 and in the scheduled review. These facts apply to this repository only. How a dependency PR merges
@@ -26,7 +26,7 @@ is in [`merging.md`](merging.md#dependency-pull-requests).
   `vars.ACR_NAME` is set, and enabling the deploys is operator-gated work (`AGENTS.md`).
 - Workflows: `.github/workflows/` holds `ci.yml`, `coverage.yml`, `mutation.yml`, `docs-links.yml`,
   `changelog.yml`, `version.yml`, `codegen-unblock-watch.yml`, `update-visual-baselines.yml`,
-  `deploy-dev.yml` and `deploy-prod.yml`.
+  `deploy-dev.yml`, `deploy-prod.yml` and `deploy-demo.yml`.
 - `.github/dependabot.yml` updates `nuget`, `docker`, `docker-compose` and `github-actions` at `/`,
   `npm` at `/web` and, weekly, at `/web/codegen`. Minor and patch bumps are grouped per ecosystem,
   except Stripe.net, which gets its own PR. Majors open one PR each, except the peer-locked families

@@ -1,11 +1,199 @@
 # Infrastructure (Bicep)
 
-Authored Azure infrastructure for `dev` and `prod`. LeaseBook is not publicly deployed. Deployment
+Azure infrastructure for `dev`, `prod` and the restricted hosted demo. LeaseBook is not publicly deployed. Deployment
 work is deferred to public distribution under the consolidated deployment handoff; local checks
 such as `az bicep build` do not constitute deployment acceptance.
 
+## Hosted demo release
+
+[ADR-060](../docs/adr/ADR-060-hosted-demo-deployment.md) defines the seeded demo on Container Apps
+Consumption, GHCR and dedicated Supabase PostgreSQL. The [manual release workflow](../.github/workflows/deploy-demo.yml)
+takes the numeric run ID of a successful push run of **CI** on `main`. It builds both images from
+that run's commit and writes the candidate digests and source link to the run summary. The legacy
+Bicep entry point below describes the Azure PostgreSQL environments.
+
+Before the first dispatch, prepare the [demo foundation](#restricted-demo-infrastructure) and
+[separate database roles](#supabase-demo-database). Configure these GitHub Actions environments with required reviewers and
+deployments limited to `main`. Enable each environment only after its protections and scope have
+been reviewed.
+
+| Environment   | Configuration                                                                                                                                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `demo-images` | Environment variable `DEMO_IMAGE_PUBLICATION_ENABLED=true`. Approve publication only after inspecting the two exact candidate digests and matching source revision.                                                                            |
+| `demo`        | Environment variables `DEMO_DEPLOYMENT_ENABLED=true`, `RESOURCE_GROUP`, `APP_NAME` and `MIGRATOR_JOB_NAME`. Environment secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` identify the scoped OIDC deployment identity. |
+
+1. Dispatch **Release hosted demo** on `main` with the CI run ID. The build pushes only to the
+   `leasebook-demo-runtime-candidate` and `leasebook-demo-migrator-candidate` packages. Keep these
+   packages private. A reviewer inspects the candidates by digest before approving `demo-images`.
+2. Confirm both exact reviewed digests reached `leasebook-demo` and `leasebook-demo-migrator`.
+   Provide clear directions to the corresponding source alongside the public packages and verify
+   the image source and revision labels. For first publication, review the package contents before
+   making either release package public. GitHub's public visibility change is irreversible.
+3. Approve `demo` only after the initial migration and restricted app setup below. The app must have restricted HTTPS
+   ingress, single-revision mode and zero minimum replicas. The manual job must use one replica and
+   completion, zero retries and a timeout of at most 30 minutes. Put the job in the demo resource group with
+   `connectionstrings-migrations` configured as a Key Vault reference on its own managed identity.
+   The app resolves its separate runtime credential. Configure both connections with
+   `SSL Mode=VerifyFull`. The build exercises the exact migrator image's verified-TLS preflight
+   without making a database connection. The workflow checks anonymous pull, starts a single
+   migration, updates the app image after its named execution succeeds, and verifies the ready
+   revision's image digest through Azure.
+4. Record the migration execution ID, image digests, revision and hosted verification evidence.
+   If a migration start or status is ambiguous, inspect that job and its executions before retrying.
+   Before rolling back to a prior digest, verify it works with the migrated schema. Ingress changes
+   and first exposure follow the operator procedure after restricted verification.
+
+The demo workflow does not create resources, configure GitHub environments, seed the database or
+change ingress. The provisioning and secure seeding procedures must be reviewed before operator use.
+
+### Restricted demo infrastructure
+
+Both entry points target a dedicated resource group in East US 2. Compile and check their
+release settings locally with `node --test scripts/demo-infra.test.mjs` from the repository root
+(requires Azure CLI with Bicep installed). Provisioning and first migration are operator steps.
+Use incremental deployments. Omitting a resource or a grant on a later apply does not revoke it.
+
+1. `infra/demo-foundation.bicep` creates the Consumption environment, two managed identities,
+   a vault with a Data Protection wrapping key and private Blob containers. Use its `vaultName`
+   output to store `connectionstrings-default` (runtime) and `connectionstrings-migrations`
+   (schema owner) separately after role bootstrap. Both require `SSL Mode=VerifyFull`.
+2. Reapply the foundation with `grantDatabaseAccess=true` after both secrets exist. Verify the
+   runtime can read only its own connection and use the wrapping key. The migrator can read only
+   its own connection. Wait for grant propagation before provisioning workloads.
+3. After image review and publication, verify anonymous pulls of both digests. Supply the
+   64 hexadecimal characters of the approved `migratorDigest` to `infra/demo.bicep`, along with
+   the verified single-hop ingress CIDR in `ingressProxyNetwork`. Omit `runtimeDigest` on the first
+   apply. This creates the manual job without starting it. Follow the reviewed bootstrap procedure
+   to run and verify that exact execution before creating the first app. Stop on any ambiguous
+   outcome. The normal release script requires an existing app, so it cannot bootstrap this step.
+4. After migration succeeds, include the matching `runtimeDigest` to create the restricted app.
+   Use `resourceGroupName`, `appTarget` and `migratorJobName` for the workflow variables above.
+   Use the release workflow for subsequent image changes. Reapplying infrastructure with stale
+   digests can roll back the app outside the migration gate.
+5. Verify from inside the environment using the internal HTTPS hostname. The app forwards to
+   port 8080 and trusts only the configured proxy network. Verify host filtering, client addresses,
+   key persistence and sign-in after scale-to-zero. Public ingress needs separate approval.
+
+The foundation deployer needs permission to create a custom role and assign it. Only the runtime
+identity receives Blob read and create (`add/action`) on the `statements` container. The role grants
+no overwrite or delete access. Check for broader inherited grants. Shared keys and anonymous Blob
+access are disabled. The demo sets `Reporting__RequireBlobStorage=true` so missing
+`Reporting__ArtifactStorageAccount` or `AZURE_CLIENT_ID` fails startup. Configuring an account also
+selects Blob storage. Otherwise local runs use `Reporting:ArtifactDirectory` or a temporary directory,
+even if an Azure client ID is present. Existing local files are not copied.
+
+After secure seeding and the first migration, issue a synthetic owner statement. Download the issued
+copy again after restart and after scale-to-zero. Compare SHA-256 hashes and verify access to the
+same artifact from a fresh replica. Confirm the migrator has no Blob grant and the runtime has no
+access to `documents`. Keep ingress restricted until the live checks pass.
+
+### Supabase demo database
+
+**Local replay.** From the repository root with Docker, OpenSSL, Node and the .NET SDK available
+(Git Bash on Windows), run `dotnet tool restore`, `dotnet restore src/LeaseBook.Web`, then
+`node --test infra/db/supabase.test.mjs`. The disposable Supabase PostgreSQL 17 server listens only
+on loopback. The test uses generated credentials and a temporary TLS certificate, applies the real
+migrations, exercises the Production demo command and a local cutover fixture, and checks invariants
+and isolation. It forces a one-cent reconciliation mismatch to verify rollback. It also introduces bad
+grants and disables forced row security inside that disposable server to test the verifier.
+PostgreSQL 18 remains the normal development and CI target.
+
+**Hosted first install (operator approval required).** Use a dedicated, empty demo project.
+Changing ownership of `public` and revoking API access would disrupt a shared project. Disable
+the [Data API](https://supabase.com/docs/guides/api/securing-your-api) and enforce SSL in the project.
+Use the provider's [connection details](https://supabase.com/docs/guides/database/connecting-to-postgres)
+and trusted CA for the chosen endpoint. Confirm PostgreSQL 17 and permission to install `pg_trgm`
+and `btree_gist` in `public`. Stop if either extension already lives elsewhere.
+
+1. Use a clean Bash session with PostgreSQL 17 `psql`. Select the direct connection, or the session
+   pooler for IPv4. Both use port 5432. Export `PGHOST`, `PGUSER` (the project administrator login)
+   and `PGSSLROOTCERT` (trusted CA path). Independently export `LEASEBOOK_CONFIRM_HOST` and
+   `LEASEBOOK_CONFIRM_USER` from the approved target. The shared pooler needs the project suffix
+   on the login, including for each workload. Omit the suffix from SQL role names.
+
+   ```bash
+   unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS PGPASSWORD
+   export PGDATABASE=postgres PGPORT=5432 PGSSLMODE=verify-full PGCONNECT_TIMEOUT=15
+   psql -X -W -c '\conninfo'
+   ```
+
+2. Check the reported host, login, database and TLS before running the following once. Use the
+   administrator password at connection time, then enter and confirm distinct generated passwords
+   from the approved secret store for migrator, runtime and ops, in order. The client hashes them
+   with SCRAM. Keep credentials out of SQL, command arguments, logs and evidence.
+
+   ```bash
+   psql -X -W -f infra/db/supabase-bootstrap.sql
+   ```
+
+   Expect `COMMIT`. The transaction refuses pre-existing application roles. If the connection
+   drops, inspect the roles, schema owners and extension locations before retrying. Retry only on
+   a confirmed empty target after rollback. Never drop a role or reset an existing project to
+   clear a failure. Rotate credentials separately if the transaction committed.
+
+3. Verify separate logins with the same endpoint and CA. Store only the runtime and migration
+   connections in their respective demo secrets with `SSL Mode=VerifyFull`. Ensure each container
+   trusts the issuer before enabling deployment. Keep ops credentials outside both workloads.
+   Apply migrations only through the reviewed manual job. After terminal success set `PGUSER`
+   to the ops login and run the read-only checks below. Expect `COMMIT`. Stop on any discrepancy.
+
+   ```bash
+   psql -X -W -f infra/db/supabase-verify.sql
+   ```
+
+4. After [approved synthetic seeding](#provision-the-hosted-demo), export `LEASEBOOK_ORG_ID` for each known fixture in turn and run
+   `psql -X -W -v ON_ERROR_STOP=1 -f infra/db/verify.sql` as ops. Compare journal counts with the
+   fixture. Verify allowed and denied organization and persona reads and `check-invariants --all`
+   through the reviewed operator path before publication. Never run the development seeder there.
+   Record sanitized outcomes, including hosted version, route and extension checks. Local evidence
+   cannot establish the hosted provider grants, TLS chain or session pooler behavior.
+
+### Provision the hosted demo
+
+Use only after operator approval, migration and role verification on the empty, dedicated demo
+database. Keep ingress restricted. Run the reviewed runtime image from a trusted operator host.
+The CLI starts no web server. Never use `seed --org demo` or a development password here.
+
+1. Set `DEMO_IMAGE` to the approved runtime image by digest. Supply `ConnectionStrings__Default`
+   from the runtime secret through the approved secret manager. Use database `postgres`,
+   `SSL Mode=VerifyFull` and an issuer trusted inside the image. Leave migration credentials out.
+   Independently set `HostedDemo__ExpectedEndpoint` to the approved host and port
+   (`hostname:5432`) and `HostedDemo__ExpectedUser` to the complete runtime login, including the
+   project suffix for a session pooler. Export all three settings. PostgreSQL must report the
+   effective role `leasebook_app`.
+2. Verify the operator address independently and set `DEMO_ADMIN_EMAIL`. The account is marked
+   confirmed without email delivery. Generate a unique single-line password in the secret manager
+   (24–1024 characters with uppercase, lowercase, digit and symbol). Replace
+   `<secure-password-source>` below with its stdout command. Disable shell tracing and keep the
+   password out of arguments, environment variables, logs and files.
+
+   ```bash
+   set -o pipefail
+   <secure-password-source> | docker run --rm -i \
+     -e ASPNETCORE_ENVIRONMENT=Production -e Auth__EnforceAdminMfa=true \
+     -e ConnectionStrings__Default -e HostedDemo__ExpectedEndpoint -e HostedDemo__ExpectedUser \
+     "$DEMO_IMAGE" provision-demo --email "$DEMO_ADMIN_EMAIL"
+   ```
+
+3. Expect exit zero and `Hosted demo verified.` The initial run creates the demo organization,
+   administrator and synthetic books together. Any invariant violation rolls that transaction back.
+   Global Identity roles can remain. Repeating the command checks the original administrator,
+   current password and books without resetting credentials or replaying entries. Another
+   organization or a different administrator stops the command. On failure keep ingress restricted,
+   check the target and credentials and investigate the database state before retrying.
+4. Run the independent sweep below and require a clean result for one organization. Use
+   `01923000-0000-7000-8000-0000000d3110` for the ops check in step 4 above. Enroll administrator
+   MFA on first restricted sign-in and verify access before promotion.
+
+   ```bash
+   docker run --rm -e ASPNETCORE_ENVIRONMENT=Production -e ConnectionStrings__Default \
+     "$DEMO_IMAGE" check-invariants --all
+   ```
+
 ## Layout
 
+- `demo-foundation.bicep` and `demo.bicep` — resource-group entry points for the
+  [restricted demo](#restricted-demo-infrastructure).
 - `main.bicep` — subscription-scoped entry point: creates the resource group and wires the modules.
 - `modules/` — `monitoring` (Log Analytics + App Insights), `registry` (ACR), `database`
   (PostgreSQL Flexible Server 18), `vault` (Key Vault, RBAC), `storage` (blobs), `network` (VNet,
@@ -45,6 +233,9 @@ LEASEBOOK_PG_ADMIN_PASSWORD=... az deployment sub create \
 ```
 
 ## Secrets contract
+
+The table covers `dev` and `prod`. The [restricted demo](#restricted-demo-infrastructure)
+uses its own identities for the same two database settings.
 
 The app reads configuration from environment variables supplied by Container Apps, each referencing
 a Key Vault secret (resolved via the app's managed identity):

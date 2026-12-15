@@ -275,11 +275,7 @@ builder.Services.AddScoped<ReportPreviewService>();
 // WP-8: the trust-compliance pack composes existing reads (ISender) + the host audit extract.
 builder.Services.AddScoped<CompliancePackAssembler>();
 
-// M5 WP-05: statement delivery seam + artifact store. IArtifactStore is the byte-only store
-// (local = file system; M8 = Azure Blob). IStatementDelivery is host-owned (references StatementPdf
-// / StatementView). Both are scoped — DeliveryRecord insert needs the ambient organization context.
-builder.Services.AddScoped<LeaseBook.Modules.Reporting.Delivery.IArtifactStore,
-    LeaseBook.Modules.Reporting.Delivery.LocalArtifactStore>();
+builder.Services.AddStatementArtifacts(builder.Configuration);
 builder.Services.AddScoped<IStatementDelivery, LocalStatementDelivery>();
 
 // Operations module services (run engine; CQRS handlers are auto-discovered). The host implements

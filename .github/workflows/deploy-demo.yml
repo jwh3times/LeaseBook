@@ -1,0 +1,182 @@
+name: Release hosted demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful push run of CI on main whose commit will be released
+        required: true
+        type: string
+
+permissions: {}
+
+# Keep one migration and rollout in flight, including when a release is waiting for approval.
+concurrency:
+  group: hosted-demo-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'jwh3times/LeaseBook' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      runtime: ${{ steps.build.outputs.runtime }}
+      migrator: ${{ steps.build.outputs.migrator }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve the CI-tested source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Enter a numeric CI run ID."; exit 1; }
+          workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml" --jq .id)
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" |
+            node scripts/demo-release-source.mjs "$workflow_id" "$GITHUB_REPOSITORY_ID")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: release-source
+          persist-credentials: false
+      - name: Build and push private candidates
+        id: build
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git -C release-source rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --driver docker-container --use
+          for target in runtime migrator; do
+            package="leasebook-demo-$target-candidate"
+            # Ask GHCR itself for anonymous pull access. A new package is private by default.
+            # A recognized denial covers existing private and as-yet nonexistent packages.
+            visibility="$RUNNER_TEMP/$target-visibility.json"
+            status=$(curl --silent --show-error --max-time 30 --output "$visibility" --write-out '%{http_code}' \
+              "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$package:pull")
+            if [[ "$status" != 403 ]] || ! jq -e 'any(.errors[]; .code == "DENIED")' "$visibility" > /dev/null; then
+              echo "::error::GHCR did not explicitly deny anonymous pull access to $package (HTTP $status)."
+              exit 1
+            fi
+            registry="ghcr.io/$owner/$package"
+            metadata="$RUNNER_TEMP/$target-build.json"
+            docker buildx build --platform linux/amd64 --target "$target" --provenance=mode=min \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+              --tag "$registry:$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+              --metadata-file "$metadata" --push release-source
+            digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
+            if [[ "$target" == migrator ]]; then
+              # Prove the built entrypoint enforces the guard even for a historical CI commit.
+              # The sentinel command can succeed only if the check is bypassed. No database is used.
+              if probe=$(docker run --rm --network none --platform linux/amd64 \
+                --env LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS=true \
+                --env 'ConnectionStrings__Migrations=Host=invalid;SSL Mode=Disable' \
+                "$registry@$digest" /bin/true 2>&1) ||
+                ! grep -qF 'uses an SSL Mode that does not verify the server certificate' <<< "$probe"; then
+                echo "::error::The exact migrator image did not prove it refuses a connection without verified TLS."
+                exit 1
+              fi
+            fi
+            echo "$target=$registry@$digest" >> "$GITHUB_OUTPUT"
+            echo "- $target: $registry@$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: build
+    name: Publish reviewed digests
+    environment: demo-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    outputs:
+      runtime: ${{ steps.publish.outputs.runtime }}
+      migrator: ${{ steps.publish.outputs.migrator }}
+    steps:
+      - name: Copy exactly the reviewed images to the release packages
+        id: publish
+        env:
+          PUBLISH_ENABLED: ${{ vars.DEMO_IMAGE_PUBLICATION_ENABLED }}
+          GHCR_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.build.outputs.sha }}
+          RUNTIME_CANDIDATE: ${{ needs.build.outputs.runtime }}
+          MIGRATOR_CANDIDATE: ${{ needs.build.outputs.migrator }}
+        run: |
+          set -euo pipefail
+          [[ "$PUBLISH_ENABLED" == true ]] || { echo "::error::Configure and enable the protected demo-images environment."; exit 1; }
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for target in runtime migrator; do
+            if [[ "$target" == runtime ]]; then
+              candidate="$RUNTIME_CANDIDATE"
+              release="ghcr.io/$owner/leasebook-demo"
+            else
+              candidate="$MIGRATOR_CANDIDATE"
+              release="ghcr.io/$owner/leasebook-demo-migrator"
+            fi
+            # A single index copies verbatim. Reject other formats before writing the release tag.
+            docker buildx imagetools inspect --raw "$candidate" | jq -e '
+              .mediaType == "application/vnd.oci.image.index.v1+json" and
+              any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64")
+            ' > /dev/null
+            docker buildx imagetools create --prefer-index=false --tag "$release:$SOURCE_SHA" "$candidate"
+            digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$release:$SOURCE_SHA" |
+              jq -er '.digest')
+            [[ "$digest" == "${candidate##*@}" ]] || { echo "::error::The release digest differs from the reviewed candidate."; exit 1; }
+            echo "$target=$release@$digest" >> "$GITHUB_OUTPUT"
+            echo "- $target: $release@$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  deploy:
+    needs: publish
+    name: Migrate and update the restricted demo
+    environment: demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUNTIME_IMAGE: ${{ needs.publish.outputs.runtime }}
+      MIGRATOR_IMAGE: ${{ needs.publish.outputs.migrator }}
+    steps:
+      - name: Require operator enablement
+        env:
+          DEPLOY_ENABLED: ${{ vars.DEMO_DEPLOYMENT_ENABLED }}
+        run: |
+          [[ "$DEPLOY_ENABLED" == true ]] || { echo "::error::Configure and enable the protected demo environment."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify anonymous pull of both approved digests
+        run: |
+          set -euo pipefail
+          docker --config "$RUNNER_TEMP/anonymous-docker" pull --platform linux/amd64 "$RUNTIME_IMAGE"
+          docker --config "$RUNNER_TEMP/anonymous-docker" pull --platform linux/amd64 "$MIGRATOR_IMAGE"
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Promote the app only after migration succeeds
+        run: bash scripts/deploy-demo.sh
+        env:
+          RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+          APP_NAME: ${{ vars.APP_NAME }}
+          MIGRATOR_JOB_NAME: ${{ vars.MIGRATOR_JOB_NAME }}

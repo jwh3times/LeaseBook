@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living architecture guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-08
+- **Last reviewed:** 2026-12-15
 
 This is the canonical public map of the system **as implemented**. It explains how the pieces fit
 together and links the decisions that shaped them without reproducing every invariant. Accepted
@@ -496,12 +496,15 @@ service reports each failing check by name on every probe — see the
 [diagnostics runbook](runbooks/diagnostics.md#diagnosing-a-replica-that-stays-unready).
 
 Migrations always run separately from the application, as the `leasebook_migrator` role and **never
-at app startup** — but the two environments reach the database differently. Production's PostgreSQL
-server is VNet-injected and has no public endpoint, so a hosted runner cannot reach it: migrations
-run instead as a one-shot **Container Apps Job** inside the same environment, polled to a terminal
-state before the app revision rolls. Development keeps a public, firewall-gated server and migrates
-from the deploy runner. See
+at app startup**. Production's Azure PostgreSQL server is VNet-injected and has no public endpoint.
+An in-network, one-shot **Container Apps Job** runs migrations, and the workflow waits for it to
+succeed before rolling the app revision. Development keeps a public, firewall-gated server and
+migrates from the deploy runner. See
 [ADR-027](adr/ADR-027-prod-private-networking-and-migration-job.md).
+
+The [hosted demo release](../infra/README.md#hosted-demo-release) uses an independent Container Apps
+migration job for its dedicated Supabase database. The workflow promotes the reviewed app digest
+after the named migration execution succeeds.
 
 The full stack runs locally through Docker Compose — `./scripts/dev.ps1 app-up` brings up
 database → migrate → seed → app.

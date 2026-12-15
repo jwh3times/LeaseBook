@@ -19,6 +19,60 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.45.0] - 2026-12-15
+
+### Added
+
+- Operators can use `provision-demo` to create the hosted demo with their own administrator
+  credentials. The command verifies the database target and rolls back the organization, account
+  and synthetic books if accounting checks fail. Repeat runs verify the existing installation.
+
+### Security
+
+- The local demo seeder refuses to add development credentials to a provisioned hosted demo.
+
+## [0.44.0] - 2026-12-15
+
+### Added
+
+- The hosted demo can keep issued owner statement PDFs in Azure Blob Storage across restarts and
+  scale-to-zero. The app can read and create statements without permission to overwrite or delete them.
+
+## [0.43.64] - 2026-12-15
+
+### Added
+
+- Operators can prepare a new Supabase PostgreSQL 17 project for the hosted demo and verify
+  database permissions after migration. The checks flag unexpected write access, missing
+  organization and persona safeguards, and changes to append-only journal permissions.
+
+## [0.43.63] - 2026-12-15
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#961)
+
+## [0.43.62] - 2026-12-15
+
+### Added
+
+- Operators can prepare a restricted hosted demo that scales to zero when idle. The Bicep templates
+  let them run the first migration before creating the app and give each workload access to its own
+  database credential.
+
+## [0.43.61] - 2026-12-15
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#956)
+
+## [0.43.60] - 2026-12-15
+
+### Added
+
+- Add a gated release workflow for the hosted demo. Maintainers can review images built from a
+  successful CI run and update a restricted Container App only after its migration succeeds.
+
 ## [0.43.59] - 2026-12-14
 
 ### Changed
@@ -3459,7 +3513,14 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.59...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/jwh3times/LeaseBook/compare/v0.44.0...v0.45.0
+[0.44.0]: https://github.com/jwh3times/LeaseBook/compare/v0.43.64...v0.44.0
+[0.43.64]: https://github.com/jwh3times/LeaseBook/compare/v0.43.63...v0.43.64
+[0.43.63]: https://github.com/jwh3times/LeaseBook/compare/v0.43.62...v0.43.63
+[0.43.62]: https://github.com/jwh3times/LeaseBook/compare/v0.43.61...v0.43.62
+[0.43.61]: https://github.com/jwh3times/LeaseBook/compare/v0.43.60...v0.43.61
+[0.43.60]: https://github.com/jwh3times/LeaseBook/compare/v0.43.59...v0.43.60
 [0.43.59]: https://github.com/jwh3times/LeaseBook/compare/v0.43.58...v0.43.59
 [0.43.58]: https://github.com/jwh3times/LeaseBook/compare/v0.43.57...v0.43.58
 [0.43.57]: https://github.com/jwh3times/LeaseBook/compare/v0.43.56...v0.43.57

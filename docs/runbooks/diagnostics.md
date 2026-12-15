@@ -3,7 +3,7 @@
 - **Audience:** Operators and maintainers
 - **Status:** Living runbook; canonical error-diagnosis reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-28
+- **Last reviewed:** 2026-12-15
 
 How to turn the reference an operator sees on screen into the full server-side detail in
 Application Insights. See [ADR-025](../adr/ADR-025-error-contract-and-observability.md) for the
@@ -708,10 +708,10 @@ traces
 ```
 
 The owner cannot fix this, and retrying does not help. The `statement_artifacts` row exists, but the
-store holds no file for its `artifact_key`. The current store is the local file-system
-`LocalArtifactStore`, which is not durable. It writes under `Reporting:ArtifactDirectory`, or the
-system temp directory when that is unset. It loses files when that directory is cleaned, a container
-is replaced or a volume is reset, while the database keeps the row. Restore the file under that key
-from wherever the artifact directory was backed up, if anywhere. A burst across many artifacts means
-the artifact storage itself was lost. Durable artifact storage is outside the owner-portal slice
-([ADR-003](../adr/ADR-003-portal-suborg-scoping-at-app-layer.md)).
+store has no bytes for its `artifact_key`. Check the configured store before attempting recovery.
+In the hosted demo, verify `Reporting__ArtifactStorageAccount` against the foundation's `storageName`
+output and look for that key in `statements`. A missing container or an authorization failure raises
+a storage error separately. Check the runtime identity and container grant for those failures.
+Local runs use `Reporting:ArtifactDirectory` or a temporary directory, which can disappear while
+the database keeps the row. Recover only the original bytes from a verified backup under the same
+key. If no copy exists, escalate the loss. Re-rendering can produce a different statement.

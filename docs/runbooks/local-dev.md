@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-14
+- **Last reviewed:** 2026-12-15
 
 ## Prerequisites
 
@@ -226,6 +226,11 @@ what that user's active portal link grants. Never set these at session level. Th
 needs the same context to read org rows.
 
 ## Migrations and seed
+
+Use `seed --org demo` only for local fixtures. The dedicated hosted demo has a separate
+[operator provisioning command](../../infra/README.md#provision-the-hosted-demo) with a generated
+administrator password and an invariant check inside the provisioning transaction. For a real
+organization, use [account provisioning](#account-provisioning-and-recovery).
 
 Restore the local tool manifest once (`dotnet tool restore`), then apply migrations as the
 **migrator** role (the design-time factory uses `ConnectionStrings:Migrations`):
