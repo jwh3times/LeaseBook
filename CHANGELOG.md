@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.62] - 2026-12-15
+
+### Added
+
+- Operators can prepare a restricted hosted demo that scales to zero when idle. The Bicep templates
+  let them run the first migration before creating the app and give each workload access to its own
+  database credential.
+
 ## [0.43.61] - 2026-12-15
 
 ### Changed
@@ -3472,7 +3480,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.61...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.62...HEAD
+[0.43.62]: https://github.com/jwh3times/LeaseBook/compare/v0.43.61...v0.43.62
 [0.43.61]: https://github.com/jwh3times/LeaseBook/compare/v0.43.60...v0.43.61
 [0.43.60]: https://github.com/jwh3times/LeaseBook/compare/v0.43.59...v0.43.60
 [0.43.59]: https://github.com/jwh3times/LeaseBook/compare/v0.43.58...v0.43.59
