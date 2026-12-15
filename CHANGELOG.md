@@ -19,6 +19,18 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.45.0] - 2026-12-15
+
+### Added
+
+- Operators can use `provision-demo` to create the hosted demo with their own administrator
+  credentials. The command verifies the database target and rolls back the organization, account
+  and synthetic books if accounting checks fail. Repeat runs verify the existing installation.
+
+### Security
+
+- The local demo seeder refuses to add development credentials to a provisioned hosted demo.
+
 ## [0.44.0] - 2026-12-15
 
 ### Added
@@ -3501,7 +3513,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/jwh3times/LeaseBook/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/jwh3times/LeaseBook/compare/v0.43.64...v0.44.0
 [0.43.64]: https://github.com/jwh3times/LeaseBook/compare/v0.43.63...v0.43.64
 [0.43.63]: https://github.com/jwh3times/LeaseBook/compare/v0.43.62...v0.43.63
