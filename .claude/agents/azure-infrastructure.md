@@ -38,7 +38,8 @@ maintainer elects public distribution and complete on its deployment acceptance.
 
 ## 2. Environment model
 
-Two tiers: `dev` and `prod`. Staging is deferred (M0.4) and is not an existing environment.
+The Azure PostgreSQL Bicep defines `dev` and `prod`. Staging is deferred (M0.4). The
+[hosted demo release](../../infra/README.md#hosted-demo-release) targets separate infrastructure.
 
 | Property             | dev                                              | prod                                |
 | -------------------- | ------------------------------------------------ | ----------------------------------- |
@@ -156,7 +157,9 @@ constitute Flexible Server deployment evidence. Live execution remains operator-
 
 ## 8. Deploy workflows (OIDC)
 
-Both workflows use `azure/login@v3` with OIDC — no stored Azure credentials.
+The `dev` and `prod` workflows use `azure/login@v3` with OIDC. The
+[hosted demo workflow](../../infra/README.md#hosted-demo-release) has its own publication and
+deployment approvals and requires an existing restricted demo target.
 
 ```yaml
 permissions:
