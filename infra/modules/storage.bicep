@@ -1,5 +1,5 @@
 // Storage account with the blob containers used from M5 (owner statements, tenant documents).
-@allowed(['dev', 'prod'])
+@allowed(['dev', 'prod', 'demo'])
 param env string
 param location string
 

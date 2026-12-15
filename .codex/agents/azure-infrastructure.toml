@@ -37,6 +37,9 @@ maintainer elects public distribution and complete on its deployment acceptance.
 
 The Azure PostgreSQL Bicep defines `dev` and `prod`. Staging is deferred (M0.4). The
 [hosted demo release](../../infra/README.md#hosted-demo-release) targets separate infrastructure.
+Its resource-group templates are `infra/demo-foundation.bicep` and `infra/demo.bicep`.
+Keep demo database grants scoped to individual secrets on distinct identities. The first migration
+precedes app creation. Check the compiled contract with `node --test scripts/demo-infra.test.mjs`.
 
 | Property             | dev                                              | prod                                |
 | -------------------- | ------------------------------------------------ | ----------------------------------- |
