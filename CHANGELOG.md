@@ -19,6 +19,13 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.44.0] - 2026-12-15
+
+### Added
+
+- The hosted demo can keep issued owner statement PDFs in Azure Blob Storage across restarts and
+  scale-to-zero. The app can read and create statements without permission to overwrite or delete them.
+
 ## [0.43.64] - 2026-12-15
 
 ### Added
@@ -3494,7 +3501,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.64...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.44.0...HEAD
+[0.44.0]: https://github.com/jwh3times/LeaseBook/compare/v0.43.64...v0.44.0
 [0.43.64]: https://github.com/jwh3times/LeaseBook/compare/v0.43.63...v0.43.64
 [0.43.63]: https://github.com/jwh3times/LeaseBook/compare/v0.43.62...v0.43.63
 [0.43.62]: https://github.com/jwh3times/LeaseBook/compare/v0.43.61...v0.43.62
