@@ -111,7 +111,12 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
     await delay(250);
   assert.equal(sql("postgres", "SHOW ssl;"), "on");
   docker("cp", "infra/db/supabase-bootstrap.sql", name + ":/tmp/bootstrap.sql");
-  const passwords = [randomUUID(), randomUUID(), randomUUID()];
+  // Match the three interactive password prompts in the bootstrap.
+  const passwords = {
+    migrator: randomUUID(),
+    app: randomUUID(),
+    ops: randomUUID(),
+  };
   const bootstrap = (host, user = "postgres", mode = "verify-full") =>
     spawnSync(
       "docker",
@@ -143,7 +148,10 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
       {
         env: { ...process.env, PGPASSWORD: admin },
         encoding: "utf8",
-        input: passwords.flatMap((p) => [p, p]).join("\n") + "\n",
+        input:
+          Object.values(passwords)
+            .flatMap((p) => [p, p])
+            .join("\n") + "\n",
       },
     );
   for (const refused of [
@@ -167,7 +175,7 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
   sql("postgres", "DROP ROLE leasebook_ops;");
   const result = bootstrap("127.0.0.1");
   assert.equal(result.status, 0, result.stderr);
-  for (const password of passwords)
+  for (const password of Object.values(passwords))
     assert.ok(!(result.stdout + result.stderr).includes(password));
   assert.equal(
     sql(
@@ -200,8 +208,8 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
   assert.match(bootstrap("127.0.0.1").stderr, /fresh project/);
 
   const port = docker("port", name, "5432/tcp").split(":").at(-1);
-  const connection = (role, password) =>
-    `Host=127.0.0.1;Port=${port};Database=postgres;Username=leasebook_${role};Password=${password};SSL Mode=VerifyFull;Root Certificate=${cert}`;
+  const connection = (role) =>
+    `Host=127.0.0.1;Port=${port};Database=postgres;Username=leasebook_${role};Password=${passwords[role]};SSL Mode=VerifyFull;Root Certificate=${cert}`;
   const project = "src/LeaseBook.Web";
   run(
     "dotnet",
@@ -217,7 +225,7 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
     {
       env: {
         ...process.env,
-        ConnectionStrings__Migrations: connection("migrator", passwords[0]),
+        ConnectionStrings__Migrations: connection("migrator"),
       },
     },
   );
@@ -237,7 +245,7 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
         env: {
           ...process.env,
           ASPNETCORE_ENVIRONMENT: "Development",
-          ConnectionStrings__Default: connection("app", passwords[1]),
+          ConnectionStrings__Default: connection("app"),
         },
       },
     );
@@ -275,7 +283,7 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
         input,
         env: {
           ...process.env,
-          PGPASSWORD: passwords[["migrator", "app", "ops"].indexOf(role)],
+          PGPASSWORD: passwords[role],
         },
       },
     );
@@ -293,6 +301,15 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
   client("migrator", "GRANT CREATE ON SCHEMA public TO leasebook_app;");
   assert.throws(check, /schema privileges/);
   client("migrator", "REVOKE CREATE ON SCHEMA public FROM leasebook_app;");
+  client(
+    "migrator",
+    "GRANT UPDATE (id) ON public.journal_entries TO leasebook_ops;",
+  );
+  assert.throws(check, /read-only/);
+  client(
+    "migrator",
+    "REVOKE UPDATE (id) ON public.journal_entries FROM leasebook_ops;",
+  );
   client("migrator", "GRANT INSERT ON public.journal_lines TO leasebook_ops;");
   assert.throws(check, /read-only/);
   client(
@@ -306,4 +323,9 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
   );
   client("migrator", "GRANT UPDATE ON public.journal_lines TO leasebook_app;");
   assert.throws(check, /append-only/);
+  client(
+    "migrator",
+    "REVOKE UPDATE ON public.journal_lines FROM leasebook_app; DROP POLICY journal_lines_persona ON public.journal_lines;",
+  );
+  assert.throws(check, /persona/);
 });

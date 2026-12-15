@@ -29,7 +29,8 @@ BEGIN
 
   IF EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname IN ('public','hangfire') AND c.relkind IN ('r','p')
-        AND has_table_privilege('leasebook_ops', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')) THEN
+        AND (has_table_privilege('leasebook_ops', c.oid, 'DELETE,TRUNCATE,TRIGGER')
+          OR has_any_column_privilege('leasebook_ops', c.oid, 'INSERT,UPDATE,REFERENCES'))) THEN
     RAISE EXCEPTION 'Ops must be read-only';
   END IF;
 
@@ -39,8 +40,15 @@ BEGIN
         -- Identity lookup precedes org context (SchemaGuardTests).
         AND c.relname <> 'asp_net_users'
         AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity
-          OR NOT EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid))) THEN
-    RAISE EXCEPTION 'Missing forced row security or policy';
+          OR NOT EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid AND p.polpermissive)
+          -- Check the restrictive policy set here. SchemaGuardTests pins the full predicates.
+          OR EXISTS (
+            SELECT FROM (VALUES ('_persona','*'), ('_persona_no_update','w'),
+                                ('_persona_no_delete','d')) AS gate(suffix, command)
+            WHERE NOT EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid
+              AND NOT p.polpermissive AND p.polname = c.relname || gate.suffix
+              AND p.polcmd::text = gate.command AND p.polroles = ARRAY[0::oid])))) THEN
+    RAISE EXCEPTION 'Missing forced row security, isolation or persona policy';
   END IF;
 
   FOREACH protected_table IN ARRAY ARRAY['public.journal_entries'::regclass,
