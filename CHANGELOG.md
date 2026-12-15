@@ -19,6 +19,13 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.43.60] - 2026-12-15
+
+### Added
+
+- Add a gated release workflow for the hosted demo. Maintainers can review images built from a
+  successful CI run and update a restricted Container App only after its migration succeeds.
+
 ## [0.43.59] - 2026-12-14
 
 ### Changed
@@ -3459,7 +3466,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.59...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.43.60...HEAD
+[0.43.60]: https://github.com/jwh3times/LeaseBook/compare/v0.43.59...v0.43.60
 [0.43.59]: https://github.com/jwh3times/LeaseBook/compare/v0.43.58...v0.43.59
 [0.43.58]: https://github.com/jwh3times/LeaseBook/compare/v0.43.57...v0.43.58
 [0.43.57]: https://github.com/jwh3times/LeaseBook/compare/v0.43.56...v0.43.57
