@@ -74,10 +74,18 @@ Use incremental deployments. Omitting a resource or a grant on a later apply doe
    port 8080 and trusts only the configured proxy network. Verify host filtering, client addresses,
    key persistence and sign-in after scale-to-zero. Public ingress needs separate approval.
 
-The storage account rejects shared keys and public Blob access. The host still registers
-`LocalArtifactStore`. A managed-identity Blob implementation and scoped storage grant are required
-before artifact durability can be accepted. Secure seeding and the first migration procedure also
-remain prerequisites for hosted verification.
+The foundation deployer needs permission to create a custom role and assign it. Only the runtime
+identity receives Blob read and create (`add/action`) on the `statements` container. The role grants
+no overwrite or delete access. Check for broader inherited grants. Shared keys and anonymous Blob
+access are disabled. The demo sets `Reporting__RequireBlobStorage=true` so missing
+`Reporting__ArtifactStorageAccount` or `AZURE_CLIENT_ID` fails startup. Configuring an account also
+selects Blob storage. Otherwise local runs use `Reporting:ArtifactDirectory` or a temporary directory,
+even if an Azure client ID is present. Existing local files are not copied.
+
+After secure seeding and the first migration, issue a synthetic owner statement. Download the issued
+copy again after restart and after scale-to-zero. Compare SHA-256 hashes and verify access to the
+same artifact from a fresh replica. Confirm the migrator has no Blob grant and the runtime has no
+access to `documents`. Keep ingress restricted until the live checks pass.
 
 ### Supabase demo database
 
