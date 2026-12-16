@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.45.4] - 2026-12-16
+
+### Fixed
+
+- The runtime and migrator images now include the Supabase root certificate. Demo operators can
+  verify the PostgreSQL server by setting `Root Certificate=/app/certs/supabase-root-2021.crt`
+  alongside `SSL Mode=VerifyFull` in both connections.
+
 ## [0.45.3] - 2026-12-15
 
 ### Fixed
@@ -3532,7 +3540,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.3...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.4...HEAD
+[0.45.4]: https://github.com/jwh3times/LeaseBook/compare/v0.45.3...v0.45.4
 [0.45.3]: https://github.com/jwh3times/LeaseBook/compare/v0.45.2...v0.45.3
 [0.45.2]: https://github.com/jwh3times/LeaseBook/compare/v0.45.1...v0.45.2
 [0.45.1]: https://github.com/jwh3times/LeaseBook/compare/v0.45.0...v0.45.1
