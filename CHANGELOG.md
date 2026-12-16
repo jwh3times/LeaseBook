@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.46.0] - 2026-12-16
+
+### Changed
+
+- Staging now deploys two private images directly by digest after one approval. Operators must
+  configure the staging environment, grant both workloads read access to the registry pull
+  secret and supply `registryUsername` before rollout. The first run defaults to build only.
+
 ## [0.45.5] - 2026-12-16
 
 ### Changed
@@ -3546,7 +3554,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.5...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/jwh3times/LeaseBook/compare/v0.45.5...v0.46.0
 [0.45.5]: https://github.com/jwh3times/LeaseBook/compare/v0.45.4...v0.45.5
 [0.45.4]: https://github.com/jwh3times/LeaseBook/compare/v0.45.3...v0.45.4
 [0.45.3]: https://github.com/jwh3times/LeaseBook/compare/v0.45.2...v0.45.3
