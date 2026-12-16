@@ -105,6 +105,23 @@ Use the provider's [connection details](https://supabase.com/docs/guides/databas
 and trusted CA for the chosen endpoint. Confirm PostgreSQL 17 and permission to install `pg_trgm`
 and `btree_gist` in `public`. Stop if either extension already lives elsewhere.
 
+**Demo database certificate.** Download the [Supabase CA](https://supabase.com/docs/guides/platform/ssl-enforcement)
+from Database Settings and compare it with `infra/certs/supabase-root-2021.crt`. For endpoints
+using this root, include the following in **both** demo connection strings, including the runtime
+connection used for provisioning. The path is inside the images. Host-side `psql` uses the
+downloaded file instead.
+
+```text
+SSL Mode=VerifyFull;Root Certificate=/app/certs/supabase-root-2021.crt
+```
+
+Both images carry the public certificate outside the system trust store. Before promotion, run
+`bash scripts/check-demo-ca.sh <container>` for each candidate container (running or stopped).
+The check pins the PEM bytes. Verify the endpoint with the matching CA and hostname separately.
+If the issuer changes, stop, verify the replacement against the provider's download, update the
+certificate and check's SHA-256 together, and rebuild both images before switching connections.
+Keep hostname verification enabled.
+
 1. Use a clean Bash session with PostgreSQL 17 `psql`. Select the direct connection, or the session
    pooler for IPv4. Both use port 5432. Export `PGHOST`, `PGUSER` (the project administrator login)
    and `PGSSLROOTCERT` (trusted CA path). Independently export `LEASEBOOK_CONFIRM_HOST` and
@@ -132,8 +149,8 @@ and `btree_gist` in `public`. Stop if either extension already lives elsewhere.
    clear a failure. Rotate credentials separately if the transaction committed.
 
 3. Verify separate logins with the same endpoint and CA. Store only the runtime and migration
-   connections in their respective demo secrets with `SSL Mode=VerifyFull`. Ensure each container
-   trusts the issuer before enabling deployment. Keep ops credentials outside both workloads.
+   connections in their respective demo secrets with the certificate settings above. Ensure each
+   container trusts the issuer before enabling deployment. Keep ops credentials outside both workloads.
    Apply migrations only through the reviewed manual job. After terminal success set `PGUSER`
    to the ops login and run the read-only checks below. Expect `COMMIT`. Stop on any discrepancy.
 
