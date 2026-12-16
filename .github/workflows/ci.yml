@@ -716,6 +716,11 @@ jobs:
       - name: Bring up the full profile
         run: docker compose --profile full up -d --build
 
+      - name: Verify the Supabase root in both database clients
+        run: |
+          bash scripts/check-demo-ca.sh leasebook-migrate
+          bash scripts/check-demo-ca.sh leasebook-app
+
       # Poll from the runner rather than adding a container HEALTHCHECK: the runtime image is not
       # guaranteed to carry curl/wget, and the runner always does. Fails fast with logs if the
       # container exits or starts flapping instead of waiting out the full timeout.
