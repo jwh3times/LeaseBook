@@ -34,7 +34,7 @@ test("restricted demo matches the release ingress and scaling gate", () => {
 });
 
 test("manual migration matches the workflow override and keeps credentials separate", () => {
-  const { resources } = compile();
+  const { resources, variables } = compile();
   const job = resources.find((r) => r.type === "Microsoft.App/jobs");
   const app = resources.find((r) => r.type === "Microsoft.App/containerApps");
   const config = job.properties.configuration;
@@ -56,9 +56,27 @@ test("manual migration matches the workflow override and keeps credentials separ
     const refs = target.properties.configuration.secrets;
     assert.deepEqual(
       refs.map((s) => s.name),
-      [secret],
+      [secret, "ghcr-pull"],
     );
     assert.ok(refs[0].keyVaultUrl.includes("secrets/" + secret));
+    assert.equal(refs[1].identity, refs[0].identity);
+    assert.ok(refs[1].keyVaultUrl.includes("secrets/ghcr-pull"));
+    assert.equal(
+      target.properties.configuration.registries,
+      "[variables('registries')]",
+    );
+    assert.deepEqual(variables.registries, [
+      {
+        server: "ghcr.io",
+        username: "[parameters('registryUsername')]",
+        passwordSecretRef: "ghcr-pull",
+      },
+    ]);
+    const image = key === "Default" ? "leasebook" : "leasebook-migrator";
+    assert.ok(
+      container.image.includes("ghcr.io/jwh3times/" + image + "@sha256:"),
+    );
+    assert.ok(!container.env.some((e) => e.secretRef === "ghcr-pull"));
     const assigned = Object.keys(target.identity.userAssignedIdentities);
     assert.equal(assigned.length, 1);
     assert.ok(assigned[0].includes(refs[0].identity.slice(1, -1)));
@@ -75,6 +93,25 @@ test("manual migration matches the workflow override and keeps credentials separ
         e.name === "LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS" &&
         e.value === "true",
     ),
+  );
+});
+
+test("both workload identities get only secret-scoped registry reads", () => {
+  const { resources, variables } = compile("infra/staging-registry.bicep");
+  assert.equal(resources.length, 1);
+  const [grant] = resources;
+  assert.equal(grant.type, "Microsoft.Authorization/roleAssignments");
+  assert.equal(variables.prefix, "lb-demo");
+  assert.deepEqual(variables.roles, ["runtime", "migrator"]);
+  assert.ok(grant.copy.count.includes("length(variables('roles'))"));
+  assert.match(
+    grant.properties.principalId,
+    /userAssignedIdentities.*variables\('roles'\)\[.*copyIndex\(\)/,
+  );
+  assert.match(grant.scope, /Microsoft.KeyVault\/vaults\/secrets.*'ghcr-pull'/);
+  assert.equal(variables.secretsUser, "4633458b-17de-408a-b874-0445c86b69e6");
+  assert.ok(
+    grant.properties.roleDefinitionId.includes("variables('secretsUser')"),
   );
 });
 

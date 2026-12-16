@@ -1,54 +1,66 @@
 # Infrastructure (Bicep)
 
-Azure infrastructure for `dev`, `prod` and the restricted hosted demo. LeaseBook is not publicly deployed. Deployment
+Azure infrastructure for `dev`, `prod` and the restricted staging environment. LeaseBook is not publicly deployed. Deployment
 work is deferred to public distribution under the consolidated deployment handoff; local checks
 such as `az bicep build` do not constitute deployment acceptance.
 
-## Hosted demo release
+## Staging release
 
-[ADR-060](../docs/adr/ADR-060-hosted-demo-deployment.md) defines the seeded demo on Container Apps
-Consumption, GHCR and dedicated Supabase PostgreSQL. The [manual release workflow](../.github/workflows/deploy-demo.yml)
-takes the numeric run ID of a successful push run of **CI** on `main`. It builds both images from
-that run's commit and writes the candidate digests and source link to the run summary. The legacy
-Bicep entry point below describes the Azure PostgreSQL environments.
+[ADR-061](../docs/adr/ADR-061-private-staging-images.md) amends
+[ADR-060](../docs/adr/ADR-060-hosted-demo-deployment.md). The [manual workflow](../.github/workflows/deploy-demo.yml)
+builds the runtime and the migration job from a successful push run of **CI** on `main`.
+Staging keeps the existing Azure resource names and file paths. The synthetic demo is a
+dataset provisioned separately. The dev and prod ACR workflows are independent.
 
-Before the first dispatch, prepare the [demo foundation](#restricted-demo-infrastructure) and
-[separate database roles](#supabase-demo-database). Configure these GitHub Actions environments with required reviewers and
-deployments limited to `main`. Enable each environment only after its protections and scope have
-been reviewed.
+### Prepare private image access
 
-| Environment   | Configuration                                                                                                                                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `demo-images` | Environment variable `DEMO_IMAGE_PUBLICATION_ENABLED=true`. Approve publication only after inspecting the two exact candidate digests and matching source revision.                                                                            |
-| `demo`        | Environment variables `DEMO_DEPLOYMENT_ENABLED=true`, `RESOURCE_GROUP`, `APP_NAME` and `MIGRATOR_JOB_NAME`. Environment secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` identify the scoped OIDC deployment identity. |
+1. The package owner prepares `ghcr.io/jwh3times/leasebook` and
+   `ghcr.io/jwh3times/leasebook-migrator`. For a missing package use a scratch image with
+   a harmless marker from a fresh directory, tagged `setup`. Keep project files and credentials
+   out of that directory. Confirm both packages are private, deny anonymous pulls and grant
+   this repository write access under Manage Actions access. Freeze visibility during releases.
+2. Give a dedicated GitHub account read access to only these two packages. Store its expiring
+   classic token with only `read:packages` in the staging vault as `ghcr-pull`. Use an approved
+   secret transfer, never a command argument or template parameter. Pass only the account login
+   as `registryUsername`. The build uses its own workflow token.
+3. After the [foundation](#restricted-staging-infrastructure) and secret exist, preview
+   `infra/staging-registry.bicep` in incremental mode. Expect just two Key Vault Secrets User
+   grants on `ghcr-pull`. After operator approval, apply and verify the scope and principal
+   of each assignment. The token stays in registry configuration, outside container environment
+   variables. Verify private pulls for both workloads before retiring a rotated token.
 
-1. Dispatch **Release hosted demo** on `main` with the CI run ID. The build pushes only to the
-   `leasebook-demo-runtime-candidate` and `leasebook-demo-migrator-candidate` packages. Keep these
-   packages private. A reviewer inspects the candidates by digest before approving `demo-images`.
-2. Confirm both exact reviewed digests reached `leasebook-demo` and `leasebook-demo-migrator`.
-   Provide clear directions to the corresponding source alongside the public packages and verify
-   the image source and revision labels. For first publication, review the package contents before
-   making either release package public. GitHub's public visibility change is irreversible.
-3. Approve `demo` only after the initial migration and restricted app setup below. The app must have restricted HTTPS
-   ingress, single-revision mode and zero minimum replicas. The manual job must use one replica and
-   completion, zero retries and a timeout of at most 30 minutes. Put the job in the demo resource group with
-   `connectionstrings-migrations` configured as a Key Vault reference on its own managed identity.
-   The app resolves its separate runtime credential. Configure both connections with
-   `SSL Mode=VerifyFull`. The build exercises the exact migrator image's verified-TLS preflight
-   without making a database connection. The workflow checks anonymous pull, starts a single
-   migration, updates the app image after its named execution succeeds, and verifies the ready
-   revision's image digest through Azure.
+### Build and approve
+
+1. Dispatch **Release to staging** from `main` with the numeric CI run ID. Leave `deploy`
+   unchecked for the first installation. Both packages must pass authenticated visibility
+   and anonymous denial checks before either upload. The workflow checks the uploaded
+   manifests by SHA-256 and exercises the migrator TLS guard without contacting a database.
+   If a check fails, inspect both packages before retrying. Keep the deployed digests for
+   cold starts and rollback.
+2. For subsequent deployments, first protect the `staging` GitHub environment with required
+   reviewers and a main-only branch rule. Configure the scoped Azure OIDC trust for this
+   environment, secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and variables
+   `RESOURCE_GROUP`, `APP_NAME`, `MIGRATOR_JOB_NAME`. Set `STAGING_DEPLOYMENT_ENABLED=true` only
+   when the restricted app and job are ready. Request deployment at dispatch.
+3. Before approving, inspect both private digests in the summary, their source revision,
+   contents and [database certificates](#supabase-demo-database). Verify the app has restricted
+   HTTPS ingress, single revision mode and zero minimum replicas. The manual job needs one
+   replica and completion, no retries and a timeout of at most 30 minutes. Both workloads
+   need the GHCR pull reference and separate verified-TLS database connections. After approval,
+   the workflow checks both packages are still private before Azure login and migration.
+   Only confirmed migration success permits the app update. The workflow
+   checks that the ready revision reports the reviewed runtime digest.
 4. Record the migration execution ID, image digests, revision and hosted verification evidence.
    If a migration start or status is ambiguous, inspect that job and its executions before retrying.
    Before rolling back to a prior digest, verify it works with the migrated schema. Ingress changes
    and first exposure follow the operator procedure after restricted verification.
 
-The demo workflow does not create resources, configure GitHub environments, seed the database or
+The staging workflow does not create resources, configure GitHub environments, seed the database or
 change ingress. The provisioning and secure seeding procedures must be reviewed before operator use.
 
-### Restricted demo infrastructure
+### Restricted staging infrastructure
 
-Both entry points target a dedicated resource group in East US 2. Compile and check their
+All three entry points target a dedicated resource group in East US 2. Compile and check their
 release settings locally with `node --test scripts/demo-infra.test.mjs` from the repository root
 (requires Azure CLI with Bicep installed). Provisioning and first migration are operator steps.
 Use incremental deployments. Omitting a resource or a grant on a later apply does not revoke it.
@@ -60,9 +72,9 @@ Use incremental deployments. Omitting a resource or a grant on a later apply doe
 2. Reapply the foundation with `grantDatabaseAccess=true` after both secrets exist. Verify the
    runtime can read only its own connection and use the wrapping key. The migrator can read only
    its own connection. Wait for grant propagation before provisioning workloads.
-3. After image review and publication, verify anonymous pulls of both digests. Supply the
+3. Verify authenticated pulls by digest using the read-only account. Supply the
    64 hexadecimal characters of the approved `migratorDigest` to `infra/demo.bicep`, along with
-   the verified single-hop ingress CIDR in `ingressProxyNetwork`. Omit `runtimeDigest` on the first
+   the registry account login in `registryUsername` and the verified single-hop ingress CIDR in `ingressProxyNetwork`. Omit `runtimeDigest` on the first
    apply. This creates the manual job without starting it. Follow the reviewed bootstrap procedure
    to run and verify that exact execution before creating the first app. Stop on any ambiguous
    outcome. The normal release script requires an existing app, so it cannot bootstrap this step.
@@ -209,8 +221,8 @@ The CLI starts no web server. Never use `seed --org demo` or a development passw
 
 ## Layout
 
-- `demo-foundation.bicep` and `demo.bicep` — resource-group entry points for the
-  [restricted demo](#restricted-demo-infrastructure).
+- `demo-foundation.bicep`, `staging-registry.bicep` and `demo.bicep` — resource-group entry points for the
+  [restricted staging environment](#restricted-staging-infrastructure).
 - `main.bicep` — subscription-scoped entry point: creates the resource group and wires the modules.
 - `modules/` — `monitoring` (Log Analytics + App Insights), `registry` (ACR), `database`
   (PostgreSQL Flexible Server 18), `vault` (Key Vault, RBAC), `storage` (blobs), `network` (VNet,
@@ -251,8 +263,15 @@ LEASEBOOK_PG_ADMIN_PASSWORD=... az deployment sub create \
 
 ## Secrets contract
 
-The table covers `dev` and `prod`. The [restricted demo](#restricted-demo-infrastructure)
-uses its own identities for the same two database settings.
+The [restricted staging environment](#restricted-staging-infrastructure) uses these Key Vault references.
+
+| Secret                         | Consumer                                 | Reference                                                         |
+| ------------------------------ | ---------------------------------------- | ----------------------------------------------------------------- |
+| `connectionstrings-default`    | Runtime only                             | `ConnectionStrings__Default`                                      |
+| `connectionstrings-migrations` | Migration job only                       | `ConnectionStrings__Migrations`                                   |
+| `ghcr-pull`                    | Registry configuration on both workloads | `passwordSecretRef` only, outside container environment variables |
+
+The following table covers `dev` and `prod`.
 
 The app reads configuration from environment variables supplied by Container Apps, each referencing
 a Key Vault secret (resolved via the app's managed identity):

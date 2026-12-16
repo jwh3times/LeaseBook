@@ -36,9 +36,10 @@ maintainer elects public distribution and complete on its deployment acceptance.
 ## 2. Environment model
 
 The Azure PostgreSQL Bicep defines `dev` and `prod`. Staging is deferred (M0.4). The
-[hosted demo release](../../infra/README.md#hosted-demo-release) targets separate infrastructure.
-Its resource-group templates are `infra/demo-foundation.bicep` and `infra/demo.bicep`.
-Keep demo database grants scoped to individual secrets on distinct identities. The first migration
+[staging release](../../infra/README.md#staging-release) targets separate infrastructure.
+Its resource-group templates are `infra/demo-foundation.bicep`, `infra/staging-registry.bicep` and
+`infra/demo.bicep`. Only the read-only GHCR pull secret is shared between identities.
+Keep database grants scoped to individual secrets on distinct identities. The first migration
 precedes app creation. Check the compiled contract with `node --test scripts/demo-infra.test.mjs`.
 
 | Property             | dev                                              | prod                                |
@@ -161,8 +162,8 @@ constitute Flexible Server deployment evidence. Live execution remains operator-
 ## 8. Deploy workflows (OIDC)
 
 The `dev` and `prod` workflows use `azure/login@v3` with OIDC. The
-[hosted demo workflow](../../infra/README.md#hosted-demo-release) has its own publication and
-deployment approvals and requires an existing restricted demo target.
+[staging workflow](../../infra/README.md#staging-release) builds two private images. Deployment
+requires approval through the staging environment and an existing restricted target.
 
 ```yaml
 permissions:

@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living architecture guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-16
 
 This is the canonical public map of the system **as implemented**. It explains how the pieces fit
 together and links the decisions that shaped them without reproducing every invariant. Accepted
@@ -502,8 +502,9 @@ succeed before rolling the app revision. Development keeps a public, firewall-ga
 migrates from the deploy runner. See
 [ADR-027](adr/ADR-027-prod-private-networking-and-migration-job.md).
 
-The [hosted demo release](../infra/README.md#hosted-demo-release) uses an independent Container Apps
-migration job for its dedicated Supabase database. The workflow promotes the reviewed app digest
+The [staging release](../infra/README.md#staging-release) uses two private GHCR images
+([ADR-061](adr/ADR-061-private-staging-images.md)). After approval, the independent Container Apps
+job migrates the dedicated Supabase database. The app takes the reviewed runtime digest only
 after the named migration execution succeeds.
 
 The full stack runs locally through Docker Compose — `./scripts/dev.ps1 app-up` brings up

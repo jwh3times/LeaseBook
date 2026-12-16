@@ -1,8 +1,12 @@
-name: Release hosted demo
+name: Release to staging
 
 on:
   workflow_dispatch:
     inputs:
+      deploy:
+        description: Request staging approval after verification (leave off for first install)
+        type: boolean
+        default: false
       ci_run_id:
         description: Successful push run of CI on main whose commit will be released
         required: true
@@ -12,7 +16,7 @@ permissions: {}
 
 # Keep one migration and rollout in flight, including when a release is waiting for approval.
 concurrency:
-  group: hosted-demo-release
+  group: staging-release
   cancel-in-progress: false
 
 jobs:
@@ -49,28 +53,24 @@ jobs:
           ref: ${{ steps.source.outputs.sha }}
           path: release-source
           persist-credentials: false
-      - name: Build and push private candidates
+      - name: Build and verify private images
         id: build
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          GHCR_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$(git -C release-source rev-parse HEAD)" == "$SOURCE_SHA" ]]
-          owner=${GITHUB_REPOSITORY_OWNER,,}
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          source scripts/staging-packages.sh
+          for package in "${packages[@]}"; do
+            require_private "$package"
+          done
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker buildx create --driver docker-container --use
           for target in runtime migrator; do
-            package="leasebook-demo-$target-candidate"
-            # Ask GHCR itself for anonymous pull access. A new package is private by default.
-            # A recognized denial covers existing private and as-yet nonexistent packages.
-            visibility="$RUNNER_TEMP/$target-visibility.json"
-            status=$(curl --silent --show-error --max-time 30 --output "$visibility" --write-out '%{http_code}' \
-              "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$package:pull")
-            if [[ "$status" != 403 ]] || ! jq -e 'any(.errors[]; .code == "DENIED")' "$visibility" > /dev/null; then
-              echo "::error::GHCR did not explicitly deny anonymous pull access to $package (HTTP $status)."
-              exit 1
-            fi
+            package=${packages[$target]}
+            # The first build can take minutes. Refresh the next destination before use.
+            require_private "$package"
             registry="ghcr.io/$owner/$package"
             metadata="$RUNNER_TEMP/$target-build.json"
             docker buildx build --platform linux/amd64 --target "$target" --provenance=mode=min \
@@ -79,6 +79,20 @@ jobs:
               --tag "$registry:$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
               --metadata-file "$metadata" --push release-source
             digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
+            require_private "$package"
+            # Read the uploaded bytes from GHCR independently of BuildKit's metadata.
+            checksum=$(docker buildx imagetools inspect --raw "$registry@$digest" | sha256sum)
+            if [[ "sha256:${checksum%% *}" != "$digest" ]]; then
+              echo "::error::Candidate manifest digest mismatch for $package."
+              exit 1
+            fi
+            status=$(curl --silent --show-error --max-time 30 --head --output /dev/null --write-out '%{http_code}' \
+              --header 'Accept: application/vnd.oci.image.index.v1+json' \
+              "https://ghcr.io/v2/$owner/$package/manifests/$digest")
+            if [[ "$status" != 401 && "$status" != 403 ]]; then
+              echo "::error::Expected anonymous manifest access denial for $package (HTTP $status)."
+              exit 1
+            fi
             if [[ "$target" == migrator ]]; then
               # Prove the built entrypoint enforces the guard even for a historical CI commit.
               # The sentinel command can succeed only if the check is bypassed. No database is used.
@@ -96,78 +110,38 @@ jobs:
           done
           echo "Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
-  publish:
-    needs: build
-    name: Publish reviewed digests
-    environment: demo-images
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      packages: write
-    outputs:
-      runtime: ${{ steps.publish.outputs.runtime }}
-      migrator: ${{ steps.publish.outputs.migrator }}
-    steps:
-      - name: Copy exactly the reviewed images to the release packages
-        id: publish
-        env:
-          PUBLISH_ENABLED: ${{ vars.DEMO_IMAGE_PUBLICATION_ENABLED }}
-          GHCR_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ needs.build.outputs.sha }}
-          RUNTIME_CANDIDATE: ${{ needs.build.outputs.runtime }}
-          MIGRATOR_CANDIDATE: ${{ needs.build.outputs.migrator }}
-        run: |
-          set -euo pipefail
-          [[ "$PUBLISH_ENABLED" == true ]] || { echo "::error::Configure and enable the protected demo-images environment."; exit 1; }
-          owner=${GITHUB_REPOSITORY_OWNER,,}
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for target in runtime migrator; do
-            if [[ "$target" == runtime ]]; then
-              candidate="$RUNTIME_CANDIDATE"
-              release="ghcr.io/$owner/leasebook-demo"
-            else
-              candidate="$MIGRATOR_CANDIDATE"
-              release="ghcr.io/$owner/leasebook-demo-migrator"
-            fi
-            # A single index copies verbatim. Reject other formats before writing the release tag.
-            docker buildx imagetools inspect --raw "$candidate" | jq -e '
-              .mediaType == "application/vnd.oci.image.index.v1+json" and
-              any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64")
-            ' > /dev/null
-            docker buildx imagetools create --prefer-index=false --tag "$release:$SOURCE_SHA" "$candidate"
-            digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$release:$SOURCE_SHA" |
-              jq -er '.digest')
-            [[ "$digest" == "${candidate##*@}" ]] || { echo "::error::The release digest differs from the reviewed candidate."; exit 1; }
-            echo "$target=$release@$digest" >> "$GITHUB_OUTPUT"
-            echo "- $target: $release@$digest" >> "$GITHUB_STEP_SUMMARY"
-          done
-
   deploy:
-    needs: publish
-    name: Migrate and update the restricted demo
-    environment: demo
+    if: inputs.deploy
+    needs: build
+    name: Migrate and update staging
+    environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
+      packages: read
       id-token: write
     env:
-      RUNTIME_IMAGE: ${{ needs.publish.outputs.runtime }}
-      MIGRATOR_IMAGE: ${{ needs.publish.outputs.migrator }}
+      RUNTIME_IMAGE: ${{ needs.build.outputs.runtime }}
+      MIGRATOR_IMAGE: ${{ needs.build.outputs.migrator }}
     steps:
       - name: Require operator enablement
         env:
-          DEPLOY_ENABLED: ${{ vars.DEMO_DEPLOYMENT_ENABLED }}
+          DEPLOY_ENABLED: ${{ vars.STAGING_DEPLOYMENT_ENABLED }}
         run: |
-          [[ "$DEPLOY_ENABLED" == true ]] || { echo "::error::Configure and enable the protected demo environment."; exit 1; }
+          [[ "$DEPLOY_ENABLED" == true ]] || { echo "::error::Configure and enable the protected staging environment."; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify anonymous pull of both approved digests
+      - name: Recheck private packages after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          docker --config "$RUNNER_TEMP/anonymous-docker" pull --platform linux/amd64 "$RUNTIME_IMAGE"
-          docker --config "$RUNNER_TEMP/anonymous-docker" pull --platform linux/amd64 "$MIGRATOR_IMAGE"
+          source scripts/staging-packages.sh
+          for package in "${packages[@]}"; do
+            require_private "$package"
+          done
       - name: Azure login (OIDC)
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
