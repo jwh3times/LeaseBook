@@ -19,6 +19,13 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.45.3] - 2026-12-15
+
+### Fixed
+
+- Documentation reviews now include the accounting guide when a change affects which user or
+  system process is credited with a journal entry or audit row.
+
 ## [0.45.2] - 2026-12-15
 
 ### Changed
@@ -3525,7 +3532,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.2...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.3...HEAD
+[0.45.3]: https://github.com/jwh3times/LeaseBook/compare/v0.45.2...v0.45.3
 [0.45.2]: https://github.com/jwh3times/LeaseBook/compare/v0.45.1...v0.45.2
 [0.45.1]: https://github.com/jwh3times/LeaseBook/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/jwh3times/LeaseBook/compare/v0.44.0...v0.45.0
