@@ -1,10 +1,12 @@
 # ADR-060: Host the seeded demo on a scale-to-zero app
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by ADR-061)
 - **Date:** 2026-12-15
 - **Deciders:** Jerry Holland
 
 ## Context
+
+[ADR-061](ADR-061-private-staging-images.md) replaces the registry and approval model below.
 
 LeaseBook needs a signed-in, hosted demo that can sit idle between visits. The existing Azure
 Container Registry and PostgreSQL Flexible Server deployment path covers the infrastructure in

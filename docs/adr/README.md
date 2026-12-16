@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living decision index
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-16
 
 An **Architecture Decision Record** captures a single significant or non-obvious engineering
 decision — the context that forced it, the choice made, and the consequences accepted — so it can be
@@ -84,7 +84,8 @@ form, write it, and add a row to the index below. When a decision is replaced, m
 | [057](ADR-057-changelog-section-per-merge.md)                        | Give every merge its own changelog section                                      | Superseded by ADR-058                           | 2026-11-03 |
 | [058](ADR-058-stamp-changelog-on-tag.md)                             | Stamp each merge's changelog section after it lands                             | Accepted                                        | 2026-11-20 |
 | [059](ADR-059-refund-check-printability.md)                          | Prove refund checks are printable before issuance commits                       | Accepted                                        | 2026-11-29 |
-| [060](ADR-060-hosted-demo-deployment.md)                             | Host the seeded demo on a scale-to-zero app                                     | Accepted                                        | 2026-12-15 |
+| [060](ADR-060-hosted-demo-deployment.md)                             | Host the seeded demo on a scale-to-zero app                                     | Accepted (amended by ADR-061)                   | 2026-12-15 |
+| [061](ADR-061-private-staging-images.md)                             | Deploy two private images to staging                                            | Accepted                                        | 2026-12-16 |
 
 ## Status legend
 

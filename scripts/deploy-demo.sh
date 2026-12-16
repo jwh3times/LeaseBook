@@ -6,18 +6,17 @@ fail() {
   exit 1
 }
 
-: "${RESOURCE_GROUP:?Set the demo resource group}"
-: "${APP_NAME:?Set the demo app name}"
-: "${MIGRATOR_JOB_NAME:?Set the demo migration job name}"
+: "${RESOURCE_GROUP:?Set the staging resource group}"
+: "${APP_NAME:?Set the staging app name}"
+: "${MIGRATOR_JOB_NAME:?Set the staging migration job name}"
 : "${RUNTIME_IMAGE:?Set the reviewed runtime image}"
 : "${MIGRATOR_IMAGE:?Set the reviewed migrator image}"
 
-registry_pattern='^ghcr\.io/[a-z0-9][a-z0-9-]*/'
+registry_pattern='^ghcr\.io/jwh3times/'
 digest_pattern='@sha256:[a-f0-9]{64}$'
-if [[ ! "$RUNTIME_IMAGE" =~ ${registry_pattern}leasebook-demo${digest_pattern} ||
-      ! "$MIGRATOR_IMAGE" =~ ${registry_pattern}leasebook-demo-migrator${digest_pattern} ||
-      "${RUNTIME_IMAGE%/*}" != "${MIGRATOR_IMAGE%/*}" ]]; then
-  fail "The release requires both digest-pinned GHCR demo images from the same owner."
+if [[ ! "$RUNTIME_IMAGE" =~ ${registry_pattern}leasebook${digest_pattern} ||
+      ! "$MIGRATOR_IMAGE" =~ ${registry_pattern}leasebook-migrator${digest_pattern} ]]; then
+  fail "The release requires both digest-pinned GHCR staging images from the release owner."
 fi
 
 migration_wait=${MIGRATION_WAIT_SECONDS:-2100}
@@ -30,8 +29,9 @@ if [[ ! "$revision_wait" =~ ^[1-9][0-9]{0,2}$ ]] || (( revision_wait > 300 )); t
 fi
 
 # The initial release must use a preprovisioned, restricted app. Only its image is updated below.
+registry_query="length(properties.configuration.registries[?server == 'ghcr.io' && passwordSecretRef == 'ghcr-pull'] || \`[]\`) == \`1\`"
 app_query="properties.template.scale.minReplicas == \`0\` && "
-app_query+="properties.configuration.activeRevisionsMode == 'Single' && "
+app_query+="$registry_query && properties.configuration.activeRevisionsMode == 'Single' && "
 app_query+="properties.configuration.ingress.allowInsecure == \`false\` && "
 app_query+="(properties.configuration.ingress.external == \`false\` || "
 app_query+="(length(properties.configuration.ingress.ipSecurityRestrictions || \`[]\`) > \`0\` && "
@@ -39,10 +39,10 @@ app_query+="length(properties.configuration.ingress.ipSecurityRestrictions[?acti
 app_query+="ipAddressRange == '0.0.0.0/0' || ipAddressRange == '::/0']) == \`0\`))"
 if ! restricted=$(timeout 90s az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
   --query "$app_query" -o tsv --only-show-errors) || [[ "${restricted,,}" != true ]]; then
-  fail "Expected a restricted HTTPS demo app in single-revision mode with zero minimum replicas."
+  fail "Expected a restricted HTTPS staging app with private GHCR access, single-revision mode and zero minimum replicas."
 fi
 
-job_query="properties.configuration.triggerType == 'Manual' && "
+job_query="$registry_query && properties.configuration.triggerType == 'Manual' && "
 job_query+="properties.configuration.replicaRetryLimit == \`0\` && "
 job_query+="properties.configuration.manualTriggerConfig.parallelism == \`1\` && "
 job_query+="properties.configuration.manualTriggerConfig.replicaCompletionCount == \`1\` && "
@@ -50,7 +50,7 @@ job_query+="properties.configuration.replicaTimeout > \`0\` && properties.config
 if ! job_ready=$(timeout 90s az containerapp job show --name "$MIGRATOR_JOB_NAME" \
   --resource-group "$RESOURCE_GROUP" --query "$job_query" -o tsv --only-show-errors) ||
   [[ "${job_ready,,}" != true ]]; then
-  fail "Expected a single-attempt manual migration job with one replica and a bounded timeout."
+  fail "Expected a single-attempt manual migration job with private GHCR access, one replica and a bounded timeout."
 fi
 
 active_query="[?properties.status != 'Succeeded' && properties.status != 'Failed' && "
@@ -125,7 +125,7 @@ while (( SECONDS < deadline )); do
       [[ "$image" != "$RUNTIME_IMAGE" ]]; then
       fail "The ready revision $revision does not report the selected runtime digest. Inspect the app before retrying."
     fi
-    printf 'Ready demo revision: %s\n' "$revision"
+    printf 'Ready staging revision: %s\n' "$revision"
     exit 0
   fi
   remaining=$((deadline - SECONDS))
@@ -134,4 +134,4 @@ while (( SECONDS < deadline )); do
   fi
 done
 
-fail "The demo revision $revision did not become ready. Inspect the app before retrying."
+fail "The staging revision $revision did not become ready. Inspect the app before retrying."

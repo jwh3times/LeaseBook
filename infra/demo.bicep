@@ -3,6 +3,18 @@ import { storageName } from 'modules/storage.bicep'
 var location = 'eastus2'
 var prefix = 'lb-demo'
 
+@description('GitHub username of the read-only registry account. Store its token in Key Vault.')
+@minLength(1)
+param registryUsername string
+
+var registries = [
+  {
+    server: 'ghcr.io'
+    username: registryUsername
+    passwordSecretRef: 'ghcr-pull'
+  }
+]
+
 @description('Omit until the first migration succeeds. Use reviewed SHA-256 hex without its prefix.')
 @minLength(64)
 @maxLength(64)
@@ -45,11 +57,17 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (runtimeDigest != nul
     workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
+      registries: registries
       secrets: [
         {
           name: 'connectionstrings-default'
           identity: runtime.id
           keyVaultUrl: '${vault.properties.vaultUri}secrets/connectionstrings-default'
+        }
+        {
+          name: 'ghcr-pull'
+          identity: runtime.id
+          keyVaultUrl: '${vault.properties.vaultUri}secrets/ghcr-pull'
         }
       ]
       ingress: {
@@ -63,7 +81,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (runtimeDigest != nul
       containers: [
         {
           name: 'web'
-          image: 'ghcr.io/jwh3times/leasebook-demo@sha256:${runtimeDigest}'
+          image: 'ghcr.io/jwh3times/leasebook@sha256:${runtimeDigest}'
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
             { name: 'AllowedHosts', value: '${appName}.internal.${environment.properties.defaultDomain}' }
@@ -109,6 +127,7 @@ resource job 'Microsoft.App/jobs@2024-03-01' = {
     workloadProfileName: 'Consumption'
     configuration: {
       triggerType: 'Manual'
+      registries: registries
       replicaTimeout: 1800
       replicaRetryLimit: 0
       manualTriggerConfig: {
@@ -121,13 +140,18 @@ resource job 'Microsoft.App/jobs@2024-03-01' = {
           identity: migrator.id
           keyVaultUrl: '${vault.properties.vaultUri}secrets/connectionstrings-migrations'
         }
+        {
+          name: 'ghcr-pull'
+          identity: migrator.id
+          keyVaultUrl: '${vault.properties.vaultUri}secrets/ghcr-pull'
+        }
       ]
     }
     template: {
       containers: [
         {
           name: 'migrate'
-          image: 'ghcr.io/jwh3times/leasebook-demo-migrator@sha256:${migratorDigest}'
+          image: 'ghcr.io/jwh3times/leasebook-migrator@sha256:${migratorDigest}'
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
