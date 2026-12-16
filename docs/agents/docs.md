@@ -69,9 +69,12 @@ is recreated.
   adapter, cross-module boundary, background job or runtime shape changes
   (`src/LeaseBook.Modules.*/`, `src/LeaseBook.Web/`, `infra/`).
 - `docs/blueprint.md` — the historical pre-M0 baseline that accepted ADRs supersede. `frozen`.
-- `docs/accounting.md` — double-entry model, dual basis, trust equation, business-event catalog.
+- `docs/accounting.md` — double-entry model, dual basis, trust equation, business-event catalog,
+  actor attribution.
   **When:** a business event or posting template is added or changed
-  (`src/LeaseBook.Modules.Accounting/Features/Posting/`), or an account class changes.
+  (`src/LeaseBook.Modules.Accounting/Features/Posting/`), an account class changes, or the rules
+  for attributing journal entries or audit rows to a user or system process change
+  (`Actor`, `OrgScopedExecutor`, or the actor a seeder or background job uses).
 - `docs/perf.md` — read-path p95 method and recorded numbers. **When:** `perf-probe`, the load
   fixture or a measured read path changes; numbers only from a new measured run.
 - `docs/testing/coverage.md` — coverage method, commands, dated baseline. **When:**
