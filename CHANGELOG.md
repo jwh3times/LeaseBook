@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.45.5] - 2026-12-16
+
+### Changed
+
+- build(deps): Bump `jsdom` from `31.2.0` to `31.3.0` in `/web` in the npm-minor-and-patch group (#968)
+
 ## [0.45.4] - 2026-12-16
 
 ### Fixed
@@ -3540,7 +3546,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.4...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.45.5...HEAD
+[0.45.5]: https://github.com/jwh3times/LeaseBook/compare/v0.45.4...v0.45.5
 [0.45.4]: https://github.com/jwh3times/LeaseBook/compare/v0.45.3...v0.45.4
 [0.45.3]: https://github.com/jwh3times/LeaseBook/compare/v0.45.2...v0.45.3
 [0.45.2]: https://github.com/jwh3times/LeaseBook/compare/v0.45.1...v0.45.2
