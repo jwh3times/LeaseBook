@@ -445,8 +445,10 @@ Only after mailbox verification and separate approval, `OPEN=yes` exposes direct
 enables the form with the `INBOX` queue producer, `Limit` Durable Object, Turnstile `SITE_KEY`
 and server-only `SECRET`. Remove the queue binding to keep only direct contact available.
 Per IP, `CHALLENGE_AFTER` defaults to 3 attempts and `MAX_ATTEMPTS` to 20 in ten minutes.
-`MAX_PER_EMAIL` defaults to 3 distinct requests per hour. The queue consumer must deduplicate
-by reference if a send succeeds but its confirmation is lost. Never log submission bodies.
+`MAX_PER_EMAIL` defaults to 3 distinct requests per address. Each request reserves its own slot
+for `EMAIL_WINDOW_MS` (one hour by default). Within that window, an identical retry reuses the
+reference. The queue consumer must deduplicate by reference if a send succeeds but its
+confirmation is lost. Never log submission bodies.
 
 Use only screenshots from disposable synthetic books in `web/site/public/screens/`. Review each
 capture for development overlays and sensitive information before replacing an image.
