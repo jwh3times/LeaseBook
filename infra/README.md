@@ -99,6 +99,32 @@ copy again after restart and after scale-to-zero. Compare SHA-256 hashes and ver
 same artifact from a fresh replica. Confirm the migrator has no Blob grant and the runtime has no
 access to `documents`. Keep ingress restricted until the live checks pass.
 
+### Adding a second demo hostname
+
+The restricted bootstrap template cannot restore a public binding. Do not reapply it for a
+hostname change. Keep automatic rollout disabled. Rehearse with a disposable database first.
+Every live step requires separate operator approval.
+
+1. Save a timestamped, access-controlled snapshot of the serving revision and traffic weights,
+   both immutable image digests, ingress visibility and rules, TLS bindings and certificate IDs,
+   exact allowed hosts, verified proxy peers and hop limit. Include DNS targets, TTLs, proxy flags,
+   ownership records, redirects, DNSSEC and mail records. Record identities, database and storage
+   references, key wrapping and both read-only CA mounts. Omit credentials and cookie values.
+   Compare with the accepted deployment record and stop on unexplained drift.
+2. Keep the apex serving. Verify control of the new name and prepare its managed certificate and
+   DNS-only route to the same ingress. Preserve the existing binding and HTTPS enforcement.
+   Add the new exact hostname to the captured semicolon-separated `AllowedHosts` list. For example,
+   `example.com;demo.example.com` admits those two names. Keep required probe hosts. Do not widen
+   proxy trust or accept a forwarded host. Reject a preview that changes unrelated settings.
+3. Verify the certificate and HTTPS readiness on both names, a fresh MFA login on each, and
+   isolation of sessions and pending sign-ins. Check the same organization and stored statement
+   digest. Confirm an unknown host fails and only measured ingress peers supply client addresses.
+   Keep the apex route until independent acceptance. Do not redirect sensitive links.
+4. On failure restore the captured routing and TLS bindings, allow for DNS caches, then restore
+   the original host list and traffic assignment. Confirm apex readiness and sign-in again,
+   compare the statement digest and recheck mail, DNSSEC and redirects. Retire only the new
+   records and binding. Do not reseed, migrate or replace the database, keyring or artifact store.
+
 ### Supabase demo database
 
 **Local replay.** From the repository root with Docker, OpenSSL, Node and the .NET SDK available

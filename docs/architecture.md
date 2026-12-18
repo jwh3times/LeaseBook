@@ -305,7 +305,10 @@ is in [SECURITY.md](../SECURITY.md).
 
 The account-security page remains reachable before required MFA enrollment and supports authenticator
 setup, one-time recovery-code display, and password changes. Recovery-code sign-in follows password
-verification. Identity security stamps are checked on every authenticated request, so enrollment,
+verification. The application and pending MFA cookies are host-only. Their protected tickets
+also carry the sign-in hostname. A different hostname or a ticket issued before host binding
+requires fresh sign-in, even when both hosts use the same Data Protection keys.
+Identity security stamps are checked on every authenticated request, so enrollment,
 password changes, operator resets, and signing out revoke older sessions promptly; the stamp is
 per-user, so signing out ends that account's sessions on every device rather than only the browser in
 front of the operator. A sign-in also carries an absolute twelve-hour ceiling, measured from sign-in

@@ -104,6 +104,9 @@ public static class AuthServiceCollectionExtensions
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .Configure<TimeProvider>((options, clock) => options.TimeProvider = clock);
 
+        services.ConfigureApplicationCookie(BindTicketToHost);
+        services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, BindTicketToHost);
+
         services.AddAntiforgery(options =>
         {
             options.HeaderName = "X-XSRF-TOKEN";
@@ -143,6 +146,32 @@ public static class AuthServiceCollectionExtensions
                 .RequireAuthenticatedUser());
 
         return services;
+    }
+
+    // Host-only delivery is a browser rule. Both ingress names share a keyring, so also
+    // bind the protected ticket to the original Host, preserving the existing Identity events.
+    private static void BindTicketToHost(CookieAuthenticationOptions options)
+    {
+        const string key = ".LeaseBook.SignInHost";
+        var signingIn = options.Events.OnSigningIn;
+        var validate = options.Events.OnValidatePrincipal;
+        options.Events.OnSigningIn = context =>
+        {
+            context.Properties.Items[key] = context.Request.Host.Host;
+            return signingIn(context);
+        };
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            context.Properties.Items.TryGetValue(key, out var host);
+            if (!string.Equals(host, context.Request.Host.Host, StringComparison.OrdinalIgnoreCase))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(context.Scheme.Name);
+                return;
+            }
+
+            await validate(context);
+        };
     }
 
     private static Func<RedirectContext<CookieAuthenticationOptions>, Task> ApiAwareStatus(int statusCode) =>
