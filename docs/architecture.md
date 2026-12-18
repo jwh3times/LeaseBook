@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living architecture guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-16
+- **Last reviewed:** 2026-12-18
 
 This is the canonical public map of the system **as implemented**. It explains how the pieces fit
 together and links the decisions that shaped them without reproducing every invariant. Accepted
@@ -307,7 +307,9 @@ The account-security page remains reachable before required MFA enrollment and s
 setup, one-time recovery-code display, and password changes. Recovery-code sign-in follows password
 verification. The application and pending MFA cookies are host-only. Their protected tickets
 also carry the sign-in hostname. A different hostname or a ticket issued before host binding
-requires fresh sign-in, even when both hosts use the same Data Protection keys.
+requires fresh sign-in, even when both hosts use the same Data Protection keys. The pending MFA
+scheme now configures ticket events while retaining the framework cookie builder defaults.
+The pipeline still enforces the Secure flag as described in ADR-041.
 Identity security stamps are checked on every authenticated request, so enrollment,
 password changes, operator resets, and signing out revoke older sessions promptly; the stamp is
 per-user, so signing out ends that account's sessions on every device rather than only the browser in

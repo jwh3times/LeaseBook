@@ -200,7 +200,7 @@ public sealed class CookieSecurePolicyTests(PostgresFixture fixture)
     }
 
     [Fact]
-    public async Task Demo_hostname_transition_requires_fresh_sign_in_and_preserves_the_original_books()
+    public async Task Demo_hostname_transition_requires_fresh_sign_in_for_the_same_organization()
     {
         var ct = TestContext.Current.CancellationToken;
         var email = await CreateStaffUserAsync("transition", ct);
@@ -227,6 +227,7 @@ public sealed class CookieSecurePolicyTests(PostgresFixture fixture)
         using var restored = Host("example.com");
         using var client = restored.CreateDefaultClient(apex);
         (await Profile(client, first, HttpStatusCode.OK))!.OrgId.ShouldBe(profile.OrgId);
+        await Profile(client, second, HttpStatusCode.Unauthorized);
         (await client.GetAsync(new Uri(demo, "/api/health"), ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         WebApplicationFactory<Program> Host(string hosts) => fixture.Api.WithWebHostBuilder(builder => builder

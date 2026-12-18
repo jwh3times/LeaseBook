@@ -1,8 +1,9 @@
 # Infrastructure (Bicep)
 
-Azure infrastructure for `dev`, `prod` and the restricted staging environment. LeaseBook is not publicly deployed. Deployment
-work is deferred to public distribution under the consolidated deployment handoff; local checks
-such as `az bicep build` do not constitute deployment acceptance.
+Azure infrastructure for `dev`, `prod` and restricted demo bootstrap. The hosted synthetic demo
+has a separate public ingress configuration. Customer deployment remains subject to the
+consolidated deployment handoff. Local checks such as `az bicep build` do not constitute
+deployment acceptance.
 
 ## Staging release
 
@@ -111,17 +112,22 @@ Every live step requires separate operator approval.
    ownership records, redirects, DNSSEC and mail records. Record identities, database and storage
    references, key wrapping and both read-only CA mounts. Omit credentials and cookie values.
    Compare with the accepted deployment record and stop on unexplained drift.
-2. Keep the apex serving. Verify control of the new name and prepare its managed certificate and
+2. First deploy and verify hostname-bound sign-in on the apex alone through the approved release
+   process. Expect one fresh sign-in for older sessions. Capture this verified revision and its
+   traffic assignment as the rollback target. An older build sharing the keyring ignores the
+   hostname on a copied ticket. Exclude such builds from both overlap and rollback.
+3. Keep the apex serving. Verify control of the new name and prepare its managed certificate and
    DNS-only route to the same ingress. Preserve the existing binding and HTTPS enforcement.
    Add the new exact hostname to the captured semicolon-separated `AllowedHosts` list. For example,
    `example.com;demo.example.com` admits those two names. Keep required probe hosts. Do not widen
    proxy trust or accept a forwarded host. Reject a preview that changes unrelated settings.
-3. Verify the certificate and HTTPS readiness on both names, a fresh MFA login on each, and
+4. Verify the certificate and HTTPS readiness on both names, a fresh MFA login on each, and
    isolation of sessions and pending sign-ins. Check the same organization and stored statement
    digest. Confirm an unknown host fails and only measured ingress peers supply client addresses.
    Keep the apex route until independent acceptance. Do not redirect sensitive links.
-4. On failure restore the captured routing and TLS bindings, allow for DNS caches, then restore
-   the original host list and traffic assignment. Confirm apex readiness and sign-in again,
+5. On failure restore the captured routing and TLS bindings, allow for DNS caches, then restore
+   the original host list on the hostname-bound revision from step 2. Confirm apex readiness,
+   fresh sign-in and rejection of a copied second-host session again,
    compare the statement digest and recheck mail, DNSSEC and redirects. Retire only the new
    records and binding. Do not reseed, migrate or replace the database, keyring or artifact store.
 
