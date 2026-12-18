@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { expect, test, type Page } from '@playwright/test';
 
 async function restrictToPreview(page: Page, baseURL: string | undefined) {
@@ -7,7 +8,7 @@ async function restrictToPreview(page: Page, baseURL: string | undefined) {
     const url = new URL(route.request().url());
     if (
       url.origin === baseURL &&
-      ['document', 'image', 'stylesheet', 'font'].includes(route.request().resourceType())
+      ['document', 'image', 'stylesheet', 'font', 'script'].includes(route.request().resourceType())
     ) {
       return route.continue();
     }
@@ -41,10 +42,79 @@ test('a visitor can explore the static preview with customer hosting offline', a
     'href',
     'https://demo.leasebook.io/',
   );
-  await expect(page.locator('form, input, iframe, a[href^="mailto:"]')).toHaveCount(0);
-  await expect(page.locator('#contact')).not.toContainText('@');
+  await expect(page.locator('form, input, iframe')).toHaveCount(0);
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+  expect(await page.content()).not.toContain('hello@leasebook.io');
   await expect(page.locator('#contact')).toContainText('Inquiries are closed');
   expect(unexpected).toEqual([]);
+});
+
+test('a failed request keeps the form accessible for retry and direct contact', async ({
+  page,
+  baseURL,
+}) => {
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      scriptPath: 'site/worker.mjs',
+      compatibilityDate: '2026-06-01',
+      durableObjects: { Limit: 'Limit' },
+      queueProducers: ['INBOX'],
+      bindings: { OPEN: 'yes', SITE_KEY: 'test', SECRET: 'secret' },
+      serviceBindings: {
+        ASSETS: async (request) => {
+          const asset = await fetch(baseURL + new URL(request.url).pathname);
+          return new Response(asset.body, {
+            headers: { 'Content-Type': asset.headers.get('content-type')! },
+          });
+        },
+      },
+    }),
+  );
+  try {
+    await page.setViewportSize({ width: 375, height: 820 });
+    await page.goto(String(await mf.ready) + '#contact');
+    await expect(page.getByLabel('Business email')).toBeVisible();
+    await page.getByLabel('Name', { exact: true }).fill('Sam');
+    await page.getByLabel('Business email').fill('sam@example.org');
+    await page.getByLabel('Company').fill('Example');
+    await page.getByLabel('Approximate managed units').selectOption('Unsure');
+    await expect(page.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
+      'href',
+      '#privacy',
+    );
+    await page.route('**/api/walkthrough', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.getByRole('status')).toBeFocused();
+    await expect(page.getByRole('status')).toContainText('couldn’t confirm');
+    await expect(page.getByLabel('Business email')).toHaveValue('sam@example.org');
+    await expect(page.getByRole('link', { name: 'hello@leasebook.io' })).toHaveAttribute(
+      'href',
+      'mailto:hello@leasebook.io',
+    );
+    expect(
+      (await new AxeBuilder({ page }).include('#contact').withTags(['wcag2a', 'wcag2aa']).analyze())
+        .violations,
+    ).toEqual([]);
+    await page.clock.install();
+    await page.route(
+      '**/api/walkthrough',
+      (route) => route.fulfill({ status: 403, json: { siteKey: 'test' } }),
+      { times: 1 },
+    );
+    await page.route('https://challenges.cloudflare.com/**', () => {});
+    const challenge = page.waitForRequest('https://challenges.cloudflare.com/**');
+    await page.getByRole('button', { name: 'Try again' }).press('Enter');
+    await challenge;
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    await expect(page.getByLabel('Business email')).toHaveValue('sam@example.org');
+    await page.getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(page.getByRole('status')).toContainText('Reference');
+    await expect(page.getByRole('form')).toBeHidden();
+  } finally {
+    await mf.dispose();
+  }
 });
 
 for (const width of [375, 1440]) {
