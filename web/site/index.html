@@ -8,6 +8,7 @@
     <title>LeaseBook | Property management for North Carolina</title>
     <link rel="icon" href="/mark.png" />
     <link rel="stylesheet" href="./site.css" />
+    <script type="module" src="./contact.ts"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -237,16 +238,70 @@
       </section>
       <section id="contact">
         <h2>Request a walkthrough</h2>
-        <p>
-          Inquiries are closed during this preview. Until personal walkthroughs open,
-          <a href="#features">take the self-guided tour</a> with sample records.
-        </p>
+        <div>
+          <p id="closed">
+            Inquiries are closed during this preview. Until personal walkthroughs open,
+            <a href="#features">take the self-guided tour</a> with sample records.
+          </p>
+          <template id="request">
+            <form aria-label="Personal walkthrough" method="post">
+              <label>Name<input required name="name" autocomplete="name" maxlength="254" /></label>
+              <label
+                >Business email<input
+                  required
+                  type="email"
+                  name="email"
+                  autocomplete="email"
+                  maxlength="254"
+              /></label>
+              <label
+                >Company<input required name="company" autocomplete="organization" maxlength="254"
+              /></label>
+              <label
+                >Approximate managed units<select required name="units">
+                  <option value="">Select a range</option>
+                  <option>Just getting started</option>
+                  <option>1–50</option>
+                  <option>51–150</option>
+                  <option>151–300</option>
+                  <option>301+</option>
+                  <option>Unsure</option>
+                </select></label
+              >
+              <label
+                >Message (optional, up to 2,000 characters)<textarea
+                  name="message"
+                  rows="4"
+                  maxlength="2000"
+                ></textarea>
+              </label>
+              <label hidden
+                >Leave blank<input name="website" tabindex="-1" autocomplete="off"
+              /></label>
+              <p>
+                We'll use your information to respond to your inquiry and arrange a walkthrough.
+                Please don't include tenant records, banking information or other sensitive
+                financial details. See our <a href="#privacy">Privacy Policy</a> for more
+                information.
+              </p>
+              <div id="challenge"></div>
+              <button>Send request</button>
+            </form>
+            <p role="status" tabindex="-1"></p>
+          </template>
+          <p hidden id="direct">
+            Email us directly at <a href="mailto:hello@leasebook.io">hello@leasebook.io</a>.
+          </p>
+        </div>
       </section>
       <section id="privacy">
         <h2>Privacy</h2>
         <p>
-          This preview has no inquiry form or tracking scripts. The screenshots use synthetic
-          records. Demo sign-in takes you to a separate site.
+          A walkthrough request creates no account, trial, beta enrollment or marketing
+          subscription. We use Cloudflare Turnstile to check suspicious requests. We keep inquiries
+          that don't lead to a customer relationship for 12 months after the last meaningful
+          contact. Email us to request deletion. The screenshots use synthetic records. Demo sign-in
+          takes you to a separate site.
         </p>
       </section>
       <section id="terms">

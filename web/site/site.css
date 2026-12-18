@@ -215,6 +215,30 @@ details img {
 #contact {
   color: var(--accent-strong);
 }
+#contact form {
+  max-width: 36rem;
+  color: var(--text);
+}
+#contact label {
+  font-weight: 600;
+}
+#contact :is(input, select, textarea, button) {
+  display: block;
+  font: inherit;
+  padding: 0.6rem 0.8rem;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  width: 100%;
+  margin: 0.3rem 0 1rem;
+}
+#contact button {
+  color: var(--accent-fg);
+  background: var(--accent-strong);
+  font-weight: 600;
+  cursor: pointer;
+}
 #privacy h2,
 #terms h2 {
   font-size: 1.45rem;

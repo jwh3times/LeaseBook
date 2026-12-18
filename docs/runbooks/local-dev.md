@@ -436,6 +436,18 @@ application, database, credentials and mail service are unnecessary. The build d
 With Playwright Chromium installed, stop any preview on port `4373` before running
 `npm run site:test`. The test command builds and serves the preview itself.
 It checks navigation at phone and desktop widths and rejects unexpected network requests.
+The static preview keeps inquiries closed. The same test command runs the website Worker in
+a local Cloudflare runtime with synthetic requests, a queue and simulated failures. It exercises the enabled
+form without publishing, sending mail or calling a live challenge service.
+
+The Worker entry point is `web/site/worker.mjs`. It must run before static assets (`ASSETS`).
+Only after mailbox verification and separate approval, `OPEN=yes` exposes direct email and
+enables the form with the `INBOX` queue producer, `Limit` Durable Object, Turnstile `SITE_KEY`
+and server-only `SECRET`. Remove the queue binding to keep only direct contact available.
+Per IP, `CHALLENGE_AFTER` defaults to 3 attempts and `MAX_ATTEMPTS` to 20 in ten minutes.
+`MAX_PER_EMAIL` defaults to 3 distinct requests per hour. The queue consumer must deduplicate
+by reference if a send succeeds but its confirmation is lost. Never log submission bodies.
+
 Use only screenshots from disposable synthetic books in `web/site/public/screens/`. Review each
 capture for development overlays and sensitive information before replacing an image.
 
