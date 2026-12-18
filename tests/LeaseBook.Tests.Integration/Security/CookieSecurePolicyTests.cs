@@ -174,7 +174,7 @@ public sealed class CookieSecurePolicyTests(PostgresFixture fixture)
 
         IsSecure(SetCookie(response, "Identity.TwoFactorUserId")).ShouldBeTrue(
             "the partial-login cookie identifies a user mid-sign-in and must carry Secure outside " +
-            "Development. Nothing configures this scheme's cookie, so it inherits the framework " +
+            "Development. Nothing configures this scheme's Secure flag, so it inherits the framework " +
             "default unless a pipeline-level policy covers it: " +
             SetCookie(response, "Identity.TwoFactorUserId"));
     }
@@ -197,6 +197,115 @@ public sealed class CookieSecurePolicyTests(PostgresFixture fixture)
             .UseSetting("Jobs:Enabled", "false"));
         factory.Services.GetRequiredService<IHostEnvironment>().EnvironmentName.ShouldBe(environment);
         return factory;
+    }
+
+    [Fact]
+    public async Task Demo_hostname_transition_requires_fresh_sign_in_for_the_same_organization()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var email = await CreateStaffUserAsync("transition", ct);
+        var apex = new Uri("https://example.com");
+        var demo = new Uri("https://demo.example.com");
+        using var overlap = Host("example.com;demo.example.com");
+        using var original = overlap.CreateDefaultClient(apex);
+        using var added = overlap.CreateDefaultClient(demo);
+
+        // Development and production both use the same forwarding middleware. Check the
+        // effective connection after one trusted hop and after an untrusted peer.
+        await CheckPeer("192.0.2.1", "198.51.100.7", "https");
+        await CheckPeer("192.0.2.2", "192.0.2.2", "http");
+
+        var first = await LoginCookie(original);
+        var profile = await Profile(original, first, HttpStatusCode.OK);
+        await Profile(added, first, HttpStatusCode.Unauthorized);
+        var second = await LoginCookie(added);
+        (await Profile(added, second, HttpStatusCode.OK))!.OrgId.ShouldBe(profile!.OrgId);
+        await Profile(original, second, HttpStatusCode.Unauthorized);
+        (await added.GetAsync("https://other.example.com/api/health", ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // Roll back the host list against the same database and persisted keyring.
+        using var restored = Host("example.com");
+        using var client = restored.CreateDefaultClient(apex);
+        (await Profile(client, first, HttpStatusCode.OK))!.OrgId.ShouldBe(profile.OrgId);
+        await Profile(client, second, HttpStatusCode.Unauthorized);
+        (await client.GetAsync(new Uri(demo, "/api/health"), ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        WebApplicationFactory<Program> Host(string hosts) => fixture.Api.WithWebHostBuilder(builder => builder
+            .UseEnvironment("Production")
+            .UseSetting("Jobs:Enabled", "false")
+            .UseSetting("ForwardedHeaders:Enabled", "true")
+            .UseSetting("ForwardedHeaders:KnownProxies:0", "192.0.2.1")
+            .UseSetting("AllowedHosts", hosts));
+
+        async Task CheckPeer(string peer, string expectedAddress, string expectedScheme)
+        {
+            var result = await overlap.Server.SendAsync(context =>
+            {
+                context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+                context.Request.Method = "GET";
+                context.Request.Scheme = "http";
+                context.Request.Host = new HostString(demo.Host);
+                context.Request.Path = "/api/health";
+                context.Request.Headers["X-Forwarded-For"] = "198.51.100.7";
+                context.Request.Headers["X-Forwarded-Proto"] = "https";
+                context.Request.Headers["X-Forwarded-Host"] = "other.example.com";
+            }, ct);
+            result.Response.StatusCode.ShouldBe(200);
+            result.Request.Host.Host.ShouldBe(demo.Host);
+            result.Request.Scheme.ShouldBe(expectedScheme);
+            result.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(expectedAddress));
+        }
+
+        async Task<string> LoginCookie(HttpClient target)
+        {
+            using var login = await SignInAsync(target, email, ct);
+            login.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var cookie = SetCookie(login, "LeaseBook.Auth");
+            IsSecure(cookie).ShouldBeTrue();
+            cookie.ShouldNotContain("domain=", Case.Insensitive);
+            return cookie.Split(';')[0];
+        }
+
+        async Task<MeResponse?> Profile(HttpClient target, string cookie, HttpStatusCode expected)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+            request.Headers.Add("Cookie", cookie);
+            using var response = await target.SendAsync(request, ct);
+            response.StatusCode.ShouldBe(expected);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MeResponse>(ct) : null;
+        }
+    }
+
+    [Fact]
+    public async Task Pending_MFA_requires_the_password_step_on_the_same_host()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var email = await CreateStaffUserAsync("pending", ct);
+        using var enrollment = fixture.Api.CreateClient();
+        await enrollment.PrimeCsrfAsync(ct);
+        (await AuthTestSupport.LoginAsync(enrollment, email, ct)).Status.ShouldBe(LoginStatus.Ok);
+        await enrollment.PrimeCsrfAsync(ct);
+        var secret = await AuthTestSupport.EnrollMfaAsync(enrollment, ct);
+
+        using var factory = fixture.Api.WithWebHostBuilder(builder => builder
+            .UseSetting("AllowedHosts", "example.com;demo.example.com"));
+        using var original = factory.CreateClient(new() { BaseAddress = new Uri("https://example.com") });
+        using var added = factory.CreateClient(new() { BaseAddress = new Uri("https://demo.example.com") });
+        await original.PrimeCsrfAsync(ct);
+        using var login = await original.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest(email, AuthTestSupport.DefaultPassword), ct);
+        var challenge = await login.Content.ReadFromJsonAsync<LoginResponse>(ct);
+        challenge!.Status.ShouldBe(LoginStatus.MfaRequired);
+        var cookie = SetCookie(login, "Identity.TwoFactorUserId");
+        cookie.ShouldNotContain("domain=", Case.Insensitive);
+        await added.PrimeCsrfAsync(ct);
+        added.DefaultRequestHeaders.Add("Cookie", cookie.Split(';')[0]);
+        var code = new MfaRequest(challenge.MfaToken!, AuthTestSupport.ComputeTotp(secret));
+        using var replay = await added.PostAsJsonAsync("/api/auth/mfa", code, ct);
+        replay.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await replay.Content.ReadAsStringAsync(ct)).ShouldContain("mfa_session_expired");
+        using var valid = await original.PostAsJsonAsync("/api/auth/mfa", code, ct);
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     private async Task<string> CreateStaffUserAsync(string prefix, CancellationToken ct)

@@ -1,8 +1,9 @@
 # Infrastructure (Bicep)
 
-Azure infrastructure for `dev`, `prod` and the restricted staging environment. LeaseBook is not publicly deployed. Deployment
-work is deferred to public distribution under the consolidated deployment handoff; local checks
-such as `az bicep build` do not constitute deployment acceptance.
+Azure infrastructure for `dev`, `prod` and restricted demo bootstrap. The hosted synthetic demo
+has a separate public ingress configuration. Customer deployment remains subject to the
+consolidated deployment handoff. Local checks such as `az bicep build` do not constitute
+deployment acceptance.
 
 ## Staging release
 
@@ -98,6 +99,76 @@ After secure seeding and the first migration, issue a synthetic owner statement.
 copy again after restart and after scale-to-zero. Compare SHA-256 hashes and verify access to the
 same artifact from a fresh replica. Confirm the migrator has no Blob grant and the runtime has no
 access to `documents`. Keep ingress restricted until the live checks pass.
+
+### Adding a second demo hostname
+
+The restricted bootstrap template cannot restore a public binding. Do not reapply it for a
+hostname change. Keep automatic rollout disabled. Rehearse with a disposable database first.
+Every live step requires separate operator approval.
+
+1. Save a timestamped, access-controlled snapshot of the serving revision and traffic weights,
+   both immutable image digests, ingress visibility and rules, TLS bindings and certificate IDs,
+   exact allowed hosts, verified proxy peers and hop limit. Include DNS targets, TTLs, proxy flags,
+   ownership records, redirects, DNSSEC and mail records. Record identities, database and storage
+   references, key wrapping and both read-only CA mounts. Omit credentials and cookie values.
+   Compare with the accepted deployment record and stop on unexplained drift.
+2. First deploy and verify hostname-bound sign-in on the apex alone through the approved release
+   process. Expect one fresh sign-in for older sessions. Capture this verified revision and its
+   traffic assignment as the rollback target. An older build sharing the keyring ignores the
+   hostname on a copied ticket. Exclude such builds from both overlap and rollback.
+3. Keep the apex serving. Verify control of the new name and prepare its managed certificate and
+   DNS-only route to the same ingress. Preserve the existing binding and HTTPS enforcement.
+   Add the new exact hostname to the captured semicolon-separated `AllowedHosts` list. For example,
+   `example.com;demo.example.com` admits those two names. Keep required probe hosts. Do not widen
+   proxy trust or accept a forwarded host. Reject a preview that changes unrelated settings.
+4. Verify the certificate and HTTPS readiness on both names, a fresh MFA login on each, and
+   isolation of sessions and pending sign-ins. Check the same organization and stored statement
+   digest. Confirm an unknown host fails and only measured ingress peers supply client addresses.
+   Keep the apex route until independent acceptance. Do not redirect sensitive links.
+5. On failure restore the captured routing and TLS bindings, allow for DNS caches, then restore
+   the original host list on the hostname-bound revision from step 2. Confirm apex readiness,
+   fresh sign-in and rejection of a copied second-host session again,
+   compare the statement digest and recheck mail, DNSSEC and redirects. Retire only the new
+   records and binding. Do not reseed, migrate or replace the database, keyring or artifact store.
+
+### Accept the demo independently
+
+Run the [local replay](#supabase-demo-database) before scheduling a live change. It starts a
+Production host on loopback with verified TLS, enrolls the disposable admin and issues one
+local PDF. With the first process gone, it tests the demo name alone and then rehearses
+rollback. The local certificate, process restart and file store cover only the local path.
+
+For a separately approved hosted check, keep the previous route available until all checks pass.
+
+1. Record the serving revision, target organization, journal count and latest date, and the
+   identifier and SHA-256 of a previously issued PDF from the accepted deployment evidence.
+   Capture the [rollback configuration](#adding-a-second-demo-hostname). Stop on drift.
+2. Wait for the serving revision to show zero replicas without probing the app. From an external
+   client using public DNS, request the demo name directly over HTTPS. Verify the certificate
+   chain and name without overrides or redirects. Record UTC times, wake latency and a running
+   replica. Require HTTP 200 with `{"status":"ok"}` at `/api/health` and HTTP 200 with
+   `status: Healthy` at `/api/health/ready`. An already warm revision leaves wake unproven.
+3. In a clean browser profile block the apex on that client. Check that sign-in requires a fresh
+   MFA challenge and opens the expected demo books without requests to the apex. Verify staff
+   cannot download through the owner portal. Retrieve the existing object through approved
+   read-only access and match its PDF signature and digest. Never render, deliver or retry to
+   replace missing evidence. Remove and verify removal of any temporary access.
+4. Repeat the [database checks](#supabase-demo-database) and the independent invariant sweep
+   below. Require the same journal count and latest date, one clean organization, the expected
+   artifact visible as staff, and zero rows with a different organization or a missing or
+   denied persona. With `LEASEBOOK_ORG_ID` set and `ARTIFACT_ID` holding the issued UUID,
+   run the following on a fresh ops connection. Require the recorded key followed by three
+   zero counts in the last result. Keep the key private.
+
+   ```bash
+   psql -X -W -v ON_ERROR_STOP=1 -v artifact_id="$ARTIFACT_ID" -f infra/db/verify.sql
+   ```
+
+5. On any failure or incomplete evidence, hold the apex and follow the rollback in step 5 above.
+   Repeat HTTPS, MFA, artifact, isolation and book checks on the restored route. Escalate if
+   recovery cannot be verified. Record pass or stop, including the local failed-route drill,
+   revision, timings and sanitized comparisons in the restricted deployment record. Keep secrets,
+   session data and documents out of logs. Releasing the apex requires separate approval.
 
 ### Supabase demo database
 
