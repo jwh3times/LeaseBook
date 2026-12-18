@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { rehearseDemo } from "./demo-rehearsal.mjs";
 
 // Supabase Postgres 17.12.0.006
 const image =
@@ -28,7 +29,7 @@ function run(command, args, options = {}) {
   return result.stdout.trim();
 }
 
-test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", async (t) => {
+test("dedicated Supabase bootstrap isolates roles and preserves demo books across hostname rollback", async (t) => {
   const name = "lb-supabase-" + randomUUID();
   const dir = mkdtempSync(join(tmpdir(), "lb-cert-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -407,6 +408,20 @@ test("dedicated Supabase bootstrap isolates database roles on PostgreSQL 17", as
   assert.equal(provision(), 0);
   assert.equal(account(), original);
   assert.equal(verify(demoId), journal);
+  await rehearseDemo({
+    dir,
+    cwd: join(project, "bin", "Debug", "net10.0"),
+    connection: connection("app"),
+    email,
+    password,
+    demoId,
+    client,
+    verifyBooks() {
+      assert.equal(account(), original);
+      assert.equal(verify(demoId), journal);
+      cli("check-invariants", "--all");
+    },
+  });
   cli("seed", "--org", "cutover");
   assert.equal(provision({}, password, [], "admin@cutover.test"), 1);
   assert.equal(provision(), 1);
