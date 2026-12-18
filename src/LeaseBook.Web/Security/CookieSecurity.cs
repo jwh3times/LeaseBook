@@ -48,11 +48,9 @@ public static class CookieSecurity
     /// it.
     /// <para>
     /// Per-call-site configuration covers only the cookies whose flags we own. It cannot reach a
-    /// cookie minted by a framework scheme nobody configured — Identity registers
-    /// <c>Identity.TwoFactorUserId</c> and <c>Identity.TwoFactorRememberMe</c> itself, and their
-    /// cookie builders are never touched here — and it is the wrong altitude for a property that has
-    /// to hold for the next cookie somebody adds, too. This is the chokepoint that makes the property
-    /// structural rather than a convention each author must remember.
+    /// framework cookie whose builder retains its defaults. Identity registers both two-factor
+    /// schemes. The pending sign-in events bind the ticket to its host but leave the cookie's
+    /// Secure flag to this policy, which also covers future cookies.
     /// </para>
     /// <para>
     /// Register it before anything downstream can write a cookie; it works by replacing the response
