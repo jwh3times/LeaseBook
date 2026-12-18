@@ -492,6 +492,9 @@ jobs:
       - name: Install Playwright browser
         working-directory: web
         run: npx playwright install --with-deps chromium
+      - name: Check the standalone website preview
+        working-directory: web
+        run: npm run site:test
       # Each Playwright pass in the e2e jobs runs through `scripts/e2e-server-crash.mjs` (#798). If
       # the SPA dev server dies mid-run, Playwright keeps going and every later test fails with a
       # refused connection; the wrapper then adds one error annotation naming the crash. The run's

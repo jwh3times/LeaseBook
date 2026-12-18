@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-18
 
 ## Prerequisites
 
@@ -425,6 +425,18 @@ dotnet run --project src/LeaseBook.Web -- perf-probe                      # agai
 ```
 
 [`docs/perf.md`](../perf.md) owns the method, the flags, and the recorded numbers.
+
+## Standalone website preview
+
+From `web/` with Node 26 and `npm ci`, run `npm run site:build` and then
+`npm run site:preview`. Open <http://127.0.0.1:4373>. Stop the SPA preview first because the two
+use the same port. Only `web/site/dist/` is the static website output for Cloudflare. The customer
+application, database, credentials and mail service are unnecessary. The build does not publish.
+
+With Playwright Chromium installed, `npm run site:test` builds and serves the preview itself.
+It checks navigation at phone and desktop widths and rejects unexpected network requests.
+Use only screenshots from disposable synthetic books in `web/site/public/screens/`. Review each
+capture for development overlays and sensitive information before replacing an image.
 
 ## End-to-end (Playwright) + a11y
 

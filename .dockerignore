@@ -3,6 +3,7 @@
 **/obj
 **/node_modules
 web/dist
+web/site
 web/.vite
 web/playwright-report
 web/test-results
