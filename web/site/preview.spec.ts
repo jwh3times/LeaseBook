@@ -43,7 +43,8 @@ test('a visitor can explore the static preview with customer hosting offline', a
     'https://demo.leasebook.io/',
   );
   await expect(page.locator('form, input, iframe')).toHaveCount(0);
-  await expect(page.locator('a[href^="mailto:"]')).toBeHidden();
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+  expect(await page.content()).not.toContain('hello@leasebook.io');
   await expect(page.locator('#contact')).toContainText('Inquiries are closed');
   expect(unexpected).toEqual([]);
 });
@@ -95,6 +96,19 @@ test('a failed request keeps the form accessible for retry and direct contact', 
       (await new AxeBuilder({ page }).include('#contact').withTags(['wcag2a', 'wcag2aa']).analyze())
         .violations,
     ).toEqual([]);
+    await page.clock.install();
+    await page.route(
+      '**/api/walkthrough',
+      (route) => route.fulfill({ status: 403, json: { siteKey: 'test' } }),
+      { times: 1 },
+    );
+    await page.route('https://challenges.cloudflare.com/**', () => {});
+    const challenge = page.waitForRequest('https://challenges.cloudflare.com/**');
+    await page.getByRole('button', { name: 'Try again' }).press('Enter');
+    await challenge;
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    await expect(page.getByLabel('Business email')).toHaveValue('sam@example.org');
     await page.getByRole('button', { name: 'Try again' }).press('Enter');
     await expect(page.getByRole('status')).toContainText('Reference');
     await expect(page.getByRole('form')).toBeHidden();

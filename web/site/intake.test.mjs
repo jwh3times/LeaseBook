@@ -48,18 +48,26 @@ test('rejects unsafe or incomplete fields before queueing', async (t) => {
     { name: ' ' },
     { company: '' },
     { email: 'invalid@' },
+    { email: 'sam@-example.org' },
     { units: '151' },
     { message: 42 },
     { message: 'x'.repeat(2001) },
     { message: '<b>hey</b>' },
     { message: 'Routing number: 123456789' },
     { message: 'Tenant name: Sam' },
+    { message: 'Tenant: Jane Example, rent $900' },
+    { message: 'Bank acct: 12345678' },
     { file: 'lease' },
     { website: 'spam' },
   ]) {
     assert.equal((await post(fields)).status, 400);
   }
   assert.equal((await post({ message: 'x'.repeat(2000) }, '192.0.2.9')).status, 202);
+  assert.equal(
+    (await post({ message: 'Can we import tenant records or open an account now?' }, '192.0.2.9'))
+      .status,
+    202,
+  );
 });
 test('never confirms when queue is unavailable or intake closed', async (t) => {
   const unavailable = setup(t, {
@@ -96,6 +104,27 @@ function setup(t, options = {}) {
       body: JSON.stringify({ ...sample, ...changes }),
     });
 }
+
+test('a later receipt survives expiry of the first mailbox slot', async (t) => {
+  const post = setup(t, {
+    bindings: {
+      OPEN: 'yes',
+      SITE_KEY: 'test',
+      SECRET: 'secret',
+      MAX_PER_EMAIL: '2',
+      CHALLENGE_AFTER: '20',
+      EMAIL_WINDOW_MS: '2000',
+    },
+  });
+  assert.equal((await post()).status, 202);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const later = { message: 'Later request' };
+  const receipt = await (await post(later)).json();
+  assert.ok(receipt.reference);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal((await post({ message: 'New request' })).status, 202);
+  assert.deepEqual(await (await post(later)).json(), receipt);
+});
 
 test('simultaneous copies return one durable receipt across addresses', async (t) => {
   const received = [];

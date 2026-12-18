@@ -9,8 +9,17 @@ async function loadChallenge() {
   await new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    script.onload = () => resolve();
-    script.onerror = reject;
+    const timer = window.setTimeout(fail, 10000);
+    function fail() {
+      window.clearTimeout(timer);
+      script.remove();
+      reject(new Error('Challenge unavailable'));
+    }
+    script.onload = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = fail;
     document.head.append(script);
   });
 }

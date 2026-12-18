@@ -9,7 +9,15 @@ async function digest(value) {
 
 const bands = ['Just getting started', '1–50', '51–150', '151–300', '301+', 'Unsure'];
 const sensitive =
-  /\b(?:tenant|resident)\s+(?:name|address|phone|email|id|record)|\b(?:routing|account|credit card|social security)\s*(?:number|no\.?|#|:|\d)|\b\d{3}-\d{2}-\d{4}\b|(?:\d[ -]?){13,19}/i;
+  /\b(?:tenant|resident)(?:\s+(?:name|address|phone|email|id|records?))?\s*[:=#]|\b(?:routing|account|acct|credit card|social security|ssn)\s*(?:number\b|no\b\.?)?\s*[:=#-]?\s*\d|\b\d{3}-\d{2}-\d{4}\b|(?:\d[ -]?){13,19}/i;
+function validEmail(email) {
+  const [local, domain, ...extra] = email.split('@');
+  if (extra.length || !domain?.includes('.') || !local || local.length > 64) return false;
+  return (
+    local.split('.').every((part) => /^[a-z0-9!#$%&'*+/=?^_{}|~-]+$/i.test(part)) &&
+    domain.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+  );
+}
 function validate(input) {
   if (!input || typeof input !== 'object' || input.website) return;
   const allowed = ['name', 'company', 'email', 'units', 'message', 'website', 'token'];
@@ -22,7 +30,7 @@ function validate(input) {
   const { name = '', company = '', email = '', units, message = '', token = '' } = input;
   if (!bands.includes(units) || token.length > 2048 || message.length > 2000) return;
   if ([name, company, email].some((v) => !v.trim() || v.length > 254 || /[\r\n]/.test(v))) return;
-  if (!/^[^\s@,;]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email.trim())) return;
+  if (!validEmail(email.trim())) return;
   if (
     [name, company, email, message].some(
       (v) => /[<>\p{Cc}]/u.test(v.replace(/[\r\n\t]/g, '')) || sensitive.test(v),
@@ -68,6 +76,10 @@ export default {
           .on('#direct', {
             element(el) {
               el.removeAttribute('hidden');
+              el.setInnerContent(
+                'Email us directly at <a href="mailto:hello@leasebook.io">hello@leasebook.io</a>.',
+                { html: true },
+              );
             },
           })
           .on('#contact', {
@@ -117,7 +129,23 @@ export class Limit {
     this.env = env;
   }
   async alarm() {
-    await this.state.storage.deleteAll();
+    const store = this.state.storage;
+    if (await store.get('count')) await store.deleteAll();
+    else await this.activeReceipts();
+  }
+  async activeReceipts() {
+    const store = this.state.storage;
+    const receipts = await store.list();
+    const now = Date.now();
+    for (const [key, receipt] of receipts) {
+      if (receipt.expires <= now) {
+        await store.delete(key);
+        receipts.delete(key);
+      }
+    }
+    if (receipts.size)
+      await store.setAlarm(Math.min(...Array.from(receipts.values(), (r) => r.expires)));
+    return receipts;
   }
   async fetch(request) {
     if (request.method === 'GET') {
@@ -134,16 +162,18 @@ export class Limit {
     const fingerprint = await digest(JSON.stringify(data));
     return this.state.blockConcurrencyWhile(async () => {
       const store = this.state.storage;
-      const previous = await store.get(fingerprint);
+      const receipts = await this.activeReceipts();
+      const previous = receipts.get(fingerprint);
       if (previous?.accepted) return reply(202, { reference: previous.reference });
       const reference = previous?.reference ?? crypto.randomUUID();
-      const size = (await store.list()).size;
+      const size = receipts.size;
       if (!previous && size >= Number(this.env.MAX_PER_EMAIL ?? 3)) return reply(429);
-      if (!size) await store.setAlarm(Date.now() + 3600000);
-      await store.put(fingerprint, { reference, accepted: false });
+      const expires = previous?.expires ?? Date.now() + Number(this.env.EMAIL_WINDOW_MS ?? 3600000);
+      if (!size) await store.setAlarm(expires);
+      await store.put(fingerprint, { reference, expires, accepted: false });
       try {
         await this.env.INBOX.send({ ...data, reference });
-        await store.put(fingerprint, { reference, accepted: true });
+        await store.put(fingerprint, { reference, expires, accepted: true });
         return reply(202, { reference });
       } catch {
         return reply(503);

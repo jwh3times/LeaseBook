@@ -228,7 +228,7 @@ details img {
   padding: 0.6rem 0.8rem;
   color: inherit;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--text-3);
   border-radius: var(--radius-sm);
   width: 100%;
   margin: 0.3rem 0 1rem;
