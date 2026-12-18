@@ -127,7 +127,8 @@ Key design decisions (each recorded as an ADR in [`docs/adr/`](docs/adr)):
 ```text
 .
 ├─ src/                     backend: host + module projects + shared kernel
-├─ web/                     React + TypeScript SPA (Vite); e2e specs in web/e2e
+├─ web/                     React + TypeScript SPA (Vite), with app browser tests in web/e2e
+│  └─ site/                 standalone website preview and its browser tests
 ├─ tests/                   xUnit test projects organized by module and test altitude
 ├─ infra/                   Bicep modules and environment parameters
 ├─ docs/                    architecture, accounting, ADRs, product scope, runbooks, and roadmap
@@ -274,9 +275,9 @@ LeaseBook follows a few firm conventions:
 
 CI (GitHub Actions) builds, runs the full test suite against real PostgreSQL, applies the migrations to
 a blank database, seeds the performance fixture, type-checks and builds the web app, validates the public
-documentation, runs the Playwright e2e suite (including the WCAG 2 AA accessibility gate) in a dedicated
-`e2e` job, compiles the Bicep infrastructure templates, builds the container image and boots the full
-stack, and scans for secrets on every push and pull request.
+documentation, checks the standalone website preview and runs the Playwright suite (including the
+WCAG 2 AA accessibility gate) in a dedicated `e2e` job, compiles the Bicep infrastructure templates,
+builds the container image and boots the full stack, and scans for secrets on every push and pull request.
 
 ---
 

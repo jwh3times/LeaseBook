@@ -433,7 +433,8 @@ From `web/` with Node 26 and `npm ci`, run `npm run site:build` and then
 use the same port. Only `web/site/dist/` is the static website output for Cloudflare. The customer
 application, database, credentials and mail service are unnecessary. The build does not publish.
 
-With Playwright Chromium installed, `npm run site:test` builds and serves the preview itself.
+With Playwright Chromium installed, stop any preview on port `4373` before running
+`npm run site:test`. The test command builds and serves the preview itself.
 It checks navigation at phone and desktop widths and rejects unexpected network requests.
 Use only screenshots from disposable synthetic books in `web/site/public/screens/`. Review each
 capture for development overlays and sensitive information before replacing an image.
