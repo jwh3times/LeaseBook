@@ -1,7 +1,7 @@
 // Disposable fixture only. Each route gets a new Production process and an empty cookie jar.
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { request } from "node:https";
@@ -141,15 +141,24 @@ export async function rehearseDemo({
   let secret;
   let artifactId;
 
-  function storedDigest() {
-    const filename = artifactId.replaceAll("-", "") + ".pdf";
-    assert.match(artifactId, /^[a-f0-9-]{36}$/);
-    const result = client(
+  function probeArtifact(id) {
+    assert.match(id, /^[a-f0-9-]{36}$/);
+    return client(
       "ops",
-      "\\set artifact_id " + artifactId + "\n\\i /tmp/verify.sql\n",
+      "\\set artifact_id " + id + "\n\\i /tmp/verify.sql\n",
       demoId,
     );
+  }
+
+  function storedDigest() {
+    const result = probeArtifact(artifactId);
+    const filename = artifactId.replaceAll("-", "") + ".pdf";
     assert.equal(result.split("\n").at(-1), filename + "|0|0|0");
+    // The same staff reader must not get the only PDF for an unrelated ID.
+    assert.throws(
+      () => probeArtifact(randomUUID()),
+      /no rows returned for \\gset/,
+    );
     const pdf = readFileSync(join(store, filename));
     assert.equal(pdf.toString("ascii", 0, 5), "%PDF-");
     return createHash("sha256").update(pdf).digest("hex");
