@@ -19,6 +19,26 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.46.4] - 2026-12-18
+
+### Changed
+
+- build(deps): Bump `dotnet/aspnet` from `70aed27` to `a84a78a` (#972)
+
+## [0.46.3] - 2026-12-18
+
+### Changed
+
+- build(deps): Bump `dotnet/sdk` from `8e275ae` to `1c547a3` (#971)
+
+## [0.46.2] - 2026-12-18
+
+### Changed
+
+- The local demo rehearsal now checks fresh MFA sign-in on a separate hostname and verifies
+  that the same books and stored statement survive a failed cutover and rollback. Operators can
+  also check who can read an issued statement with the read-only database probe.
+
 ## [0.46.1] - 2026-12-18
 
 ### Security
@@ -3561,7 +3581,10 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.46.1...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.46.4...HEAD
+[0.46.4]: https://github.com/jwh3times/LeaseBook/compare/v0.46.3...v0.46.4
+[0.46.3]: https://github.com/jwh3times/LeaseBook/compare/v0.46.2...v0.46.3
+[0.46.2]: https://github.com/jwh3times/LeaseBook/compare/v0.46.1...v0.46.2
 [0.46.1]: https://github.com/jwh3times/LeaseBook/compare/v0.46.0...v0.46.1
 [0.46.0]: https://github.com/jwh3times/LeaseBook/compare/v0.45.5...v0.46.0
 [0.45.5]: https://github.com/jwh3times/LeaseBook/compare/v0.45.4...v0.45.5

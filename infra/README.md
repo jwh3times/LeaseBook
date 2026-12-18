@@ -131,6 +131,45 @@ Every live step requires separate operator approval.
    compare the statement digest and recheck mail, DNSSEC and redirects. Retire only the new
    records and binding. Do not reseed, migrate or replace the database, keyring or artifact store.
 
+### Accept the demo independently
+
+Run the [local replay](#supabase-demo-database) before scheduling a live change. It starts a
+Production host on loopback with verified TLS, enrolls the disposable admin and issues one
+local PDF. With the first process gone, it tests the demo name alone and then rehearses
+rollback. The local certificate, process restart and file store cover only the local path.
+
+For a separately approved hosted check, keep the previous route available until all checks pass.
+
+1. Record the serving revision, target organization, journal count and latest date, and the
+   identifier and SHA-256 of a previously issued PDF from the accepted deployment evidence.
+   Capture the [rollback configuration](#adding-a-second-demo-hostname). Stop on drift.
+2. Wait for the serving revision to show zero replicas without probing the app. From an external
+   client using public DNS, request the demo name directly over HTTPS. Verify the certificate
+   chain and name without overrides or redirects. Record UTC times, wake latency and a running
+   replica. Require HTTP 200 with `{"status":"ok"}` at `/api/health` and HTTP 200 with
+   `status: Healthy` at `/api/health/ready`. An already warm revision leaves wake unproven.
+3. In a clean browser profile block the apex on that client. Check that sign-in requires a fresh
+   MFA challenge and opens the expected demo books without requests to the apex. Verify staff
+   cannot download through the owner portal. Retrieve the existing object through approved
+   read-only access and match its PDF signature and digest. Never render, deliver or retry to
+   replace missing evidence. Remove and verify removal of any temporary access.
+4. Repeat the [database checks](#supabase-demo-database) and the independent invariant sweep
+   below. Require the same journal count and latest date, one clean organization, the expected
+   artifact visible as staff, and zero rows with a different organization or a missing or
+   denied persona. With `LEASEBOOK_ORG_ID` set and `ARTIFACT_ID` holding the issued UUID,
+   run the following on a fresh ops connection. Require the recorded key followed by three
+   zero counts in the last result. Keep the key private.
+
+   ```bash
+   psql -X -W -v ON_ERROR_STOP=1 -v artifact_id="$ARTIFACT_ID" -f infra/db/verify.sql
+   ```
+
+5. On any failure or incomplete evidence, hold the apex and follow the rollback in step 5 above.
+   Repeat HTTPS, MFA, artifact, isolation and book checks on the restored route. Escalate if
+   recovery cannot be verified. Record pass or stop, including the local failed-route drill,
+   revision, timings and sanitized comparisons in the restricted deployment record. Keep secrets,
+   session data and documents out of logs. Releasing the apex requires separate approval.
+
 ### Supabase demo database
 
 **Local replay.** From the repository root with Docker, OpenSSL, Node and the .NET SDK available
