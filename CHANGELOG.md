@@ -19,6 +19,13 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.46.1] - 2026-12-18
+
+### Security
+
+- Sign-in sessions and pending MFA challenges now work only on the hostname where sign-in began.
+  After the update, sign in again once on each hostname you use.
+
 ## [0.46.0] - 2026-12-16
 
 ### Changed
@@ -3554,7 +3561,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.46.1...HEAD
+[0.46.1]: https://github.com/jwh3times/LeaseBook/compare/v0.46.0...v0.46.1
 [0.46.0]: https://github.com/jwh3times/LeaseBook/compare/v0.45.5...v0.46.0
 [0.45.5]: https://github.com/jwh3times/LeaseBook/compare/v0.45.4...v0.45.5
 [0.45.4]: https://github.com/jwh3times/LeaseBook/compare/v0.45.3...v0.45.4
