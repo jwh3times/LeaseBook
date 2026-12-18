@@ -19,6 +19,13 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.47.0] - 2026-12-18
+
+### Added
+
+- Property managers can explore seven guided tours in a standalone website preview without a
+  sign-in. The tours use sample records and remain available when the customer application is offline.
+
 ## [0.46.6] - 2026-12-18
 
 ### Changed
@@ -3593,7 +3600,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.46.6...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/jwh3times/LeaseBook/compare/v0.46.6...v0.47.0
 [0.46.6]: https://github.com/jwh3times/LeaseBook/compare/v0.46.5...v0.46.6
 [0.46.5]: https://github.com/jwh3times/LeaseBook/compare/v0.46.4...v0.46.5
 [0.46.4]: https://github.com/jwh3times/LeaseBook/compare/v0.46.3...v0.46.4
