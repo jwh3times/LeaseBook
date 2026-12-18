@@ -1,0 +1,264 @@
+@import '@fontsource/plus-jakarta-sans/latin-400.css';
+@import '@fontsource/plus-jakarta-sans/latin-600.css';
+@import '@fontsource/plus-jakarta-sans/latin-800.css';
+@import '../src/design/tokens.css';
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 1rem/1.65 var(--font);
+}
+img {
+  max-width: 100%;
+  display: block;
+  height: auto;
+}
+a {
+  color: var(--accent-strong);
+  text-underline-offset: 0.24em;
+  font-weight: 600;
+}
+a:hover {
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 3px solid var(--accent-strong);
+  outline-offset: 4px;
+}
+.skip {
+  position: absolute;
+  top: -10em;
+  background: var(--surface);
+  padding: 0.8em;
+}
+.skip:focus {
+  top: 8px;
+  left: 8px;
+}
+header,
+footer,
+nav,
+.actions,
+.brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.6rem);
+}
+header,
+footer,
+section:not(.hero) {
+  width: min(1140px, 90%);
+  margin: auto;
+}
+header,
+footer {
+  justify-content: space-between;
+  padding-block: 1.4rem;
+  flex-wrap: wrap;
+}
+header a,
+footer a,
+.actions a {
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.93rem;
+}
+.brand {
+  font-size: 1.45rem;
+  letter-spacing: -0.05em;
+  font-weight: 800;
+  gap: 0.5rem;
+}
+.demo,
+.actions a {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 1rem;
+}
+.demo span,
+.primary span {
+  margin-left: 0.35rem;
+}
+.hero {
+  text-align: center;
+  padding: clamp(3rem, 6vw, 6rem) 5% 0;
+  background: linear-gradient(var(--surface), var(--accent-soft) 77%, var(--surface));
+}
+.label {
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+}
+h1,
+h2 {
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.11;
+  margin: 0;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(2rem, 5.9vw, 5.4rem);
+  margin: 1.2rem auto;
+}
+h1 span {
+  display: block;
+  font:
+    italic 1.12em/1.04 Georgia,
+    serif;
+  color: var(--accent-strong);
+  letter-spacing: -0.045em;
+}
+p {
+  margin: 0;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+p + p {
+  margin-top: 1em;
+}
+h1 + p {
+  font-size: clamp(1rem, 1.55vw, 1.25rem);
+  max-width: 36em;
+  margin: auto;
+  text-wrap: balance;
+}
+.actions {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin: 2rem auto 3.3rem;
+}
+.actions a {
+  padding: 0.9rem 1.5rem;
+}
+.actions .primary {
+  color: var(--accent-fg);
+  background: var(--accent-strong);
+}
+.secondary {
+  background: var(--surface);
+}
+figure {
+  max-width: 1040px;
+  margin: auto;
+}
+figure img {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  outline: 7px solid color-mix(in oklab, var(--accent) 16%, transparent);
+}
+figcaption {
+  padding: 1.5rem;
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+section:not(.hero) {
+  display: grid;
+  grid-template-columns: 1fr 1.55fr;
+  gap: 6%;
+  border-top: 1px solid var(--border);
+  padding-block: clamp(2.5rem, 6vw, 6rem);
+}
+h2 {
+  font-size: clamp(1.85rem, 3vw, 2.8rem);
+}
+#features h2 {
+  margin: 0.6rem 0 1.2rem;
+}
+details + details {
+  border-top: 1px solid var(--border);
+}
+summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 1.15rem 0;
+  font-size: 1.12rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:after {
+  content: '+';
+  color: var(--accent-strong);
+}
+details[open] summary:after {
+  content: '−';
+}
+details[open] summary,
+summary:hover {
+  color: var(--accent-strong);
+}
+details[open] {
+  padding-bottom: 1.4rem;
+}
+details a {
+  display: block;
+  font-size: 0.9rem;
+}
+details img {
+  margin: 1.2rem 0 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+#contact {
+  color: var(--accent-strong);
+}
+#privacy h2,
+#terms h2 {
+  font-size: 1.45rem;
+}
+#privacy,
+#terms {
+  padding-block: 2rem;
+}
+footer {
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 760px) {
+  header nav {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .brand {
+    font-size: 1.18rem;
+  }
+  .demo {
+    padding: 0.5rem 0.65rem;
+  }
+  section:not(.hero) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.3rem;
+  }
+  .actions a {
+    width: min(100%, 19rem);
+  }
+  .label {
+    font-size: 0.7rem;
+    max-width: 32em;
+    margin: auto;
+    text-wrap: balance;
+  }
+  #features .label {
+    margin: 0;
+  }
+  h1 {
+    font-size: 8vw;
+  }
+  header,
+  footer {
+    gap: 0.75rem;
+  }
+}
