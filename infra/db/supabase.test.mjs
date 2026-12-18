@@ -419,7 +419,12 @@ test("dedicated Supabase bootstrap isolates roles and preserves demo books acros
     verifyBooks() {
       assert.equal(account(), original);
       assert.equal(verify(demoId), journal);
-      cli("check-invariants", "--all");
+      assert.ok(
+        cli("check-invariants", "--all").includes(
+          "check-invariants: all clean across 1 org(s).",
+        ),
+        "expected one clean demo organization",
+      );
     },
   });
   cli("seed", "--org", "cutover");

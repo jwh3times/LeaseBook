@@ -155,7 +155,15 @@ For a separately approved hosted check, keep the previous route available until 
    replace missing evidence. Remove and verify removal of any temporary access.
 4. Repeat the [database checks](#supabase-demo-database) and the independent invariant sweep
    below. Require the same journal count and latest date, one clean organization, the expected
-   artifact visible as staff, and zero rows with a different organization or no persona.
+   artifact visible as staff, and zero rows with a different organization or a missing or
+   denied persona. With `LEASEBOOK_ORG_ID` set and `ARTIFACT_ID` holding the issued UUID,
+   run the following on a fresh ops connection. Require the recorded key followed by three
+   zero counts in the last result. Keep the key private.
+
+   ```bash
+   psql -X -W -v ON_ERROR_STOP=1 -v artifact_id="$ARTIFACT_ID" -f infra/db/verify.sql
+   ```
+
 5. On any failure or incomplete evidence, hold the apex and follow the rollback in step 5 above.
    Repeat HTTPS, MFA, artifact, isolation and book checks on the restored route. Escalate if
    recovery cannot be verified. Record pass or stop, including the local failed-route drill,

@@ -143,19 +143,13 @@ export async function rehearseDemo({
 
   function storedDigest() {
     const filename = artifactId.replaceAll("-", "") + ".pdf";
-    const rows = (org, persona) =>
-      client(
-        "app",
-        `
-      BEGIN READ ONLY;
-      SET LOCAL app.org_id = '${org}';
-      SET LOCAL app.persona = '${persona}';
-      SELECT artifact_key FROM public.statement_artifacts;
-      COMMIT;`,
-      );
-    assert.equal(rows(demoId, "staff"), filename);
-    assert.equal(rows(demoId, "none"), "");
-    assert.equal(rows("01923000-0000-7000-8000-0000000c7700", "staff"), "");
+    assert.match(artifactId, /^[a-f0-9-]{36}$/);
+    const result = client(
+      "ops",
+      "\\set artifact_id " + artifactId + "\n\\i /tmp/verify.sql\n",
+      demoId,
+    );
+    assert.equal(result.split("\n").at(-1), filename + "|0|0|0");
     const pdf = readFileSync(join(store, filename));
     assert.equal(pdf.toString("ascii", 0, 5), "%PDF-");
     return createHash("sha256").update(pdf).digest("hex");
