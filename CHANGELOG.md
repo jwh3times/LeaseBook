@@ -19,6 +19,16 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.49.0] - 2026-12-19
+
+### Added
+
+- When walkthrough requests are enabled, visitors receive an email with their reference and can
+  reply directly to the team. If the receipt fails, the original request stays in the delivery
+  queue until it reaches the team or expires.
+- The website retries temporary mail failures and alerts operators so they can recover undelivered
+  requests before the queue removes them after seven days.
+
 ## [0.48.0] - 2026-12-18
 
 ### Added
@@ -3608,7 +3618,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/jwh3times/LeaseBook/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/jwh3times/LeaseBook/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/jwh3times/LeaseBook/compare/v0.46.6...v0.47.0
 [0.46.6]: https://github.com/jwh3times/LeaseBook/compare/v0.46.5...v0.46.6
