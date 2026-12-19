@@ -1,4 +1,5 @@
 import worker, { Limit as Base } from '../worker.mjs';
+export { Delivery } from '../delivery.mjs';
 
 export class Limit extends Base {
   constructor(state, env) {
