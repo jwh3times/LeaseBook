@@ -1,6 +1,10 @@
 const { Response, setTimeout } = globalThis;
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Delivery } from './delivery.mjs';
+import worker from './worker.mjs';
+import { createHmac } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 const sample = {
@@ -10,6 +14,248 @@ const sample = {
   units: '1–50',
   message: 'A tour please',
 };
+const { Request, structuredClone } = globalThis;
+const reference = 'e95df275-cf03-4c15-a4a2-e0f4141a513c';
+const start = Date.parse('2026-12-18T15:00:00Z');
+const hour = 3600000;
+const day = 24 * hour;
+function rehearsal(t, respond, alertStatus = 200) {
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const rows = new Map(),
+    sends = [],
+    alerts = [];
+  let alarm;
+  const storage = {
+    get: async (key) => structuredClone(rows.get(key)),
+    put: async (key, value) => rows.set(key, structuredClone(value)),
+    setAlarm: async (time) => {
+      alarm = time;
+    },
+    deleteAll: async () => rows.clear(),
+  };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://alerts.example.org/') {
+      alerts.push(JSON.parse(options.body));
+      return new Response(null, { status: alertStatus });
+    }
+    sends.push(options.headers['Idempotency-Key']);
+    return respond?.(sends.length) ?? Response.json({ id: 'sent-' + sends.length });
+  });
+  const object = new Delivery(
+    { storage, blockConcurrencyWhile: (fn) => fn() },
+    {
+      ALERT_URL: 'https://alerts.example.org/',
+      WEBSITE_FROM: 'tour@example.org',
+      WEBSITE_KEY: 'test',
+    },
+  );
+  const accept = () =>
+    object.fetch(
+      new Request('https://internal/accept', {
+        method: 'POST',
+        body: JSON.stringify({ request: { ...sample, reference }, received: start }),
+      }),
+    );
+  return {
+    accept,
+    sends,
+    alerts,
+    rows,
+    object,
+    next: () => alarm,
+    async run(time = alarm) {
+      t.mock.timers.setTime(time);
+      alarm = undefined;
+      await object.alarm();
+    },
+  };
+}
+async function event(r, kind, type, id, signature = true) {
+  const body = JSON.stringify({
+    type: 'email.' + type,
+    data: { email_id: id, tags: { reference, kind } },
+  });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const mac = createHmac('sha256', 'test-signing-key')
+    .update('msg.' + timestamp + '.' + body)
+    .digest('base64');
+  return worker.fetch(
+    new Request('https://example.org/api/mail-events', {
+      method: 'POST',
+      headers: {
+        'svix-id': 'msg',
+        'svix-timestamp': String(timestamp),
+        'svix-signature': 'v1,' + (signature ? mac : 'AAAA'),
+      },
+      body,
+    }),
+    {
+      WEBHOOK_SECRET: 'whsec_dGVzdC1zaWduaW5nLWtleQ==',
+      Delivery: {
+        idFromName: (x) => x,
+        get: (x) =>
+          x === reference
+            ? { fetch: (url, options) => r.object.fetch(new Request(url, options)) }
+            : null,
+      },
+    },
+  );
+}
+test('refuses intake with no separate delivery alert channel', async (t) => {
+  const post = setup(t, {
+    bindings: { OPEN: 'yes', SITE_KEY: 'test', SECRET: 'secret', ALERT_URL: '' },
+  });
+  assert.equal((await post()).status, 503);
+});
+test('dates unconverted mailbox review twelve calendar months from last meaningful contact', () => {
+  const review = (date) =>
+    execFileSync(globalThis.process.execPath, ['site/mailbox-review.mjs', date], {
+      encoding: 'utf8',
+    }).trim();
+  assert.equal(review('2026-12-19'), '2027-12-19');
+  assert.equal(review('2028-02-29'), '2029-02-28');
+});
+test('recovers a bounced inquiry privately with a Monday reply deadline and discards spam without replay', async (t) => {
+  const r = rehearsal(t);
+  await r.accept();
+  await r.run();
+  await event(r, 'inquiry', 'bounced', 'sent-1');
+  await r.run();
+  assert.deepEqual(r.alerts, [{ reference, kind: 'inquiry', reason: 'bounced' }]);
+  const url = 'https://internal/recover';
+  const recovery = await r.object.fetch(new Request(url));
+  assert.deepEqual(await recovery.json(), {
+    request: { ...sample, reference },
+    replyBy: '2026-12-21T15:00:00.000Z',
+  });
+  assert.equal((await worker.fetch(new Request(url, { method: 'DELETE' }), {})).status, 503);
+  await r.object.fetch(new Request(url, { method: 'DELETE' }));
+  await r.accept();
+  assert.equal((await r.object.fetch(new Request(url))).status, 404);
+  assert.ok(!JSON.stringify([...r.rows.values()]).includes(sample.email));
+  await r.run();
+  assert.equal(r.sends.length, 2);
+});
+test('stops ambiguous retries before keys expire and an alert outage cannot postpone erasure', async (t) => {
+  const r = rehearsal(t, () => new Response(null, { status: 503 }), 503);
+  await r.accept();
+  await r.run();
+  await r.run(start + 23 * hour);
+  assert.equal(r.sends.length, 2);
+  assert.deepEqual(
+    r.alerts.map((a) => a.kind),
+    ['inquiry', 'ack'],
+  );
+  assert.ok(r.next() <= Date.now() + 5 * 60000);
+  await r.run(start + 7 * day - 100);
+  assert.equal(r.next(), start + 7 * day);
+  await r.run();
+  assert.ok(!JSON.stringify([...r.rows.values()]).includes(sample.message));
+  await r.run(start + 30 * day);
+  assert.equal(r.rows.size, 0);
+});
+test('escalates before expiry, removes undelivered content at seven days and clears diagnostics at thirty', async (t) => {
+  const r = rehearsal(t);
+  await r.accept();
+  await r.run();
+  await event(r, 'ack', 'delivered', 'sent-2');
+  await r.run();
+  assert.ok(r.next() <= start + hour);
+  await r.run();
+  assert.deepEqual(r.alerts, [{ reference, kind: 'inquiry', reason: 'delayed' }]);
+  assert.equal(r.next(), start + 6 * day);
+  await r.run();
+  assert.deepEqual(r.alerts.at(-1), { reference, kind: 'inquiry', reason: 'expiring' });
+  assert.ok(JSON.stringify([...r.rows.values()]).includes(sample.message));
+  assert.equal(r.next(), start + 7 * day);
+  await r.run();
+  assert.ok(!JSON.stringify([...r.rows.values()]).includes(sample.email));
+  assert.equal(r.next(), start + 30 * day);
+  assert.equal(r.alerts.length, 2);
+  await r.run();
+  assert.equal(r.rows.size, 0);
+  assert.equal(r.sends.length, 2);
+});
+test('suppressed acknowledgment alerts independently and only signed matching delivery removes content', async (t) => {
+  const r = rehearsal(t);
+  await r.accept();
+  await r.run();
+  assert.equal((await event(r, 'inquiry', 'delivered', 'sent-1', false)).status, 401);
+  await event(r, 'inquiry', 'delivered', 'sent-2');
+  await event(r, 'ack', 'suppressed', 'sent-2');
+  await r.run();
+  assert.deepEqual(r.alerts, [{ reference, kind: 'ack', reason: 'suppressed' }]);
+  assert.ok(JSON.stringify([...r.rows.values()]).includes(sample.message));
+  assert.equal((await event(r, 'inquiry', 'delivered', 'sent-1')).status, 200);
+  await r.accept();
+  await r.run();
+  const remaining = JSON.stringify([...r.rows.values()]);
+  assert.ok(remaining.includes('delivered'));
+  for (const value of Object.values(sample)) assert.ok(!remaining.includes(value));
+  assert.equal(r.sends.length, 2);
+  assert.equal(r.alerts.length, 1);
+});
+test('retries only failed mail with backoff and keeps the original across duplicate queue delivery', async (t) => {
+  const r = rehearsal(t, (n) => (n === 2 || n === 3 ? new Response(null, { status: 429 }) : null));
+  await r.accept();
+  await r.run();
+  const retry = r.next();
+  assert.ok(retry > Date.now());
+  await r.accept();
+  assert.equal(r.next(), retry);
+  await r.run();
+  assert.ok(r.next() - retry > retry - start);
+  assert.ok(JSON.stringify([...r.rows.values()]).includes(sample.message));
+  await r.run();
+  assert.deepEqual(r.sends, ['inquiry/' + reference, ...Array(3).fill('ack/' + reference)]);
+});
+test('routes queued walkthroughs and sends only a reference back to the requester', async (t) => {
+  const mail = [];
+  const post = setup(t, {
+    durableObjects: { Limit: 'Limit', Delivery: 'Delivery' },
+    queueConsumers: { INBOX: { maxBatchSize: 1, maxBatchTimeout: 1 } },
+    bindings: {
+      OPEN: 'yes',
+      SITE_KEY: 'test',
+      SECRET: 'secret',
+      WEBSITE_FROM: 'contact@website.example.org',
+      WEBSITE_KEY: 'website-only',
+      WEBHOOK_SECRET: 'whsec_AQID',
+      ALERT_URL: 'https://alerts.example.org/',
+    },
+    outboundService: async (request) => {
+      mail.push([
+        request.url,
+        request.headers.get('authorization'),
+        request.headers.get('idempotency-key'),
+        await request.json(),
+      ]);
+      return Response.json({ id: 'sent-' + mail.length });
+    },
+  });
+  const { reference } = await (await post()).json();
+  assert.ok(reference);
+  for (let i = 0; i < 100 && mail.length < 2; i++)
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(mail.length, 2);
+  const [original, ack] = mail;
+  for (const [url, auth, key, body] of mail) {
+    assert.equal(url, 'https://api.resend.com/emails');
+    assert.equal(auth, 'Bearer website-only');
+    assert.ok(key.includes(reference));
+    assert.equal(body.from, 'contact@website.example.org');
+  }
+  assert.notEqual(original[2], ack[2]);
+  assert.deepEqual(original[3].to, ['hello@leasebook.io']);
+  assert.equal(original[3].reply_to, sample.email);
+  for (const value of Object.values(sample)) assert.ok(original[3].text.includes(value));
+  assert.deepEqual(ack[3].to, [sample.email]);
+  assert.equal(ack[3].reply_to, 'hello@leasebook.io');
+  assert.ok(ack[3].text.includes(reference));
+  assert.match(ack[3].text, /one business day/);
+  for (const value of Object.values(sample))
+    assert.ok(!(ack[3].subject + ack[3].text).includes(value));
+});
 test('challenges bursts, checks hostname and action, then throttles even verified callers', async (t) => {
   const post = setup(t, {
     bindings: {
@@ -79,7 +325,7 @@ test('never confirms when queue is unavailable or intake closed', async (t) => {
   assert.equal((await setup(t, { bindings: {} })()).status, 503);
 });
 const fixture = {
-  modules: ['site/fixtures/inbox.mjs', 'site/worker.mjs'].map((path) => ({
+  modules: ['site/fixtures/inbox.mjs', 'site/worker.mjs', 'site/delivery.mjs'].map((path) => ({
     type: 'ESModule',
     path,
   })),
@@ -87,13 +333,18 @@ const fixture = {
 function setup(t, options = {}) {
   const mf = new Miniflare(
     convertV4MiniflareOptions({
-      modules: true,
-      scriptPath: 'site/worker.mjs',
+      modules: fixture.modules.slice(1),
       compatibilityDate: '2026-06-01',
-      durableObjects: { Limit: 'Limit' },
+      durableObjects: { Limit: 'Limit', Delivery: 'Delivery' },
       queueProducers: ['INBOX'],
-      bindings: { OPEN: 'yes', SITE_KEY: 'test', SECRET: 'secret' },
       ...options,
+      bindings: {
+        WEBSITE_FROM: 'tour@website.example.org',
+        WEBSITE_KEY: 'test',
+        WEBHOOK_SECRET: 'whsec_AQID',
+        ALERT_URL: 'https://alerts.example.org/',
+        ...(options.bindings ?? { OPEN: 'yes', SITE_KEY: 'test', SECRET: 'secret' }),
+      },
     }),
   );
   t.after(() => mf.dispose());

@@ -55,12 +55,22 @@ test('a failed request keeps the form accessible for retry and direct contact', 
 }) => {
   const mf = new Miniflare(
     convertV4MiniflareOptions({
-      modules: true,
-      scriptPath: 'site/worker.mjs',
+      modules: [
+        { type: 'ESModule', path: 'site/worker.mjs' },
+        { type: 'ESModule', path: 'site/delivery.mjs' },
+      ],
       compatibilityDate: '2026-06-01',
-      durableObjects: { Limit: 'Limit' },
+      durableObjects: { Limit: 'Limit', Delivery: 'Delivery' },
       queueProducers: ['INBOX'],
-      bindings: { OPEN: 'yes', SITE_KEY: 'test', SECRET: 'secret' },
+      bindings: {
+        OPEN: 'yes',
+        SITE_KEY: 'test',
+        SECRET: 'secret',
+        WEBSITE_FROM: 'tour@website.example.org',
+        WEBSITE_KEY: 'test',
+        WEBHOOK_SECRET: 'whsec_AQID',
+        ALERT_URL: 'https://alerts.example.org/',
+      },
       serviceBindings: {
         ASSETS: async (request) => {
           const asset = await fetch(baseURL + new URL(request.url).pathname);

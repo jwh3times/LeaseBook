@@ -1,3 +1,5 @@
+import { consume, mailEvent } from './delivery.mjs';
+export { Delivery } from './delivery.mjs';
 const { crypto, fetch, URL, AbortSignal, Response, HTMLRewriter, TextEncoder } = globalThis;
 const reply = (status, body = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -60,9 +62,23 @@ async function verified(token, ip, host, secret) {
 }
 
 export default {
+  queue: consume,
   async fetch(request, env) {
     try {
-      const enabled = env.OPEN === 'yes' && env.SITE_KEY && env.SECRET && env.INBOX && env.Limit;
+      if (request.method === 'POST' && new URL(request.url).pathname === '/api/mail-events')
+        return await mailEvent(request, env);
+      const enabled =
+        env.OPEN === 'yes' &&
+        env.SITE_KEY &&
+        env.SECRET &&
+        env.INBOX &&
+        env.Limit &&
+        env.Delivery &&
+        env.WEBSITE_KEY &&
+        env.WEBSITE_FROM &&
+        validEmail(env.WEBSITE_FROM) &&
+        env.WEBHOOK_SECRET?.startsWith('whsec_') &&
+        env.ALERT_URL?.startsWith('https://');
       if (request.method === 'GET') {
         const asset = await env.ASSETS.fetch(request);
         if (!asset.headers.get('content-type')?.includes('text/html') || env.OPEN !== 'yes')

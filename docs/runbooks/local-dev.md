@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-18
+- **Last reviewed:** 2026-12-19
 
 ## Prerequisites
 
@@ -443,12 +443,32 @@ form without publishing, sending mail or calling a live challenge service.
 The Worker entry point is `web/site/worker.mjs`. It must run before static assets (`ASSETS`).
 Only after mailbox verification and separate approval, `OPEN=yes` exposes direct email and
 enables the form with the `INBOX` queue producer, `Limit` Durable Object, Turnstile `SITE_KEY`
-and server-only `SECRET`. Remove the queue binding to keep only direct contact available.
+and server-only `SECRET`, plus the delivery bindings below. Remove the producer binding to
+keep only direct contact available. Leave the consumer and event handler running to drain work.
 Per IP, `CHALLENGE_AFTER` defaults to 3 attempts and `MAX_ATTEMPTS` to 20 in ten minutes.
 `MAX_PER_EMAIL` defaults to 3 distinct requests per address. Each request reserves its own slot
 for `EMAIL_WINDOW_MS` (one hour by default). Within that window, an identical retry reuses the
-reference. The queue consumer must deduplicate by reference if a send succeeds but its
-confirmation is lost. Never log submission bodies.
+reference. Never log submission bodies.
+
+The same Worker consumes `INBOX`. Bind the `Delivery` Durable Object by reference. Configure
+queue retention at seven days with no longer-lived copies. Monitor consumer failures and queue
+age independently so a stopped consumer cannot silently exhaust retention. Use a verified
+website-only `WEBSITE_FROM`, restricted Resend `WEBSITE_KEY`, signing secret `WEBHOOK_SECRET`
+and a separate HTTPS `ALERT_URL` secret accepting JSON with reference, kind and reason.
+Subscribe `/api/mail-events` to delivery, delay, failure, bounce, complaint and suppression events.
+Keep provider suppression enabled and tracking disabled. Use simulated endpoints locally.
+
+Provider acceptance starts the wait for signed delivery confirmation. The Worker retries temporary
+failures with separate keys for the inquiry and receipt, stopping before the provider's 24-hour
+deduplication window closes. Investigate alerts by reference. Use the private operator binding
+only for recovery, never expose it as a website route. Delivery clears the inquiry, with only
+the recipient kept if the receipt still needs sending. Undelivered requests escalate on day six
+and expire on day seven. Content-free diagnostics expire after 30 days from intake.
+
+For unconverted correspondence, run `node site/mailbox-review.mjs 2026-12-19` from `web/`,
+substituting the last meaningful contact date. Review deletion in the mailbox on the printed
+date (12 calendar months later). Respect holds and verified deletion requests. Converted
+correspondence follows customer records policy. The command reads no mailbox and deletes nothing.
 
 Use only screenshots from disposable synthetic books in `web/site/public/screens/`. Review each
 capture for development overlays and sensitive information before replacing an image.
