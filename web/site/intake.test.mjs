@@ -19,9 +19,10 @@ const reference = 'e95df275-cf03-4c15-a4a2-e0f4141a513c';
 const start = Date.parse('2026-12-18T15:00:00Z');
 const hour = 3600000;
 const day = 24 * hour;
-function rehearsal(t, respond, alertStatus = 200) {
+function rehearsal(t, respond, alertStatus = 200, sender = 'tour@example.org') {
   t.mock.timers.enable({ apis: ['Date'], now: start });
   const rows = new Map(),
+    tags = {},
     sends = [],
     alerts = [];
   let alarm;
@@ -39,13 +40,16 @@ function rehearsal(t, respond, alertStatus = 200) {
       return new Response(null, { status: alertStatus });
     }
     sends.push(options.headers['Idempotency-Key']);
+    tags[sends.at(-1).split('/')[0]] = Object.fromEntries(
+      JSON.parse(options.body).tags.map(({ name, value }) => [name, value]),
+    );
     return respond?.(sends.length) ?? Response.json({ id: 'sent-' + sends.length });
   });
   const object = new Delivery(
     { storage, blockConcurrencyWhile: (fn) => fn() },
     {
       ALERT_URL: 'https://alerts.example.org/',
-      WEBSITE_FROM: 'tour@example.org',
+      WEBSITE_FROM: sender,
       WEBSITE_KEY: 'test',
     },
   );
@@ -58,6 +62,7 @@ function rehearsal(t, respond, alertStatus = 200) {
     );
   return {
     accept,
+    tags,
     sends,
     alerts,
     rows,
@@ -73,11 +78,11 @@ function rehearsal(t, respond, alertStatus = 200) {
 async function event(r, kind, type, id, signature = true) {
   const body = JSON.stringify({
     type: 'email.' + type,
-    data: { email_id: id, tags: { reference, kind } },
+    data: { email_id: id, tags: r.tags[kind] },
   });
   const timestamp = Math.floor(Date.now() / 1000);
   const mac = createHmac('sha256', 'test-signing-key')
-    .update('msg.' + timestamp + '.' + body)
+    .update('msg.' + timestamp + '.' + body + (signature ? '' : ' '))
     .digest('base64');
   return worker.fetch(
     new Request('https://example.org/api/mail-events', {
@@ -85,7 +90,7 @@ async function event(r, kind, type, id, signature = true) {
       headers: {
         'svix-id': 'msg',
         'svix-timestamp': String(timestamp),
-        'svix-signature': 'v1,' + (signature ? mac : 'AAAA'),
+        'svix-signature': 'v1,' + mac,
       },
       body,
     }),
@@ -101,6 +106,28 @@ async function event(r, kind, type, id, signature = true) {
     },
   );
 }
+test('backlogged requests still get a first attempt before expiry', async (t) => {
+  const r = rehearsal(t);
+  await r.accept();
+  await r.run(start + day);
+  assert.deepEqual(r.sends, ['inquiry/' + reference, 'ack/' + reference]);
+  assert.deepEqual(r.tags, {
+    inquiry: { reference, kind: 'inquiry' },
+    ack: { reference, kind: 'ack' },
+  });
+});
+test('mailbox cannot act as the website sender at intake or on queued work', async (t) => {
+  const sender = 'Hello@Leasebook.io';
+  const post = setup(t, {
+    bindings: { OPEN: 'yes', SITE_KEY: 'test', SECRET: 'secret', WEBSITE_FROM: sender },
+  });
+  assert.equal((await post()).status, 503);
+  const r = rehearsal(t, null, 200, sender);
+  await r.accept();
+  await r.run();
+  assert.equal(r.sends.length, 0);
+  assert.equal(r.alerts.length, 2);
+});
 test('refuses intake with no separate delivery alert channel', async (t) => {
   const post = setup(t, {
     bindings: { OPEN: 'yes', SITE_KEY: 'test', SECRET: 'secret', ALERT_URL: '' },
@@ -139,11 +166,15 @@ test('recovers a bounced inquiry privately with a Monday reply deadline and disc
 test('stops ambiguous retries before keys expire and an alert outage cannot postpone erasure', async (t) => {
   const r = rehearsal(t, () => new Response(null, { status: 503 }), 503);
   await r.accept();
-  await r.run();
-  await r.run(start + 23 * hour);
+  const firstAttempt = start + day;
+  await r.run(firstAttempt);
   assert.equal(r.sends.length, 2);
+  await r.run(firstAttempt + 60000);
+  assert.equal(r.sends.length, 4);
+  await r.run(firstAttempt + 23 * hour);
+  assert.equal(r.sends.length, 4);
   assert.deepEqual(
-    r.alerts.map((a) => a.kind),
+    r.alerts.filter((a) => a.reason === 'unconfirmed').map((a) => a.kind),
     ['inquiry', 'ack'],
   );
   assert.ok(r.next() <= Date.now() + 5 * 60000);

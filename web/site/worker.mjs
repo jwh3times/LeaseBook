@@ -1,4 +1,4 @@
-import { consume, mailEvent } from './delivery.mjs';
+import { consume, mailEvent, separateSender } from './delivery.mjs';
 export { Delivery } from './delivery.mjs';
 const { crypto, fetch, URL, AbortSignal, Response, HTMLRewriter, TextEncoder } = globalThis;
 const reply = (status, body = {}) =>
@@ -75,7 +75,7 @@ export default {
         env.Limit &&
         env.Delivery &&
         env.WEBSITE_KEY &&
-        env.WEBSITE_FROM &&
+        separateSender(env.WEBSITE_FROM) &&
         validEmail(env.WEBSITE_FROM) &&
         env.WEBHOOK_SECRET?.startsWith('whsec_') &&
         env.ALERT_URL?.startsWith('https://');

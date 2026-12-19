@@ -1,5 +1,8 @@
 const { Response, AbortSignal, crypto, TextEncoder, atob, URL } = globalThis;
 const mailbox = 'hello@leasebook.io';
+export function separateSender(address) {
+  return Boolean(address && !/[\s<>]/.test(address) && address.toLowerCase() !== mailbox);
+}
 const minute = 60000;
 const hour = 60 * minute;
 const day = 24 * hour;
@@ -85,6 +88,7 @@ export async function consume(batch, env) {
 }
 
 async function send(env, record, kind) {
+  if (!separateSender(env.WEBSITE_FROM)) return { status: 'failed' };
   const { reference, request } = record;
   const original = kind === 'inquiry';
   const response = await globalThis.fetch('https://api.resend.com/emails', {
@@ -208,14 +212,20 @@ export class Delivery {
     await this.store.setAlarm(now + 5 * minute);
     for (const kind of kinds) {
       const mail = record[kind];
-      if (mail.status || (mail.next > now && age < 23 * hour)) continue;
+      if (mail.status || (mail.next > now && age < 7 * day)) continue;
       // Provider keys expire after 24 hours. Never replay an ambiguous send beyond that window.
-      if (now >= record.received + 23 * hour) record[kind] = { status: 'unconfirmed' };
+      if (age >= 7 * day || (mail.stopAt && now >= mail.stopAt))
+        record[kind] = { status: 'unconfirmed' };
       else {
+        if (!mail.stopAt) {
+          mail.stopAt = now + 23 * hour;
+          await this.store.put('record', record);
+        }
         const result = await send(this.env, record, kind).catch(() => null);
         record[kind] = result ?? {
+          stopAt: mail.stopAt,
           attempts: mail.attempts + 1,
-          next: now + Math.min(hour, minute * 2 ** mail.attempts),
+          next: Math.min(mail.stopAt, now + Math.min(hour, minute * 2 ** mail.attempts)),
         };
       }
       record[kind].alerted = mail.alerted;
