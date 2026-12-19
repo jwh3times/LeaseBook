@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.48.0] - 2026-12-18
+
+### Added
+
+- When enabled, visitors can request a personal walkthrough without an account. They receive a
+  reference after the request is queued. If confirmation fails, they can retry without retyping
+  their details or contact LeaseBook by email. The static preview keeps requests closed.
+
 ## [0.47.0] - 2026-12-18
 
 ### Added
@@ -3600,7 +3608,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/jwh3times/LeaseBook/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/jwh3times/LeaseBook/compare/v0.46.6...v0.47.0
 [0.46.6]: https://github.com/jwh3times/LeaseBook/compare/v0.46.5...v0.46.6
 [0.46.5]: https://github.com/jwh3times/LeaseBook/compare/v0.46.4...v0.46.5
