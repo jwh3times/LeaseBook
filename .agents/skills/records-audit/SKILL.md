@@ -145,6 +145,9 @@ follow-up's body has `## Steps` and `## Done when`. Delete the clone when done.
 
 ## 4. Changelog
 
+For independent product tags, audit each product separately using the product-scoped procedure
+in the releases settings. Exclude other namespaces and merges that did not release this product.
+
 With `Scheme: stamp-on-tag` (and for `per-merge`, whose sections are written by `open-pr`):
 
 ```bash

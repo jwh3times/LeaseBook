@@ -20,11 +20,42 @@ setting below is a `##` heading in that file.
     with none, its PR title) into its dated section and tags the merge commit. `Unreleased` stays
     as an empty placeholder. Every first-parent commit on `main` is a release, so the repository
     merges with merge commits or squash merges, with rebase merging turned off.
+  - `stamp-on-tag products: alpha, beta` — list the actual product slugs after the colon for
+    independent releases. Each product's own Scheme is plain `stamp-on-tag`.
   - `none` — no versions and no changelog sections: `open-pr` skips its release steps.
 - **Discover:** the tag workflow (`.github/workflows/version.yml` and the like), the policy at the
   top of `CHANGELOG.md`, how its recent sections line up with the `v*` tags, and the existing `open-pr`
-  skill. A tag workflow that runs `stamp-changelog.mjs` means `stamp-on-tag`. No tag workflow and
+  skill. When stamping uses `--product`, match its selector or workflow matrix against product
+  release settings and namespaced tags. Propose the confirmed product list in the root Scheme.
+  A stamp workflow without selectors means plain `stamp-on-tag`. No tag workflow and
   no changelog means `none`.
+
+### Product-scoped stamp-on-tag
+
+When the root Scheme names independently tagged products, apply the release instructions once
+per affected product. Read its settings under `products/<slug>/docs/agents/releases.md`. Resolve
+the version file, changelog, fragments and source paths relative to that product. Keep the
+repository root as the working directory. Single-product commands stay unchanged.
+For version baselines and audits, replace `v*` in tag queries with `<slug>/v*` and read
+`origin/main:products/<slug>/CHANGELOG.md`. Only sections above the first `## Before <name>`
+heading belong to this tag history.
+
+- For each affected product, write a distinct fragment and run the changelog check with
+  `--product <slug> --require-fragment` even for shared changes. Relative `--source` checks
+  can also run before product selection. Only use the fragment exemption for a
+  verified Dependabot PR affecting that product. Pass the same selector to next-version.
+- For stamping, supply `--product <slug> --baseline <full-commit-sha>`. The baseline is the
+  last excluded first-parent commit before the first release. After that the product's own
+  tags bound catch-up. An added fragment selects a release, including for shared changes.
+  Pass repeated `--dependency-merge <full-commit-sha>` arguments only for merges the workflow
+  verified as Dependabot PRs for that product, including catch-up. The title fallback also
+  requires a change inside the product. Preserve imported history after a `## Before <name>`
+  heading so historical versions do not collide with the new release line. Serialize writes
+  from clean checkouts and use the emitted tag and merge SHA for each release.
+- For release verification, pass `--product <slug>` to the land helper's release command.
+  Verify each expected tag separately. For audits use only `<slug>/vX.Y.Z` tags and that
+  product's changelog and pending fragments. Expect no product tag for site-only, docs-only
+  or tooling-only merges.
 
 ## Skipped tags
 

@@ -18,7 +18,8 @@ import {
   salvageFragment,
   updateFooter,
 } from "./stamp-changelog.mjs";
-import { parseFragment } from "./check-changelog.mjs";
+import { main as check, parseFragment } from "./check-changelog.mjs";
+import { main as predict } from "./next-version.mjs";
 
 const changelog = `# Changelog
 
@@ -168,6 +169,113 @@ function mergePullRequest(root, number, branch, title, files) {
   git(root, "merge", "-q", "--no-ff", branch, "-m", `Merge pull request #${number} from o/${branch}`, "-m", title);
   return git(root, "rev-parse", "HEAD");
 }
+
+function products(root) {
+  repository(root);
+  for (const name of ["alpha", "beta"]) {
+    const dir = path.join(root, "products", name);
+    write(dir, "docs/agents/releases.md", "## Scheme\n\nstamp-on-tag\n\n## Version file\n\nVERSION\n");
+    write(dir, "VERSION", "0.1.0\n");
+    write(dir, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## Before migration\n\n## [0.1.0] - 2025-01-01\n");
+  }
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "import");
+  return git(root, "rev-parse", "HEAD");
+}
+
+test("product prediction uses only its own tag history", () => {
+  withRepository((root, printed) => {
+    products(root);
+    git(root, "tag", "alpha/v0.1.8");
+    git(root, "tag", "demo/v0.1.42");
+    git(root, "tag", "v0.1.99");
+    predict(root, ["--product", "alpha"]);
+    predict(root, ["--product", "beta"]);
+    assert.deepEqual(printed, ["0.1.9", "0.1.0"]);
+    assert.throws(() => predict(root, ["--product", "../alpha"]));
+  });
+});
+
+test("product validation requires distinct fragments and scoped backfills", () => {
+  withRepository((root) => {
+    const base = products(root);
+    const validate = (product) => check(["--base", base, "--product", product, "--source", "src"], root);
+    write(root, "shared/brand.svg", "new");
+    const shared = ["--base", base, "--product", "beta", "--require-fragment"];
+    assert.equal(check(shared, root), 1);
+    write(root, "products/alpha/src/a", "a");
+    write(root, "products/beta/src/b", "b");
+    write(root, "products/alpha/changelog.d/a.md", "### Added\n\n- Alpha.\n");
+    assert.equal(validate("alpha"), 0);
+    assert.equal(validate("beta"), 1);
+    write(root, "products/beta/changelog.d/b.md", "### Added\n\n- Beta.\n");
+    assert.equal(validate("beta"), 0);
+    assert.equal(check(shared, root), 0);
+    write(root, "products/beta/CHANGELOG.md",
+      "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-12-20\n\n## Before migration\n\n## [0.1.0] - 2025-01-01\n");
+    git(root, "tag", "alpha/v0.1.0");
+    assert.equal(validate("beta"), 1);
+    git(root, "tag", "beta/v0.1.0");
+    assert.equal(validate("beta"), 0);
+  });
+});
+
+test("product stamping starts at the import boundary and resumes independently", () => {
+  withRepository((root, printed) => {
+    const base = products(root);
+    const notes = path.join(root, ".git", "notes");
+    const stamp = (name) => main(["--product", name, "--baseline", base, "--notes-dir", notes], root);
+    const both = mergePullRequest(root, 1, "feat/both", "Both", {
+      "products/alpha/changelog.d/both.md": "### Added\n\n- Alpha.\n",
+      "products/beta/changelog.d/both.md": "### Changed\n\n- Beta.\n",
+    });
+    git(root, "tag", "gamma/v0.1.12", both);
+    assert.throws(() => main(["--product", "alpha"], root));
+    assert.throws(() => main(["--product", "alpha", "--baseline", "0".repeat(40)], root));
+    stamp("alpha");
+    assert.equal(git(root, "tag", "--list", "beta/*"), "");
+    assert.ok(existsSync(path.join(root, "products/beta/changelog.d/both.md")));
+    stamp("beta");
+    const next = mergePullRequest(root, 2, "feat/a", "Again", {
+      "products/alpha/changelog.d/again.md": "### Added\n\n- Again.\n",
+    });
+    stamp("beta");
+    stamp("alpha");
+    stamp("alpha");
+    assert.deepEqual(printed, [`alpha/v0.1.0 ${both}`, `beta/v0.1.0 ${both}`, `alpha/v0.1.1 ${next}`]);
+    assert.equal(git(root, "rev-parse", "beta/v0.1.0^{commit}"), both);
+    assert.equal(readFileSync(path.join(notes, "alpha/v0.1.0.md"), "utf8"), "### Added\n\n- Alpha.\n");
+    const beta = readFileSync(path.join(root, "products/beta/CHANGELOG.md"), "utf8");
+    assert.match(beta, /- Beta\./);
+    assert.match(beta, /## Before migration\r?\n\r?\n## \[0\.1\.0\] - 2025-01-01/);
+    assert.doesNotMatch(beta, /Alpha|Again/);
+    assert.equal(git(root, "status", "--porcelain"), "");
+  });
+});
+
+test("product fallback routes only dependency merges touching the product", () => {
+  withRepository((root, printed) => {
+    const base = products(root);
+    mergePullRequest(root, 1, "dependabot/help", "Update help", { "products/alpha/help.md": "Help" });
+    mergePullRequest(root, 2, "dependabot/npm/site", "Bump site", { "site/package.json": "{}" });
+    const bump = mergePullRequest(root, 3, "dependabot/npm/tool", "Bump tool", {
+      "products/beta/package-lock.json": "{}",
+    });
+    for (const product of ["alpha", "beta"]) {
+      main(["--product", product, "--baseline", base, "--dependency-merge", bump], root);
+    }
+    assert.deepEqual(printed, [`beta/v0.1.0 ${bump}`]);
+    assert.match(readFileSync(path.join(root, "products/beta/CHANGELOG.md"), "utf8"), /Bump .*tool/);
+  });
+});
+
+test("product comparison links retain their tag namespace", () => {
+  const footer = "[Unreleased]: https://g/o/r/compare/alpha/v0.1.0...HEAD\n";
+  assert.equal(updateFooter(footer, ["0.1.1"], "alpha/"),
+    "[Unreleased]: https://g/o/r/compare/alpha/v0.1.1...HEAD\n" +
+    "[0.1.1]: https://g/o/r/compare/alpha/v0.1.0...alpha/v0.1.1\n");
+  assert.equal(updateFooter(footer, ["0.1.1"], "beta/"), footer);
+});
 
 test("stamps each untagged merge with its own version and tags the merge commit", () => {
   withRepository((root, printed) => {

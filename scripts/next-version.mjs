@@ -2,7 +2,7 @@
 // Prints the version the next merge to main will mint, as a bare SemVer ("1.2.11", no leading "v").
 // The tag workflow, the changelog guard and the `open-pr` skill all call this one computation.
 //
-//   node scripts/next-version.mjs
+//   node scripts/next-version.mjs [--product <slug>]
 //
 // The declared version comes from the file `docs/agents/releases.md` names under `Version file`
 // (`package.json` when the heading is absent). Its major and minor pick the release line, and its
@@ -93,14 +93,35 @@ export function refreshTags(root = repositoryRoot) {
   });
 }
 
-export function main(root = repositoryRoot) {
+// Share one product selector across prediction, PR checks and the tag workflow.
+export function releaseScope(root, argv) {
+  const args = [...argv];
+  const index = args.indexOf("--product");
+  if (index < 0) return { args, dir: root, prefix: "", namespace: "" };
+  const [, name] = args.splice(index, 2);
+  if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("Invalid --product slug.");
+  const prefix = `products/${name}/`;
+  return { args, dir: path.join(root, prefix), prefix, namespace: `${name}/` };
+}
+
+export function localTag(tag, namespace) {
+  return tag.startsWith(namespace) ? tag.slice(namespace.length) : null;
+}
+
+export function scopedTags(tags, namespace) {
+  return tags.flatMap((tag) => localTag(tag, namespace) ?? []);
+}
+
+export function main(root = repositoryRoot, argv = []) {
+  const { args, dir, namespace } = releaseScope(root, argv);
+  if (args.length) throw new Error(`Unknown argument: ${args[0]}`);
   refreshTags(root);
-  console.log(computeNextVersion(declaredVersion(root), gitTags(root)));
+  console.log(computeNextVersion(declaredVersion(dir), scopedTags(gitTags(root), namespace)));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    main();
+    main(repositoryRoot, process.argv.slice(2));
   } catch (error) {
     console.error(`next-version: ${error instanceof Error ? error.message : error}`);
     process.exitCode = 1;

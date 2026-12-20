@@ -43,7 +43,9 @@ import {
   parseDeclaredVersion,
   readSetting,
   refreshTags,
+  releaseScope,
   repositoryRoot,
+  scopedTags,
   versionFilePath,
 } from "./next-version.mjs";
 
@@ -53,6 +55,10 @@ export function parseArgs(argv) {
   const options = { sources: [], base: null };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
+    if (argument === "--require-fragment") {
+      options.requireFragment = true;
+      continue;
+    }
     if (argument !== "--source" && argument !== "--base") {
       throw new Error(`Unknown argument: ${argument}`);
     }
@@ -317,39 +323,55 @@ function statusSince(root, base) {
   return entries;
 }
 
-function checkStampOnTagRepository(root, changelog, options) {
+// A product can restart at versions already recorded in its imported history.
+export function currentChangelog(changelog, prefix) {
+  return prefix ? changelog.split(/^## Before .+$/m, 1)[0] : changelog;
+}
+
+function checkStampOnTagRepository(root, changelog, options, { prefix, namespace }) {
   const base = options.base ?? mergeBase(root);
-  const baseFile = git(root, ["show", `${base}:${CHANGELOG}`]);
-  const changed = statusSince(root, base);
+  const baseFile = git(root, ["show", `${base}:${prefix}${CHANGELOG}`]);
+  const changed = statusSince(root, base)
+    .filter(({ file }) => file.startsWith(prefix))
+    .map(({ file, status }) => ({ file: file.slice(prefix.length), status }));
   const fragments = changed
     .filter(({ status, file }) => status === "A" && isFragmentPath(file))
-    .map(({ file }) => ({ file, text: readFileSync(path.join(root, file), "utf8") }));
+    .map(({ file }) => ({ file, text: readFileSync(path.join(root, prefix, file), "utf8") }));
   const pending = changed
     .filter(({ status, file }) => status !== "A" && isFragmentPath(file))
     .map(({ file }) => file);
   refreshTags(root);
-  const tagged = releasedVersions(gitTags(root));
-  return checkStampOnTag({
-    changelog,
-    baseChangelog: baseFile.ok ? baseFile.stdout : null,
+  const tagged = releasedVersions(scopedTags(gitTags(root), namespace));
+  const errors = checkStampOnTag({
+    changelog: currentChangelog(changelog, prefix),
+    baseChangelog: baseFile.ok ? currentChangelog(baseFile.stdout, prefix) : null,
     changedFiles: changed.map(({ file }) => file),
     fragments,
     pending,
     sources: options.sources,
     tagged,
   });
+  if (options.requireFragment && !fragments.length && !errors.length) {
+    errors.push(`A release requires a new fragment in ${prefix}${FRAGMENT_DIR}/.`);
+  }
+  return errors;
 }
 
 export function main(argv, root = repositoryRoot) {
-  const options = parseArgs(argv);
-  const scheme = readSetting(root, "releases", "Scheme");
+  const scope = releaseScope(root, argv);
+  const options = parseArgs(scope.args);
+  const scheme = readSetting(scope.dir, "releases", "Scheme");
+  if (scope.prefix && !scheme?.startsWith("stamp-on-tag")) {
+    throw new Error("--product requires stamp-on-tag.");
+  }
   if (scheme === null) throw new Error("docs/agents/releases.md has no `Scheme` setting.");
   if (scheme.startsWith("none")) {
     console.log("Scheme is none: there is no changelog to check.");
     return 0;
   }
 
-  const changelog = readFileSync(path.join(root, CHANGELOG), "utf8");
+  const file = scope.prefix + CHANGELOG;
+  const changelog = readFileSync(path.join(root, file), "utf8");
   let errors;
   if (scheme.startsWith("per-merge")) {
     refreshTags(root);
@@ -363,13 +385,13 @@ export function main(argv, root = repositoryRoot) {
   } else if (scheme.startsWith("cut-on-line")) {
     errors = checkCutOnLine(root, changelog, options);
   } else if (scheme.startsWith("stamp-on-tag")) {
-    errors = checkStampOnTagRepository(root, changelog, options);
+    errors = checkStampOnTagRepository(root, changelog, options, scope);
   } else {
     throw new Error(`Unknown Scheme: ${scheme.split(/\s/)[0]}`);
   }
 
-  for (const error of errors) console.log(`::error file=${CHANGELOG}::${error}`);
-  if (errors.length === 0) console.log(`${CHANGELOG} is correct for this merge.`);
+  for (const error of errors) console.log(`::error file=${file}::${error}`);
+  if (errors.length === 0) console.log(`${file} is correct for this merge.`);
   return errors.length === 0 ? 0 : 1;
 }
 

@@ -133,6 +133,8 @@ carries a different line was bumped on purpose: ask before replacing it.
 - **`cut-on-line`** — a build has no exact target: the next tag assigns it, whether a workflow tags
   each merge or a maintainer tags a release, and another merge can land first. A confirmed major or
   minor's target is the new line from step 2.
+- For independently tagged products, apply the product-scoped procedure in the releases settings
+  throughout this skill. Write and validate a separate fragment for each affected product.
 - **`stamp-on-tag`** — no target: the tag workflow assigns the version when the branch merges, so
   no other PR can claim it first. A confirmed major or minor's line is the `Version file` bump from
   step 2.

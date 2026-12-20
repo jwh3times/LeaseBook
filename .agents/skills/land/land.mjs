@@ -110,6 +110,12 @@ export function parseArgs(argv) {
       case "--wait":
         options.wait = parseSeconds(value);
         break;
+      case "--product":
+        if (command !== "release" || !/^[a-z0-9][a-z0-9-]*$/.test(value)) {
+          throw new LandError("release --product needs a product slug");
+        }
+        options.product = value;
+        break;
       case "--workflow":
         options.workflows.push(value);
         break;
@@ -661,6 +667,11 @@ function readRelease(api, options) {
   const listed = api.rest(`repos/${repo.owner}/${repo.name}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs;
   const runs = listed.filter((run) => workflowMatches(run, workflow)).map(describeRun);
   const main = readMain(api, repo, sha);
+  if (options.product) {
+    main.tags = main.tags.filter((tag) =>
+      tag.startsWith(options.product + "/") && /^v\d+\.\d+\.\d+$/.test(tag.slice(options.product.length + 1)),
+    );
+  }
   return { repo: `${repo.owner}/${repo.name}`, sha, workflow, verdict: releaseVerdict(runs, main.tags), runs, main };
 }
 
