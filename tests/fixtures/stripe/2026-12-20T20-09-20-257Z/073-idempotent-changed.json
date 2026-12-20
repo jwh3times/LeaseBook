@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/payment_intents",
+    "params": {
+      "amount": 51624,
+      "currency": "usd",
+      "payment_method": "pm_card_visa",
+      "automatic_payment_methods": {
+        "enabled": true,
+        "allow_redirects": "never"
+      },
+      "confirm": true,
+      "metadata": {
+        "leasebook_operation": "83f923d6-0b9b-4c4d-844c-bda8f109fb3a",
+        "leasebook_generation": "c16e6a1f-6c10-40f8-8238-14f3e2d349a3"
+      }
+    },
+    "platform": false,
+    "idempotencyKey": "83f923d6-0b9b-4c4d-844c-bda8f109fb3a"
+  },
+  "status": 400,
+  "requestId": "req_synthetic000024",
+  "stripeVersion": "2026-12-16.endive",
+  "elapsedMs": 88,
+  "body": {
+    "error": {
+      "message": "Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '83f923d6-0b9b-4c4d-844c-bda8f109fb3a' if you meant to execute a different request.",
+      "request_log_url": "[scrubbed]",
+      "type": "idempotency_error"
+    }
+  }
+}
