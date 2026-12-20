@@ -107,11 +107,18 @@ function authorize(target, context, reviews = [approval]) {
     },
   );
   assert.ifError(result.error);
+  if (result.status !== 0) {
+    assert.match(
+      result.stderr,
+      /Release target, identity or approval did not match/,
+    );
+  }
   return result.status;
 }
 
 test("only a fresh approved demo dispatch can request the demo identity", () => {
   assert.equal(authorize("demo", dispatch), 0);
+  assert.equal(authorize("staging", dispatch), 1);
   for (const change of [
     { GITHUB_EVENT_NAME: "push" },
     { GITHUB_RUN_ATTEMPT: "2" },
@@ -119,11 +126,14 @@ test("only a fresh approved demo dispatch can request the demo identity", () => 
     { GITHUB_REPOSITORY: "fork/LeaseBook" },
     { DEMO_DEPLOYMENT_ENABLED: "", STAGING_DEPLOYMENT_ENABLED: "true" },
     { RELEASE_CLIENT_ID: "staging-client" },
+    { RELEASE_CLIENT_ID: "", DEMO_RELEASE_CLIENT_ID: "" },
   ]) {
     assert.equal(authorize("demo", { ...dispatch, ...change }), 1);
   }
   for (const reviews of [
     [],
+    [approval, approval],
+    { 0: approval, length: 1 },
     [{ ...approval, state: "rejected" }],
     [{ ...approval, environments: [{ name: "staging" }] }],
   ]) {
@@ -145,6 +155,11 @@ test("restricted staging only admits enabled main pushes with its own identity",
     { GITHUB_EVENT_NAME: "workflow_dispatch" },
     { GITHUB_REF: "refs/heads/other" },
     { RELEASE_CLIENT_ID: "demo-client" },
+    { RELEASE_CLIENT_ID: "", STAGING_RELEASE_CLIENT_ID: "" },
+    {
+      RELEASE_CLIENT_ID: "DEMO-CLIENT",
+      STAGING_RELEASE_CLIENT_ID: "DEMO-CLIENT",
+    },
     { DEMO_RELEASE_CLIENT_ID: "STAGING-CLIENT" },
     { DEMO_RELEASE_CLIENT_ID: "" },
   ]) {
@@ -350,7 +365,19 @@ test("rejects a staging login before contacting any demo workload", (t) => {
   assert.doesNotMatch(result.calls, /containerapp/);
 });
 
-function runRelease(t, scenario, runtime = runtimeImage) {
+for (const [field, value] of [
+  ["APP_NAME", "lb-staging-app"],
+  ["MIGRATOR_JOB_NAME", "lb-staging-migrate"],
+]) {
+  test("rejects a foreign " + field + " before Azure access", (t) => {
+    const result = runRelease(t, "success", runtimeImage, { [field]: value });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Expected the demo app and migration job/);
+    assert.equal(result.calls, "");
+  });
+}
+
+function runRelease(t, scenario, runtime = runtimeImage, overrides = {}) {
   const directory = mkdtempSync(
     path.join(os.tmpdir(), "leasebook-demo-release-"),
   );
@@ -412,6 +439,7 @@ function runRelease(t, scenario, runtime = runtimeImage) {
       RESOURCE_GROUP: "lb-demo-rg",
       APP_NAME: "lb-demo-app",
       MIGRATOR_JOB_NAME: "lb-demo-migrate",
+      ...overrides,
       RUNTIME_IMAGE: runtime,
       MIGRATOR_IMAGE: migratorImage,
       MIGRATION_WAIT_SECONDS: scenario === "timeout" ? "1" : "5",
