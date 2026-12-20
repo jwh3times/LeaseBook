@@ -61,12 +61,50 @@ async function verified(token, ip, host, secret) {
   return check.success === true && check.hostname === host && check.action === 'walkthrough';
 }
 
+// Exact staff landing pages in src/app/router.tsx. Never redirect detail or account links.
+const bookmarks = new Set([
+  '/dashboard',
+  '/properties',
+  '/owners',
+  '/tenants',
+  '/reports',
+  '/operations',
+  '/banking',
+]);
+
+function websiteRoute(request) {
+  const { origin, pathname, search } = new URL(request.url);
+  const www = origin === 'https://www.leasebook.io';
+  const read = request.method === 'GET' || request.method === 'HEAD';
+  const bookmark = bookmarks.has(pathname);
+  if (search || (origin !== 'https://leasebook.io' && !www)) return reply(404);
+  if (www || bookmark) {
+    if (!read || (!bookmark && pathname !== '/')) return reply(404);
+    // An explicit empty fragment prevents browsers inheriting the source fragment.
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: www
+          ? 'https://leasebook.io' + pathname + '#'
+          : 'https://demo.leasebook.io/login#',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  }
+  if (request.method === 'POST' && ['/api/mail-events', '/api/walkthrough'].includes(pathname))
+    return pathname;
+  if (read && /^\/(?:mark\.png|(?:assets|screens)\/[\w.-]+)?$/.test(pathname)) return 'asset';
+  return reply(404);
+}
+
 export default {
   queue: consume,
   async fetch(request, env) {
     try {
-      if (request.method === 'POST' && new URL(request.url).pathname === '/api/mail-events')
-        return await mailEvent(request, env);
+      const route = websiteRoute(request);
+      if (route instanceof Response) return route;
+      if (route === '/api/mail-events') return await mailEvent(request, env);
       const enabled =
         env.OPEN === 'yes' &&
         env.SITE_KEY &&
@@ -79,7 +117,7 @@ export default {
         validEmail(env.WEBSITE_FROM) &&
         env.WEBHOOK_SECRET?.startsWith('whsec_') &&
         env.ALERT_URL?.startsWith('https://');
-      if (request.method === 'GET') {
+      if (route === 'asset') {
         const asset = await env.ASSETS.fetch(request);
         if (!asset.headers.get('content-type')?.includes('text/html') || env.OPEN !== 'yes')
           return asset;
@@ -108,8 +146,6 @@ export default {
         return page;
       }
       if (!enabled) return reply(503);
-      if (new URL(request.url).pathname !== '/api/walkthrough' || request.method !== 'POST')
-        return reply(404);
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
         return reply(415);
       const length = Number(request.headers.get('content-length'));

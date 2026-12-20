@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-19
+- **Last reviewed:** 2026-12-20
 
 ## Prerequisites
 
@@ -439,6 +439,19 @@ It checks navigation at phone and desktop widths and rejects unexpected network 
 The static preview keeps inquiries closed. The same test command runs the website Worker in
 a local Cloudflare runtime with synthetic requests, a queue and simulated failures. It exercises the enabled
 form without publishing, sending mail or calling a live challenge service.
+
+The offline browser rehearsal switches the apex from a stand-in for the previous application
+to the Worker and back. It checks the two redirect hops, a failed inquiry and the restored route.
+Only HTTPS requests for `leasebook.io` and `www.leasebook.io` belong on this Worker. Keep
+`demo.leasebook.io` on its independent application route. The Worker redirects the www root and
+exact staff bookmarks to the apex. At the apex those bookmarks lead to a fixed demo login.
+Queries, account links, record links and unknown paths return 404. Use the test command above
+to verify routing changes. The static preview alone bypasses these rules.
+
+Before any live change, separately approve the independent demo and the website cutover.
+Save the previous routing and certificate bindings, check DNSSEC and mail records before and
+after, and verify both hosts externally. Restore the saved routing if those checks fail.
+Local results cannot establish hosted acceptance.
 
 The Worker entry point is `web/site/worker.mjs`. It must run before static assets (`ASSETS`).
 Only after mailbox verification and separate approval, `OPEN=yes` exposes direct email and
