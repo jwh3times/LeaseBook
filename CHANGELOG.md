@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.50.0] - 2026-12-20
+
+### Added
+
+- The website redirects visitors from www to the main site and sends recognized staff bookmarks
+  to demo sign-in. Account links, individual records and URLs with queries return 404 to keep
+  sensitive information from crossing sites.
+
 ## [0.49.0] - 2026-12-19
 
 ### Added
@@ -3618,7 +3626,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/jwh3times/LeaseBook/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/jwh3times/LeaseBook/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/jwh3times/LeaseBook/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/jwh3times/LeaseBook/compare/v0.46.6...v0.47.0
