@@ -93,8 +93,9 @@ function websiteRoute(request) {
     });
   }
   if (request.method === 'POST' && ['/api/mail-events', '/api/walkthrough'].includes(pathname))
-    return;
-  if (!read || !/^\/(?:mark\.png|(?:assets|screens)\/[\w.-]+)?$/.test(pathname)) return reply(404);
+    return pathname;
+  if (read && /^\/(?:mark\.png|(?:assets|screens)\/[\w.-]+)?$/.test(pathname)) return 'asset';
+  return reply(404);
 }
 
 export default {
@@ -102,9 +103,8 @@ export default {
   async fetch(request, env) {
     try {
       const route = websiteRoute(request);
-      if (route) return route;
-      if (request.method === 'POST' && new URL(request.url).pathname === '/api/mail-events')
-        return await mailEvent(request, env);
+      if (route instanceof Response) return route;
+      if (route === '/api/mail-events') return await mailEvent(request, env);
       const enabled =
         env.OPEN === 'yes' &&
         env.SITE_KEY &&
@@ -117,7 +117,7 @@ export default {
         validEmail(env.WEBSITE_FROM) &&
         env.WEBHOOK_SECRET?.startsWith('whsec_') &&
         env.ALERT_URL?.startsWith('https://');
-      if (request.method === 'GET' || request.method === 'HEAD') {
+      if (route === 'asset') {
         const asset = await env.ASSETS.fetch(request);
         if (!asset.headers.get('content-type')?.includes('text/html') || env.OPEN !== 'yes')
           return asset;
@@ -146,8 +146,6 @@ export default {
         return page;
       }
       if (!enabled) return reply(503);
-      if (new URL(request.url).pathname !== '/api/walkthrough' || request.method !== 'POST')
-        return reply(404);
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
         return reply(415);
       const length = Number(request.headers.get('content-length'));

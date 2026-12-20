@@ -106,13 +106,20 @@ test('a failed request keeps the form accessible for retry and direct contact', 
         body: Buffer.from(await response.arrayBuffer()),
       });
     });
+    // The old www rule preserves a synthetic query. The candidate must reject it.
+    const visitWww = async (path: string) =>
+      published
+        ? mf.dispatchFetch('https://www.leasebook.io' + path, { redirect: 'manual' })
+        : Response.redirect(apex + path, 301);
+    const probe = '/dashboard?probe=rollback';
+    const previous = await visitWww(probe);
+    expect(previous.headers.get('location')).toBe(apex + probe);
     await page.goto(apex);
     await expect(page.locator('body')).toHaveText('Previous application');
     published = true;
     // Inspect each hop without letting the browser follow a redirect onto the network.
-    const www = await mf.dispatchFetch('https://www.leasebook.io/dashboard', {
-      redirect: 'manual',
-    });
+    expect((await visitWww(probe)).status).toBe(404);
+    const www = await visitWww('/dashboard');
     expect(www.headers.get('location')).toBe(apex + '/dashboard#');
     const bookmark = await mf.dispatchFetch(www.headers.get('location')!, { redirect: 'manual' });
     expect(bookmark.headers.get('location')).toBe(demo + '/login#');
@@ -161,6 +168,9 @@ test('a failed request keeps the form accessible for retry and direct contact', 
     await expect(page.getByRole('status')).toContainText('Reference');
     await expect(page.getByRole('form')).toBeHidden();
     published = false;
+    const restored = await visitWww(probe);
+    expect(restored.status).toBe(previous.status);
+    expect(restored.headers.get('location')).toBe(previous.headers.get('location'));
     for (const origin of [apex, demo]) {
       await page.goto(origin);
       await expect(page.locator('body')).toHaveText('Previous application');
