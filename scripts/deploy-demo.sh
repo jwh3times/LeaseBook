@@ -6,9 +6,10 @@ fail() {
   exit 1
 }
 
-: "${RESOURCE_GROUP:?Set the staging resource group}"
-: "${APP_NAME:?Set the staging app name}"
-: "${MIGRATOR_JOB_NAME:?Set the staging migration job name}"
+: "${DEMO_RELEASE_CLIENT_ID:?Set the expected demo release identity}"
+: "${RESOURCE_GROUP:?Set the demo resource group}"
+[[ "${APP_NAME:-}" == lb-demo-app && "${MIGRATOR_JOB_NAME:-}" == lb-demo-migrate ]] ||
+  fail "Expected the demo app and migration job."
 : "${RUNTIME_IMAGE:?Set the reviewed runtime image}"
 : "${MIGRATOR_IMAGE:?Set the reviewed migrator image}"
 
@@ -16,7 +17,12 @@ registry_pattern='^ghcr\.io/jwh3times/'
 digest_pattern='@sha256:[a-f0-9]{64}$'
 if [[ ! "$RUNTIME_IMAGE" =~ ${registry_pattern}leasebook${digest_pattern} ||
       ! "$MIGRATOR_IMAGE" =~ ${registry_pattern}leasebook-migrator${digest_pattern} ]]; then
-  fail "The release requires both digest-pinned GHCR staging images from the release owner."
+  fail "The release requires both digest-pinned GHCR demo images from the release owner."
+fi
+
+if ! principal=$(timeout 90s az account show --query user.name -o tsv --only-show-errors) ||
+  [[ "$principal" != "$DEMO_RELEASE_CLIENT_ID" ]]; then
+  fail "Expected the demo release identity."
 fi
 
 migration_wait=${MIGRATION_WAIT_SECONDS:-2100}
@@ -39,7 +45,7 @@ app_query+="length(properties.configuration.ingress.ipSecurityRestrictions[?acti
 app_query+="ipAddressRange == '0.0.0.0/0' || ipAddressRange == '::/0']) == \`0\`))"
 if ! restricted=$(timeout 90s az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
   --query "$app_query" -o tsv --only-show-errors) || [[ "${restricted,,}" != true ]]; then
-  fail "Expected a restricted HTTPS staging app with private GHCR access, single-revision mode and zero minimum replicas."
+  fail "Expected a restricted HTTPS demo app with private GHCR access, single-revision mode and zero minimum replicas."
 fi
 
 job_query="$registry_query && properties.configuration.triggerType == 'Manual' && "
@@ -125,7 +131,7 @@ while (( SECONDS < deadline )); do
       [[ "$image" != "$RUNTIME_IMAGE" ]]; then
       fail "The ready revision $revision does not report the selected runtime digest. Inspect the app before retrying."
     fi
-    printf 'Ready staging revision: %s\n' "$revision"
+    printf 'Ready demo revision: %s\n' "$revision"
     exit 0
   fi
   remaining=$((deadline - SECONDS))
@@ -134,4 +140,4 @@ while (( SECONDS < deadline )); do
   fi
 done
 
-fail "The staging revision $revision did not become ready. Inspect the app before retrying."
+fail "The demo revision $revision did not become ready. Inspect the app before retrying."

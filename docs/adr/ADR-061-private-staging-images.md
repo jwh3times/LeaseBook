@@ -16,13 +16,27 @@ migration roles have separate entry points and credentials regardless of the dat
 Amend ADR-060's registry and approval model. Build the tested revision into two private GHCR
 packages, `leasebook` and `leasebook-migrator`. Require both packages to exist and be private
 before uploading. Verify the uploaded manifests and present their immutable digests for review.
-Use one protected `staging` environment approval for migration and rollout. The job must succeed
+Use one protected `demo` environment approval for migration and rollout. The job must succeed
 before the app changes. A build without deployment supports first installation.
 
 Both workloads use a dedicated read-only registry account. Store its token in Key Vault and grant
 each existing identity read access to that one secret. Keep the database grants separate. Retain
 the existing Azure resource names, scale-to-zero configuration, restricted ingress, synthetic
-fixtures and payment restrictions. The separate dev and prod deployments remain unchanged.
+fixtures and payment restrictions.
+
+## Amendment 2026-12-20
+
+Reserve `demo` for manual dispatch from main. Require a new approval per run and a fresh
+dispatch after failure. Retire the legacy `staging` trust. Never transfer it to automation.
+Reserve `customer-staging` for restricted, synthetic validation after successful main push CI.
+It has no manual entry point. Customer staging and production default to disabled.
+The [target configuration](../../infra/README.md#release-boundaries) separates federation
+and Azure permissions. Enabling customer hosting requires separate operator acceptance.
+
+[ADR-041](ADR-041-durable-keyring-and-proxy-trust.md) still applies. Each deployment needs
+its own Postgres keyring, wrapping key and runtime identity. Preserve historical demo key
+versions. Verify each ingress peer and hop count independently before trusting forwarded
+headers. Check client addresses, host-only sessions and MFA after restart in each target.
 
 ## Consequences
 

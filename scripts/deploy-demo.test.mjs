@@ -71,14 +71,87 @@ const workflow = readFileSync(
   "utf8",
 ).replaceAll("\r", "");
 
-test("staging requests deployment only by opt-in and uses both build outputs directly", () => {
+const approval = { state: "approved", environments: [{ name: "demo" }] };
+const dispatch = {
+  GITHUB_EVENT_NAME: "workflow_dispatch",
+  GITHUB_REF: "refs/heads/main",
+  GITHUB_REPOSITORY: "jwh3times/LeaseBook",
+  GITHUB_RUN_ATTEMPT: "1",
+  DEMO_DEPLOYMENT_ENABLED: "true",
+  DEMO_RELEASE_CLIENT_ID: "demo-client",
+  RELEASE_CLIENT_ID: "demo-client",
+};
+
+function authorize(target, context, reviews = [approval]) {
+  const result = spawnSync(
+    process.execPath,
+    ["scripts/release-target.mjs", target],
+    {
+      cwd: path.resolve(import.meta.dirname, ".."),
+      encoding: "utf8",
+      input: JSON.stringify(reviews),
+      env: context,
+    },
+  );
+  assert.ifError(result.error);
+  return result.status;
+}
+
+test("only a fresh approved demo dispatch can request the demo identity", () => {
+  assert.equal(authorize("demo", dispatch), 0);
+  for (const change of [
+    { GITHUB_EVENT_NAME: "push" },
+    { GITHUB_RUN_ATTEMPT: "2" },
+    { GITHUB_REF: "refs/heads/topic" },
+    { GITHUB_REPOSITORY: "fork/LeaseBook" },
+    { DEMO_DEPLOYMENT_ENABLED: "", STAGING_DEPLOYMENT_ENABLED: "true" },
+    { RELEASE_CLIENT_ID: "staging-client" },
+  ]) {
+    assert.equal(authorize("demo", { ...dispatch, ...change }), 1);
+  }
+  for (const reviews of [
+    [],
+    [{ ...approval, state: "rejected" }],
+    [{ ...approval, environments: [{ name: "staging" }] }],
+  ]) {
+    assert.equal(authorize("demo", dispatch, reviews), 1);
+  }
+});
+
+test("restricted staging only admits enabled main pushes with its own identity", () => {
+  const push = {
+    ...dispatch,
+    GITHUB_EVENT_NAME: "push",
+    CUSTOMER_STAGING_DEPLOYMENT_ENABLED: "true",
+    STAGING_RELEASE_CLIENT_ID: "staging-client",
+    RELEASE_CLIENT_ID: "staging-client",
+  };
+  assert.equal(authorize("customer-staging", push, []), 0);
+  for (const change of [
+    { CUSTOMER_STAGING_DEPLOYMENT_ENABLED: "" },
+    { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    { GITHUB_REF: "refs/heads/other" },
+    { RELEASE_CLIENT_ID: "demo-client" },
+    { DEMO_RELEASE_CLIENT_ID: "STAGING-CLIENT" },
+    { DEMO_RELEASE_CLIENT_ID: "" },
+  ]) {
+    assert.equal(authorize("customer-staging", { ...push, ...change }), 1);
+  }
+  assert.equal(authorize("staging", push), 1);
+});
+
+test("demo requests deployment only by opt-in and uses both build outputs directly", () => {
   const deploy = workflow.split("\n  deploy:\n")[1];
   assert.match(
     workflow,
     /      deploy:\n        description: [^\n]+\n        type: boolean\n        default: false/,
   );
   assert.match(deploy, /^    if: inputs\.deploy$/m);
-  assert.match(deploy, /^    environment: staging$/m);
+  assert.match(deploy, /^    environment: demo$/m);
+  assert.match(
+    deploy,
+    /actions\/runs\/\$GITHUB_RUN_ID\/approvals"[\s|]+node scripts\/release-target.mjs demo[\s\S]*uses: azure\/login/,
+  );
   assert.match(deploy, /^    needs: build$/m);
   assert.match(deploy, /^      packages: read$/m);
   assert.match(
@@ -257,6 +330,13 @@ for (const scenario of ["runtime-wrong", "migrator-wrong", "readable"]) {
   });
 }
 
+test("rejects a staging login before contacting any demo workload", (t) => {
+  const result = runRelease(t, "wrong-login");
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /demo release identity/);
+  assert.doesNotMatch(result.calls, /containerapp/);
+});
+
 function runRelease(t, scenario, runtime = runtimeImage) {
   const directory = mkdtempSync(
     path.join(os.tmpdir(), "leasebook-demo-release-"),
@@ -271,6 +351,8 @@ function runRelease(t, scenario, runtime = runtimeImage) {
       "#!/usr/bin/env bash",
       'printf "%s\\n" "$*" >> "$DEMO_TEST_CALLS"',
       'case "$1 $2 $3 $4" in',
+      '  "account show --query user.name")',
+      '    if [[ "$DEMO_TEST_SCENARIO" == wrong-login ]]; then echo staging-client; else echo demo-client; fi ;;',
       '  "containerapp show --name lb-demo-app")',
       '    if [[ "$*" == *latestReadyRevisionName* ]]; then',
       '      if [[ "$DEMO_TEST_SCENARIO" == unready ]]; then echo lb-demo-app--old; else echo lb-demo-app--new; fi',
@@ -313,6 +395,7 @@ function runRelease(t, scenario, runtime = runtimeImage) {
       PATH: directory + path.delimiter + process.env.PATH,
       DEMO_TEST_CALLS: shellDirectory + "/calls",
       DEMO_TEST_SCENARIO: scenario,
+      DEMO_RELEASE_CLIENT_ID: "demo-client",
       RESOURCE_GROUP: "lb-demo-rg",
       APP_NAME: "lb-demo-app",
       MIGRATOR_JOB_NAME: "lb-demo-migrate",
@@ -331,8 +414,18 @@ function runRelease(t, scenario, runtime = runtimeImage) {
 test("promotes the reviewed runtime digest after the exact migration succeeds", (t) => {
   const result = runRelease(t, "success");
   assert.equal(result.status, 0, result.stderr);
-  const [app, job, existing, start, execution, update, ready, deployed] =
-    result.calls.trim().split(/\r?\n/);
+  const [
+    identity,
+    app,
+    job,
+    existing,
+    start,
+    execution,
+    update,
+    ready,
+    deployed,
+  ] = result.calls.trim().split(/\r?\n/);
+  assert.match(identity, /^account show /);
   assert.match(app, /^containerapp show /);
   for (const query of [app, job]) {
     assert.match(
@@ -360,12 +453,12 @@ test("promotes the reviewed runtime digest after the exact migration succeeds", 
   assert.doesNotMatch(update, /ingress|secret/);
   assert.match(ready, /--query properties\.latestReadyRevisionName/);
   assert.match(deployed, /--revision lb-demo-app--new/);
-  assert.match(result.stdout, /Ready staging revision: lb-demo-app--new/);
+  assert.match(result.stdout, /Ready demo revision: lb-demo-app--new/);
 });
 
 for (const [scenario, error] of [
-  ["unrestricted", /restricted HTTPS staging app/],
-  ["multi-revision", /restricted HTTPS staging app/],
+  ["unrestricted", /restricted HTTPS demo app/],
+  ["multi-revision", /restricted HTTPS demo app/],
   ["retries", /single-attempt manual migration job/],
   ["active", /already has a nonterminal execution/],
   ["start-error", /job start failed/],
@@ -402,17 +495,17 @@ test("reports failure if Azure keeps the old revision ready", (t) => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /revision lb-demo-app--new did not become ready/);
   assert.match(result.calls, /^containerapp update /m);
-  assert.doesNotMatch(result.stdout, /Ready staging revision/);
+  assert.doesNotMatch(result.stdout, /Ready demo revision/);
 });
 
 test("rejects a ready revision with a different image digest", (t) => {
   const result = runRelease(t, "wrong-image");
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /does not report the selected runtime digest/);
-  assert.doesNotMatch(result.stdout, /Ready staging revision/);
+  assert.doesNotMatch(result.stdout, /Ready demo revision/);
 });
 
-test("accepts only the pinned staging runtime from the release owner", (t) => {
+test("accepts only the pinned demo runtime from the release owner", (t) => {
   const valid = runRelease(t, "success", runtimeImage);
   assert.equal(valid.status, 0, valid.stderr);
   for (const image of [
