@@ -563,6 +563,19 @@ same lines. Its event is built from the run's own `payout.paid` envelope and its
 payout; in both pinned runs an event's payout and the listing of it agree field for field. The run of
 2026-10-31 stays, as the earlier side of that comparison. No decision changes.
 
+**Implementation note, 2026-12-20 (API version `2026-12-16.endive`).** Stripe.net 53.3.0 sends this
+version. The probe recorded nine test payments in `tests/fixtures/stripe/2026-12-20T20-09-20-257Z/`.
+All 61 webhook deliveries verified and named that version. The recorded response and event shapes
+match the November run. The adapter reads every delivery with the same outcomes as before.
+
+The three most recent automatic payouts were from December 4, November 30 and November 9.
+The November and December runs both recorded the November 9 payout. Its six payment and refund
+lines agree across versions and total $831.70. The December 4 payout has the same amount, so the
+test also compares creation times and checks which payments the refunds name. The November 9
+event had aged out by December. The test pairs the December run's paid event envelope with that
+run's November 9 payout listing. The October and November recordings still cover the October 16
+payout with three refunds and a card dispute. No decision changes.
+
 The provisional assumptions of ADR-053 stay open. This ADR verifies none of them, and nothing here
 is approval to move real money.
 
@@ -668,7 +681,7 @@ says "to revisit", this list is where the item now lives.
   user agent among them, are not asserted.
 - **Most tests replay payloads from an earlier API version.** They are held to the shape of the
   recording at the pinned version by a test, but they do not carry the fields that version added. A
-  real host has not been run against a sandbox at `2026-11-18.endive`; only the probe has.
+  real host has not been run against a sandbox at `2026-12-16.endive`; only the probe has.
 - **Whether an event on the platform's own account is signed with the same secret is not shown.**
   None was delivered. The adapter drops an event that names no connected account.
 
