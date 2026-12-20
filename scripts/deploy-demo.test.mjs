@@ -71,6 +71,19 @@ const workflow = readFileSync(
   "utf8",
 ).replaceAll("\r", "");
 
+test("production requires explicit enablement and manual dispatch on main", () => {
+  const prod = readFileSync(
+    new URL("../.github/workflows/deploy-prod.yml", import.meta.url),
+    "utf8",
+  ).replaceAll("\r", "");
+  const job = prod.split("\n  deploy:\n")[1];
+  assert.equal(
+    job.match(/^    if: (.+)$/m)?.[1],
+    "github.repository == 'jwh3times/LeaseBook' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_DEPLOYMENT_ENABLED == 'true'",
+  );
+  assert.match(job, /^    environment: prod(?: #.*)?$/m);
+});
+
 const approval = { state: "approved", environments: [{ name: "demo" }] };
 const dispatch = {
   GITHUB_EVENT_NAME: "workflow_dispatch",
