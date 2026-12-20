@@ -1,0 +1,237 @@
+import AxeBuilder from '@axe-core/playwright';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { expect, test, type Page } from '@playwright/test';
+
+async function restrictToPreview(page: Page, baseURL: string | undefined) {
+  const unexpected: string[] = [];
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.origin === baseURL &&
+      ['document', 'image', 'stylesheet', 'font', 'script'].includes(route.request().resourceType())
+    ) {
+      return route.continue();
+    }
+    unexpected.push(url.href);
+    return route.abort();
+  });
+  page.on('response', (response) => {
+    if (!response.ok()) unexpected.push(response.url());
+  });
+  return unexpected;
+}
+
+test('a visitor can explore the static preview with customer hosting offline', async ({
+  page,
+  baseURL,
+}) => {
+  const unexpected = await restrictToPreview(page, baseURL);
+  await page.goto('/');
+  await page.locator('#features summary').first().click();
+  await expect(page.getByRole('link', { name: 'Enlarge Rent payments' })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.locator('figure img').evaluate((img) => (img as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(page.locator('h1')).toHaveText('Property management. Accounting you can trust.');
+  await expect(page.locator('#pricing')).toContainText(
+    'Pricing is being finalized. Request a walkthrough to discuss your portfolio.',
+  );
+  await expect(page.getByRole('link', { name: 'Demo sign-in' })).toHaveAttribute(
+    'href',
+    'https://demo.leasebook.io/',
+  );
+  await expect(page.locator('form, input, iframe')).toHaveCount(0);
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+  expect(await page.content()).not.toContain('hello@leasebook.io');
+  await expect(page.locator('#contact')).toContainText('Inquiries are closed');
+  expect(unexpected).toEqual([]);
+});
+
+test('a failed request keeps the form accessible for retry and direct contact', async ({
+  page,
+  baseURL,
+}) => {
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: [
+        { type: 'ESModule', path: 'site/worker.mjs' },
+        { type: 'ESModule', path: 'site/delivery.mjs' },
+      ],
+      compatibilityDate: '2026-06-01',
+      durableObjects: { Limit: 'Limit', Delivery: 'Delivery' },
+      queueProducers: ['INBOX'],
+      bindings: {
+        OPEN: 'yes',
+        SITE_KEY: 'test',
+        SECRET: 'secret',
+        WEBSITE_FROM: 'tour@website.example.org',
+        WEBSITE_KEY: 'test',
+        WEBHOOK_SECRET: 'whsec_AQID',
+        ALERT_URL: 'https://alerts.example.org/',
+      },
+      serviceBindings: {
+        ASSETS: async (request) => {
+          const asset = await fetch(baseURL + new URL(request.url).pathname);
+          return new Response(asset.body, {
+            headers: { 'Content-Type': asset.headers.get('content-type')! },
+          });
+        },
+      },
+    }),
+  );
+  try {
+    await page.setViewportSize({ width: 375, height: 820 });
+    // Only the local Worker and the preview server handle these requests.
+    const apex = 'https://leasebook.io';
+    const demo = 'https://demo.leasebook.io';
+    let published = false;
+    await page.context().setOffline(true);
+    await page.route('**/*', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === demo || (url.origin === apex && !published))
+        return route.fulfill({ body: 'Previous application', contentType: 'text/plain' });
+      if (url.origin !== apex) return route.abort();
+      const response = await mf.dispatchFetch(url.href, {
+        method: request.method(),
+        headers: { ...request.headers(), 'cf-connecting-ip': '192.0.2.1' },
+        body: request.postData() ?? undefined,
+        redirect: 'manual',
+      });
+      await route.fulfill({
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()),
+      });
+    });
+    // The old www rule preserves a synthetic query. The candidate must reject it.
+    const visitWww = async (path: string) =>
+      published
+        ? mf.dispatchFetch('https://www.leasebook.io' + path, { redirect: 'manual' })
+        : Response.redirect(apex + path, 301);
+    const probe = '/dashboard?probe=rollback';
+    const previous = await visitWww(probe);
+    expect(previous.headers.get('location')).toBe(apex + probe);
+    await page.goto(apex);
+    await expect(page.locator('body')).toHaveText('Previous application');
+    published = true;
+    // Inspect each hop without letting the browser follow a redirect onto the network.
+    expect((await visitWww(probe)).status).toBe(404);
+    const www = await visitWww('/dashboard');
+    expect(www.headers.get('location')).toBe(apex + '/dashboard#');
+    const bookmark = await mf.dispatchFetch(www.headers.get('location')!, { redirect: 'manual' });
+    expect(bookmark.headers.get('location')).toBe(demo + '/login#');
+    await page.goto(bookmark.headers.get('location')!);
+    await expect(page.locator('body')).toHaveText('Previous application');
+    await page.goto(apex + '/#contact');
+    await expect(page.getByRole('link', { name: /sign up|register|create account/i })).toHaveCount(
+      0,
+    );
+    await expect(page.getByLabel('Business email')).toBeVisible();
+    await page.getByLabel('Name', { exact: true }).fill('Sam');
+    await page.getByLabel('Business email').fill('sam@example.org');
+    await page.getByLabel('Company').fill('Example');
+    await page.getByLabel('Approximate managed units').selectOption('Unsure');
+    await expect(page.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
+      'href',
+      '#privacy',
+    );
+    await page.route('**/api/walkthrough', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.getByRole('status')).toBeFocused();
+    await expect(page.getByRole('status')).toContainText('couldn’t confirm');
+    await expect(page.getByLabel('Business email')).toHaveValue('sam@example.org');
+    await expect(page.getByRole('link', { name: 'hello@leasebook.io' })).toHaveAttribute(
+      'href',
+      'mailto:hello@leasebook.io',
+    );
+    expect(
+      (await new AxeBuilder({ page }).include('#contact').withTags(['wcag2a', 'wcag2aa']).analyze())
+        .violations,
+    ).toEqual([]);
+    await page.clock.install();
+    await page.route(
+      '**/api/walkthrough',
+      (route) => route.fulfill({ status: 403, json: { siteKey: 'test' } }),
+      { times: 1 },
+    );
+    await page.route('https://challenges.cloudflare.com/**', () => {});
+    const challenge = page.waitForRequest('https://challenges.cloudflare.com/**');
+    await page.getByRole('button', { name: 'Try again' }).press('Enter');
+    await challenge;
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    await expect(page.getByLabel('Business email')).toHaveValue('sam@example.org');
+    await page.getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(page.getByRole('status')).toContainText('Reference');
+    await expect(page.getByRole('form')).toBeHidden();
+    published = false;
+    const restored = await visitWww(probe);
+    expect(restored.status).toBe(previous.status);
+    expect(restored.headers.get('location')).toBe(previous.headers.get('location'));
+    for (const origin of [apex, demo]) {
+      await page.goto(origin);
+      await expect(page.locator('body')).toHaveText('Previous application');
+    }
+  } finally {
+    await mf.dispose();
+  }
+});
+
+for (const width of [375, 1440]) {
+  test(`keyboard tour at ${width}px`, async ({ page, baseURL }) => {
+    const unexpected = await restrictToPreview(page, baseURL);
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto('/');
+    await page.screenshot({ path: test.info().outputPath('preview.png') });
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze();
+    expect(results.violations).toEqual([]);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Explore features' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    for (const name of [
+      'Rent payments',
+      'Trust accounting',
+      'Bank reconciliation',
+      'Owner statements',
+      'Security deposits',
+      'Properties and tenants',
+      'AppFolio CSV imports',
+    ]) {
+      await page.keyboard.press('Tab');
+      await expect(page.locator('summary').filter({ hasText: name })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      const link = page.getByRole('link', { name: 'Enlarge ' + name });
+      await expect(link).toBeFocused();
+      const image = link.locator('img');
+      await expect
+        .poll(() => image.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+      expect(await link.getAttribute('href')).toBe(await image.getAttribute('src'));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    for (const [name, target] of [
+      ['Pricing', '#pricing'],
+      ['FAQ', '#faq'],
+      ['About', '#about'],
+      ['Contact', '#contact'],
+      ['Privacy', '#privacy'],
+      ['Terms', '#terms'],
+      ['Request a walkthrough', '#contact'],
+    ] as const) {
+      const link = page.getByRole('link', { name, exact: true }).first();
+      await link.click();
+      await expect(page).toHaveURL('/' + target);
+      await expect(page.locator(target)).toBeInViewport();
+    }
+    expect(unexpected).toEqual([]);
+  });
+}

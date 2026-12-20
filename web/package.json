@@ -10,6 +10,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "site:build": "vite build site",
+    "site:preview": "vite preview site --host 127.0.0.1 --port 4373 --strictPort",
+    "site:test": "npm run site:build && node --test site/intake.test.mjs && playwright test --config site/playwright.config.ts",
     "lint": "oxlint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -57,6 +60,7 @@
     "cspell": "10.7.0",
     "jsdom": "^31.3.0",
     "markdownlint-cli2": "0.24.2",
+    "miniflare": "^5.20261216.0",
     "monocart-coverage-reports": "3.3.1",
     "msw": "^3.0.11",
     "oxlint": "^1.98.0",
@@ -77,6 +81,7 @@
     }
   },
   "allowScripts": {
-    "msw": false
+    "msw": false,
+    "workerd": false
   }
 }

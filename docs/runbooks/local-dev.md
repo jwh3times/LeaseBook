@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-20
 
 ## Prerequisites
 
@@ -425,6 +425,66 @@ dotnet run --project src/LeaseBook.Web -- perf-probe                      # agai
 ```
 
 [`docs/perf.md`](../perf.md) owns the method, the flags, and the recorded numbers.
+
+## Standalone website preview
+
+From `web/` with Node 26 and `npm ci`, run `npm run site:build` and then
+`npm run site:preview`. Open <http://127.0.0.1:4373>. Stop the SPA preview first because the two
+use the same port. Only `web/site/dist/` is the static website output for Cloudflare. The customer
+application, database, credentials and mail service are unnecessary. The build does not publish.
+
+With Playwright Chromium installed, stop any preview on port `4373` before running
+`npm run site:test`. The test command builds and serves the preview itself.
+It checks navigation at phone and desktop widths and rejects unexpected network requests.
+The static preview keeps inquiries closed. The same test command runs the website Worker in
+a local Cloudflare runtime with synthetic requests, a queue and simulated failures. It exercises the enabled
+form without publishing, sending mail or calling a live challenge service.
+
+The offline browser rehearsal switches the apex from a stand-in for the previous application
+to the Worker and back. It checks the two redirect hops, a failed inquiry and the restored route.
+Only HTTPS requests for `leasebook.io` and `www.leasebook.io` belong on this Worker. Keep
+`demo.leasebook.io` on its independent application route. The Worker redirects the www root and
+exact staff bookmarks to the apex. At the apex those bookmarks lead to a fixed demo login.
+Queries, account links, record links and unknown paths return 404. Use the test command above
+to verify routing changes. The static preview alone bypasses these rules.
+
+Before any live change, separately approve the independent demo and the website cutover.
+Save the previous routing and certificate bindings, check DNSSEC and mail records before and
+after, and verify both hosts externally. Restore the saved routing if those checks fail.
+Local results cannot establish hosted acceptance.
+
+The Worker entry point is `web/site/worker.mjs`. It must run before static assets (`ASSETS`).
+Only after mailbox verification and separate approval, `OPEN=yes` exposes direct email and
+enables the form with the `INBOX` queue producer, `Limit` Durable Object, Turnstile `SITE_KEY`
+and server-only `SECRET`, plus the delivery bindings below. Remove the producer binding to
+keep only direct contact available. Leave the consumer and event handler running to drain work.
+Per IP, `CHALLENGE_AFTER` defaults to 3 attempts and `MAX_ATTEMPTS` to 20 in ten minutes.
+`MAX_PER_EMAIL` defaults to 3 distinct requests per address. Each request reserves its own slot
+for `EMAIL_WINDOW_MS` (one hour by default). Within that window, an identical retry reuses the
+reference. Never log submission bodies.
+
+The same Worker consumes `INBOX`. Bind the `Delivery` Durable Object by reference. Configure
+queue retention at seven days with no longer-lived copies. Monitor consumer failures and queue
+age independently so a stopped consumer cannot silently exhaust retention. Use a verified
+website-only `WEBSITE_FROM`, restricted Resend `WEBSITE_KEY`, signing secret `WEBHOOK_SECRET`
+and a separate HTTPS `ALERT_URL` secret accepting JSON with reference, kind and reason.
+Subscribe `/api/mail-events` to delivery, delay, failure, bounce, complaint and suppression events.
+Keep provider suppression enabled and tracking disabled. Use simulated endpoints locally.
+
+Provider acceptance starts the wait for signed delivery confirmation. The Worker retries temporary
+failures with separate keys for the inquiry and receipt, stopping before the provider's 24-hour
+deduplication window closes. Investigate alerts by reference. Use the private operator binding
+only for recovery, never expose it as a website route. Delivery clears the inquiry, with only
+the recipient kept if the receipt still needs sending. Undelivered requests escalate on day six
+and expire on day seven. Content-free diagnostics expire after 30 days from intake.
+
+For unconverted correspondence, run `node site/mailbox-review.mjs 2026-12-19` from `web/`,
+substituting the last meaningful contact date. Review deletion in the mailbox on the printed
+date (12 calendar months later). Respect holds and verified deletion requests. Converted
+correspondence follows customer records policy. The command reads no mailbox and deletes nothing.
+
+Use only screenshots from disposable synthetic books in `web/site/public/screens/`. Review each
+capture for development overlays and sensitive information before replacing an image.
 
 ## End-to-end (Playwright) + a11y
 

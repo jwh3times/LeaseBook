@@ -19,6 +19,7 @@ TestResults/
 # Node / web
 node_modules/
 dist/
+/web/site/.wrangler/
 .vite/
 playwright-report/
 playwright-report-payments/

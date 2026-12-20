@@ -1,4 +1,5 @@
 dist
+site/.wrangler
 coverage
 playwright-report
 test-results

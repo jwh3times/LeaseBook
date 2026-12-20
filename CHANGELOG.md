@@ -19,6 +19,46 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.50.1] - 2026-12-20
+
+### Security
+
+- Updated `cross-spawn` to 7.1.1 in the OpenAPI client generator to prevent command injection
+  on Windows. The generated client is unchanged.
+
+## [0.50.0] - 2026-12-20
+
+### Added
+
+- The website redirects visitors from www to the main site and sends recognized staff bookmarks
+  to demo sign-in. Account links, individual records and URLs with queries return 404 to keep
+  sensitive information from crossing sites.
+
+## [0.49.0] - 2026-12-19
+
+### Added
+
+- When walkthrough requests are enabled, visitors receive an email with their reference and can
+  reply directly to the team. If the receipt fails, the original request stays in the delivery
+  queue until it reaches the team or expires.
+- The website retries temporary mail failures and alerts operators so they can recover undelivered
+  requests before the queue removes them after seven days.
+
+## [0.48.0] - 2026-12-18
+
+### Added
+
+- When enabled, visitors can request a personal walkthrough without an account. They receive a
+  reference after the request is queued. If confirmation fails, they can retry without retyping
+  their details or contact LeaseBook by email. The static preview keeps requests closed.
+
+## [0.47.0] - 2026-12-18
+
+### Added
+
+- Property managers can explore seven guided tours in a standalone website preview without a
+  sign-in. The tours use sample records and remain available when the customer application is offline.
+
 ## [0.46.6] - 2026-12-18
 
 ### Changed
@@ -3593,7 +3633,12 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.46.6...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.50.1...HEAD
+[0.50.1]: https://github.com/jwh3times/LeaseBook/compare/v0.50.0...v0.50.1
+[0.50.0]: https://github.com/jwh3times/LeaseBook/compare/v0.49.0...v0.50.0
+[0.49.0]: https://github.com/jwh3times/LeaseBook/compare/v0.48.0...v0.49.0
+[0.48.0]: https://github.com/jwh3times/LeaseBook/compare/v0.47.0...v0.48.0
+[0.47.0]: https://github.com/jwh3times/LeaseBook/compare/v0.46.6...v0.47.0
 [0.46.6]: https://github.com/jwh3times/LeaseBook/compare/v0.46.5...v0.46.6
 [0.46.5]: https://github.com/jwh3times/LeaseBook/compare/v0.46.4...v0.46.5
 [0.46.4]: https://github.com/jwh3times/LeaseBook/compare/v0.46.3...v0.46.4
