@@ -19,6 +19,13 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.50.1] - 2026-12-20
+
+### Security
+
+- Updated `cross-spawn` to 7.1.1 in the OpenAPI client generator to prevent command injection
+  on Windows. The generated client is unchanged.
+
 ## [0.50.0] - 2026-12-20
 
 ### Added
@@ -3626,7 +3633,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.50.1...HEAD
+[0.50.1]: https://github.com/jwh3times/LeaseBook/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/jwh3times/LeaseBook/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/jwh3times/LeaseBook/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/jwh3times/LeaseBook/compare/v0.47.0...v0.48.0
