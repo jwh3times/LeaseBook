@@ -15,6 +15,51 @@ const sample = {
   message: 'A tour please',
 };
 const { Request, structuredClone } = globalThis;
+test('website redirects only clean staff bookmarks and canonical www visits', async () => {
+  const visit = (path, method = 'GET') =>
+    worker.fetch(new Request('https://' + path, { method }), {
+      ASSETS: { fetch: () => new Response('public preview') },
+    });
+  for (const method of ['GET', 'HEAD']) {
+    for (const [source, target] of [
+      ['www.leasebook.io/', 'https://leasebook.io/#'],
+      ['www.leasebook.io/dashboard', 'https://leasebook.io/dashboard#'],
+      ...['dashboard', 'properties', 'owners', 'tenants', 'reports', 'operations', 'banking'].map(
+        (path) => ['leasebook.io/' + path, 'https://demo.leasebook.io/login#'],
+      ),
+    ]) {
+      const result = await visit(source, method);
+      assert.equal(result.status, 302, source);
+      assert.equal(result.headers.get('location'), target);
+      assert.equal(result.headers.get('cache-control'), 'no-store');
+      assert.equal(result.headers.get('referrer-policy'), 'no-referrer');
+    }
+  }
+  assert.equal(await (await visit('leasebook.io/')).text(), 'public preview');
+  for (const host of ['www.leasebook.io', 'leasebook.io']) {
+    for (const path of [
+      '/login',
+      '/portal/enroll?token=test',
+      '/account/security',
+      '/reset',
+      '/owners/42',
+      '/dashboard?code=test',
+      '/?token=test',
+      '/dashboard/',
+      '/%64ashboard',
+      '//dashboard',
+      '/signup',
+    ]) {
+      const result = await visit(host + path);
+      assert.equal(result.status, 404, host + path);
+      assert.equal(result.headers.has('location'), false);
+    }
+    assert.equal((await visit(host + '/dashboard', 'POST')).status, 404);
+    assert.equal((await visit(host + '/api/signup', 'POST')).status, 404);
+  }
+  assert.equal((await visit('www.leasebook.io/api/walkthrough', 'POST')).status, 404);
+  assert.equal((await visit('demo.leasebook.io/dashboard')).status, 404);
+});
 const reference = 'e95df275-cf03-4c15-a4a2-e0f4141a513c';
 const start = Date.parse('2026-12-18T15:00:00Z');
 const hour = 3600000;
@@ -85,7 +130,7 @@ async function event(r, kind, type, id, signature = true) {
     .update('msg.' + timestamp + '.' + body + (signature ? '' : ' '))
     .digest('base64');
   return worker.fetch(
-    new Request('https://example.org/api/mail-events', {
+    new Request('https://leasebook.io/api/mail-events', {
       method: 'POST',
       headers: {
         'svix-id': 'msg',
@@ -155,7 +200,11 @@ test('recovers a bounced inquiry privately with a Monday reply deadline and disc
     request: { ...sample, reference },
     replyBy: '2026-12-21T15:00:00.000Z',
   });
-  assert.equal((await worker.fetch(new Request(url, { method: 'DELETE' }), {})).status, 503);
+  assert.equal(
+    (await worker.fetch(new Request('https://leasebook.io/recover', { method: 'DELETE' }), {}))
+      .status,
+    404,
+  );
   await r.object.fetch(new Request(url, { method: 'DELETE' }));
   await r.accept();
   assert.equal((await r.object.fetch(new Request(url))).status, 404);
@@ -300,7 +349,7 @@ test('challenges bursts, checks hostname and action, then throttles even verifie
       const { response } = await request.json();
       return Response.json({
         success: response !== 'invalid',
-        hostname: response === 'wrong' ? 'elsewhere' : 'example.org',
+        hostname: response === 'wrong' ? 'elsewhere' : 'leasebook.io',
         action: response === 'other' ? 'login' : 'walkthrough',
       });
     },
@@ -380,7 +429,7 @@ function setup(t, options = {}) {
   );
   t.after(() => mf.dispose());
   return (changes = {}, ip = '192.0.2.1') =>
-    mf.dispatchFetch('https://example.org/api/walkthrough', {
+    mf.dispatchFetch('https://leasebook.io/api/walkthrough', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
       body: JSON.stringify({ ...sample, ...changes }),

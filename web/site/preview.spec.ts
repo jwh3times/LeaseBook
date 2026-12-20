@@ -83,7 +83,45 @@ test('a failed request keeps the form accessible for retry and direct contact', 
   );
   try {
     await page.setViewportSize({ width: 375, height: 820 });
-    await page.goto(String(await mf.ready) + '#contact');
+    // Only the local Worker and the preview server handle these requests.
+    const apex = 'https://leasebook.io';
+    const demo = 'https://demo.leasebook.io';
+    let published = false;
+    await page.context().setOffline(true);
+    await page.route('**/*', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === demo || (url.origin === apex && !published))
+        return route.fulfill({ body: 'Previous application', contentType: 'text/plain' });
+      if (url.origin !== apex) return route.abort();
+      const response = await mf.dispatchFetch(url.href, {
+        method: request.method(),
+        headers: { ...request.headers(), 'cf-connecting-ip': '192.0.2.1' },
+        body: request.postData() ?? undefined,
+        redirect: 'manual',
+      });
+      await route.fulfill({
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()),
+      });
+    });
+    await page.goto(apex);
+    await expect(page.locator('body')).toHaveText('Previous application');
+    published = true;
+    // Inspect each hop without letting the browser follow a redirect onto the network.
+    const www = await mf.dispatchFetch('https://www.leasebook.io/dashboard', {
+      redirect: 'manual',
+    });
+    expect(www.headers.get('location')).toBe(apex + '/dashboard#');
+    const bookmark = await mf.dispatchFetch(www.headers.get('location')!, { redirect: 'manual' });
+    expect(bookmark.headers.get('location')).toBe(demo + '/login#');
+    await page.goto(bookmark.headers.get('location')!);
+    await expect(page.locator('body')).toHaveText('Previous application');
+    await page.goto(apex + '/#contact');
+    await expect(page.getByRole('link', { name: /sign up|register|create account/i })).toHaveCount(
+      0,
+    );
     await expect(page.getByLabel('Business email')).toBeVisible();
     await page.getByLabel('Name', { exact: true }).fill('Sam');
     await page.getByLabel('Business email').fill('sam@example.org');
@@ -122,6 +160,11 @@ test('a failed request keeps the form accessible for retry and direct contact', 
     await page.getByRole('button', { name: 'Try again' }).press('Enter');
     await expect(page.getByRole('status')).toContainText('Reference');
     await expect(page.getByRole('form')).toBeHidden();
+    published = false;
+    for (const origin of [apex, demo]) {
+      await page.goto(origin);
+      await expect(page.locator('body')).toHaveText('Previous application');
+    }
   } finally {
     await mf.dispose();
   }
