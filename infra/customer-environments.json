@@ -1,0 +1,126 @@
+{
+  "customer-staging": {
+    "enabled": false,
+    "region": "eastus2",
+    "platform": "Container Apps",
+    "host": "staging.leasebook.io",
+    "proxy": "verified-single-hop",
+    "tls": true,
+    "cookies": "secure-host-only",
+    "access": "identity-restricted",
+    "signup": false,
+    "books": "synthetic",
+    "effects": "sandbox",
+    "database": "VNet-injected PostgreSQL 18",
+    "ha": "Disabled",
+    "replicas": 0,
+    "migration": "in-network job",
+    "caMount": "read-only on both workloads",
+    "approval": "initial activation then successful main CI",
+    "resources": {
+      "group": "lb-customer-staging-group",
+      "network": "lb-customer-staging-network",
+      "database": "lb-customer-staging-database",
+      "vault": "lb-customer-staging-vault",
+      "runtimeSecret": "lb-customer-staging-runtimeSecret",
+      "migrationSecret": "lb-customer-staging-migrationSecret",
+      "wrappingKey": "lb-customer-staging-wrappingKey",
+      "keyring": "lb-customer-staging-keyring",
+      "documents": "lb-customer-staging-documents",
+      "sessions": "lb-customer-staging-sessions",
+      "queue": "lb-customer-staging-queue",
+      "telemetry": "lb-customer-staging-telemetry",
+      "mail": "lb-customer-staging-mail",
+      "integrations": "lb-customer-staging-integrations",
+      "app": "lb-customer-staging-app",
+      "job": "lb-customer-staging-job",
+      "runtime": "lb-customer-staging-runtime",
+      "migrator": "lb-customer-staging-migrator",
+      "release": "lb-customer-staging-release"
+    },
+    "grants": {
+      "runtime": [
+        "read:runtimeSecret",
+        "read-write:keyring",
+        "wrap-unwrap:wrappingKey",
+        "read-write:documents",
+        "read-write:sessions",
+        "process:queue",
+        "append:telemetry",
+        "send:mail",
+        "use:integrations"
+      ],
+      "migrator": [
+        "read:migrationSecret"
+      ],
+      "release": [
+        "read-update:app",
+        "read-revisions:app",
+        "read-start:job",
+        "read-executions:job"
+      ]
+    }
+  },
+  "prod": {
+    "enabled": false,
+    "region": "eastus2",
+    "platform": "Container Apps",
+    "host": "app.leasebook.io",
+    "proxy": "verified-single-hop",
+    "tls": true,
+    "cookies": "secure-host-only",
+    "access": "invitation-only",
+    "signup": false,
+    "books": "empty",
+    "effects": "disabled",
+    "database": "VNet-injected PostgreSQL 18",
+    "ha": "ZoneRedundant",
+    "replicas": 1,
+    "migration": "in-network job",
+    "caMount": "read-only on both workloads",
+    "approval": "after staging acceptance, per release",
+    "resources": {
+      "group": "lb-prod-group",
+      "network": "lb-prod-network",
+      "database": "lb-prod-database",
+      "vault": "lb-prod-vault",
+      "runtimeSecret": "lb-prod-runtimeSecret",
+      "migrationSecret": "lb-prod-migrationSecret",
+      "wrappingKey": "lb-prod-wrappingKey",
+      "keyring": "lb-prod-keyring",
+      "documents": "lb-prod-documents",
+      "sessions": "lb-prod-sessions",
+      "queue": "lb-prod-queue",
+      "telemetry": "lb-prod-telemetry",
+      "mail": "lb-prod-mail",
+      "integrations": "lb-prod-integrations",
+      "app": "lb-prod-app",
+      "job": "lb-prod-job",
+      "runtime": "lb-prod-runtime",
+      "migrator": "lb-prod-migrator",
+      "release": "lb-prod-release"
+    },
+    "grants": {
+      "runtime": [
+        "read:runtimeSecret",
+        "read-write:keyring",
+        "wrap-unwrap:wrappingKey",
+        "read-write:documents",
+        "read-write:sessions",
+        "process:queue",
+        "append:telemetry",
+        "send:mail",
+        "use:integrations"
+      ],
+      "migrator": [
+        "read:migrationSecret"
+      ],
+      "release": [
+        "read-update:app",
+        "read-revisions:app",
+        "read-start:job",
+        "read-executions:job"
+      ]
+    }
+  }
+}
