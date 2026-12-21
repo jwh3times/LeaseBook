@@ -107,6 +107,20 @@ for (const theme of THEMES) {
       await expect(dialog.getByLabel('Amount')).toBeVisible();
       await expect(dialog.getByText('Security Deposit Trust')).toBeVisible();
       await runA11y(page);
+
+      // #993: sample the first enabled frame without issuing a check. Retrying a CSS
+      // assertion would let the fade finish and miss the low-contrast interval.
+      const issue = dialog.getByRole('button', { name: 'Issue check' });
+      await expect(issue).toBeEnabled();
+      const opacity = await issue.evaluate(async (button: HTMLButtonElement) => {
+        button.disabled = true;
+        await Promise.all(button.getAnimations().map((animation) => animation.finished));
+        const disabled = Number(getComputedStyle(button).opacity);
+        button.disabled = false;
+        return { disabled, enabled: Number(getComputedStyle(button).opacity) };
+      });
+      expect(opacity.disabled).toBeLessThan(1);
+      expect(opacity.enabled).toBe(1);
     });
 
     // #781: the add-lease dialog over the ledger, with a property's units loaded into the picker.
