@@ -41,6 +41,21 @@ test("parses --dry-run and --notes-dir, and rejects anything else", () => {
   assert.throws(() => parseArgs(["--push"]), /Unknown argument/);
 });
 
+test("product release arguments accept only full SHA-1 and SHA-256 commit IDs", () => {
+  for (const width of [40, 64]) {
+    const base = "a1".repeat(width / 2);
+    const merge = "f0".repeat(width / 2);
+    const options = parseArgs(["--baseline", base, "--dependency-merge", merge]);
+    assert.equal(options.baseline, base);
+    assert.deepEqual(options.dependencies, new Set([merge]));
+    for (const flag of ["--baseline", "--dependency-merge"]) {
+      for (const invalid of [base.slice(1), base + "0", "x" + base.slice(1), base.slice(1) + "x"]) {
+        assert.throws(() => parseArgs([flag, invalid]), /needs a full commit SHA/);
+      }
+    }
+  }
+});
+
 test("a stamp commit has the stamp subject and ends in the trailer", () => {
   assert.equal(isStampCommit(`chore(release): v1.2.1 [skip ci]\n\n${TRAILER}\n`), true);
   assert.equal(isStampCommit(`chore(release): v1.2.1, v1.2.2 [skip ci]\r\n\r\n${TRAILER}\r\n`), true);
