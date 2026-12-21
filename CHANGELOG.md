@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.3] - 2026-12-21
+
+### Changed
+
+- build(deps): Bump `dotnet/aspnet` from `a84a78a` to `48d9985` (#990)
+
 ## [0.52.2] - 2026-12-21
 
 ### Changed
@@ -3681,7 +3687,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.2...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.3...HEAD
+[0.52.3]: https://github.com/jwh3times/LeaseBook/compare/v0.52.2...v0.52.3
 [0.52.2]: https://github.com/jwh3times/LeaseBook/compare/v0.52.1...v0.52.2
 [0.52.1]: https://github.com/jwh3times/LeaseBook/compare/v0.52.0...v0.52.1
 [0.52.0]: https://github.com/jwh3times/LeaseBook/compare/v0.51.1...v0.52.0
