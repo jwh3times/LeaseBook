@@ -102,7 +102,7 @@ verification runs. The command also locks the local target for the duration of t
 The command matches the published digest, commit, run, attempt and images to the current build.
 It creates a disposable internal Docker network with a fresh PostgreSQL database and no published
 ports. Only a clean exit from the exact migrator container permits seeding and startup. A probe
-trusts a temporary HTTPS certificate and checks readiness, fixture sign-in, access denials,
+trusts a temporary HTTPS certificate and checks the web app root, readiness, fixture sign-in, access denials,
 cross-organization isolation, a charge on the ledger, a stored owner statement and cutover
 through correction and sign-off. A final invariant check covers all fixture organizations.
 The job summary records the execution and serving container IDs on success. A timeout, failed

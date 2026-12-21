@@ -51,6 +51,7 @@ async function runPair(env, target) {
     throw error;
   }
   const progress = { phase: "isolation" };
+  let failed = false;
   try {
     if ((await target.prepare()) !== true)
       throw new Error("Isolation unconfirmed");
@@ -105,16 +106,21 @@ async function runPair(env, target) {
       checks,
     };
   } catch (error) {
+    failed = true;
     throw Object.assign(error, { progress });
   } finally {
     try {
-      await target.cleanup();
+      try {
+        await target.cleanup();
+      } finally {
+        rmdirSync(lock);
+      }
     } catch (error) {
-      throw Object.assign(error, {
-        progress: { ...progress, phase: "cleanup" },
-      });
-    } finally {
-      rmdirSync(lock);
+      if (!failed)
+        throw Object.assign(error, {
+          progress: { ...progress, phase: "cleanup" },
+        });
+      progress.cleanupFailed = true;
     }
   }
 }

@@ -182,6 +182,31 @@ test("isolation failure, timeout or a different serving revision withholds passi
   }
 });
 
+test("a cleanup failure preserves the original failure and last known IDs", async () => {
+  const target = synthetic();
+  target.cleanup = async () => {
+    throw new Error("cleanup failed");
+  };
+  await assert.rejects(rehearse(candidate, target), {
+    message: "cleanup failed",
+    progress: { phase: "cleanup", execution, revision },
+  });
+  target.smoke = async () => {
+    throw new Error("permission denied");
+  };
+  await assert.rejects(rehearse(candidate, target), {
+    message: "permission denied",
+    progress: { phase: "smoke", execution, revision, cleanupFailed: true },
+  });
+  target.inspect = async () => {
+    throw new Error("timeout");
+  };
+  await assert.rejects(rehearse(candidate, target), {
+    message: "timeout",
+    progress: { phase: "migration", execution, cleanupFailed: true },
+  });
+});
+
 test("a healthy revision alone is insufficient without each synthetic journey", async () => {
   const target = synthetic();
   for (const missing of checks) {

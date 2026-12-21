@@ -9,7 +9,7 @@ assert.ok(
 );
 const origin = "https://stage.test:8443";
 async function request(path, options = {}) {
-  return fetch(origin + "/api/" + path, {
+  return fetch(origin + (path === "/" ? path : "/api/" + path), {
     ...options,
     redirect: "error",
     signal: AbortSignal.timeout(15000),
@@ -25,7 +25,14 @@ for (let i = 0; i < 60; i++) {
   if (i === 59) throw new Error("Readiness timeout");
   await delay(1000);
 }
-assert.equal((await (await request("health")).json()).status, "ok");
+const health = await request("health");
+assert.equal(health.status, 200);
+assert.equal(health.headers.has("server"), false);
+assert.equal((await health.json()).status, "ok");
+const home = await request("/");
+assert.equal(home.status, 200);
+assert.match(home.headers.get("content-type"), /^text\/html/);
+assert.match(await home.text(), /<div id="root">/);
 const checks = ["https", "ready"];
 
 async function login(email, password, orgId) {
@@ -111,7 +118,14 @@ checks.push("posting");
 // revision must be able to read the original through the owner grant.
 const statements = "portal/owner/statements";
 const issued = await (await owner(statements)).json();
-const pdf = await owner(statements + "/" + issued.statements[0].id + "/pdf");
+assert.deepEqual(issued.statements.map((s) => s.scope).sort(), [
+  "1 Fixture Lane",
+  "All properties",
+]);
+const statement = issued.statements.find((s) => s.scope === "1 Fixture Lane");
+assert.equal(statement.periodYear, 2026);
+assert.equal(statement.periodMonth, 9);
+const pdf = await owner(statements + "/" + statement.id + "/pdf");
 assert.match(pdf.headers.get("content-type"), /^application\/pdf/);
 const bytes = Buffer.from(await pdf.arrayBuffer());
 assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
@@ -122,7 +136,7 @@ checks.push("statement");
 const status = async () => (await cutover("onboarding/status")).json();
 assert.equal((await status()).hasJournalData, false);
 const cutoverDate = "2026-03-31";
-async function upload(kind, balances = false, corrected = false) {
+async function upload(kind, { balances = false, corrected = false } = {}) {
   const filename = kind + (corrected ? "_corrected" : "") + ".csv";
   const path =
     "onboarding/import" +
@@ -149,7 +163,7 @@ for (const kind of [
   "bank_balances",
   "held_pm_fees",
 ])
-  await upload(kind, true);
+  await upload(kind, { balances: true });
 async function signOff(tied) {
   const verification = "onboarding/verification";
   const report = await (
@@ -181,7 +195,7 @@ async function signOff(tied) {
   assert.equal((await status()).signedOff, tied);
 }
 await signOff(false);
-await upload("owner_balances", true, true);
+await upload("owner_balances", { balances: true, corrected: true });
 await signOff(true);
 checks.push("onboarding");
 console.log(JSON.stringify(checks));
