@@ -206,13 +206,16 @@ function buildCandidates(t, scenario) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const step = workflow
     .split("id: build\n")[1]
-    .split("run: |\n")[1]
-    .split(/\n  (?:publish|deploy):/)[0];
+    .match(/^        run: bash (.+)$/m)[1];
   const script = path.join(dir, "build.sh");
   const helper = new URL("./staging-packages.sh", import.meta.url);
   if (existsSync(helper)) {
     mkdirSync(path.join(dir, "scripts"));
     copyFileSync(helper, path.join(dir, "scripts", "staging-packages.sh"));
+    copyFileSync(
+      new URL("./build-candidates.sh", import.meta.url),
+      path.join(dir, "scripts", "build-candidates.sh"),
+    );
   }
   writeFileSync(
     script,
@@ -225,7 +228,7 @@ GITHUB_REPOSITORY=example/project
 GITHUB_SERVER_URL=https://github.com
 GITHUB_ACTOR=test GH_TOKEN=fixture GHCR_TOKEN=fixture SOURCE_SHA=fixture
 GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=1
-git() { echo fixture; }
+git() { [[ "$*" == "-C release-source rev-parse HEAD" ]] && echo fixture; }
 package_name() { if [[ $1 == runtime ]]; then printf leasebook; else printf leasebook-migrator; fi; }
 fixture_digest() { printf %s "$1" | sha256sum | cut -d' ' -f1; }
 gh() {
@@ -297,7 +300,9 @@ docker() {
     *) return 2 ;;
   esac
 }
-` + step,
+` +
+      "source " +
+      step,
   );
   const result = spawnSync(bash, ["build.sh"], {
     cwd: dir,
@@ -307,8 +312,17 @@ docker() {
   });
   assert.ifError(result.error);
   assert.doesNotMatch(result.stderr, /Could not open file|command not found/);
+  const output = path.join(dir, "outputs");
+  result.outputs = existsSync(output) ? readFileSync(output, "utf8") : "";
   return result;
 }
+
+test("a rejected migrator leaves no runtime output for promotion", (t) => {
+  const result = buildCandidates(t, "migrator-wrong");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /push:migrator/);
+  assert.equal(result.outputs, "");
+});
 
 for (const scenario of [
   "missing",

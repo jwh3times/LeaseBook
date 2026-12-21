@@ -61,7 +61,8 @@ COPY --from=migrations --chown=$APP_UID:$APP_UID /bundle/ ./
 # switch off because its disposable PostgreSQL container intentionally does not serve TLS.
 COPY infra/migrator/ ./migrator/
 # Only connections that set Root Certificate use this public CA. Leave system trust unchanged.
-COPY --chmod=0444 infra/certs/supabase-root-2021.crt /app/certs/supabase-root-2021.crt
+# Preserve the tracked 0644 file mode. A 0444 COPY also makes the new directory unsearchable.
+COPY infra/certs/supabase-root-2021.crt /app/certs/supabase-root-2021.crt
 # Non-root, like the runtime stage. This stage holds the schema-owner credential at run time, so it
 # is the last one that should apply migrations as root. apt-get above needs root; everything after
 # this line does not.
@@ -79,7 +80,8 @@ COPY --from=build /app/publish ./
 # organization's books keep a US time zone (#642, ADR-037). The SDK stage runs the same Ubuntu
 # release, so its tzdata is the one this runtime would have installed.
 COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
-COPY --chmod=0444 infra/certs/supabase-root-2021.crt /app/certs/supabase-root-2021.crt
+# As in the migrator, the non-root user needs traversal permission on the parent directory.
+COPY infra/certs/supabase-root-2021.crt /app/certs/supabase-root-2021.crt
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 USER $APP_UID

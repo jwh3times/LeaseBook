@@ -22,3 +22,21 @@ require_private() {
   fi
 }
 declare -A packages=([runtime]=leasebook [migrator]=leasebook-migrator)
+
+verify_manifest() {
+  local package=$1 digest=$2 registry="ghcr.io/$owner/$1" checksum status
+  require_private "$package"
+  # Read the uploaded bytes from GHCR independently of BuildKit's metadata.
+  checksum=$(docker buildx imagetools inspect --raw "$registry@$digest" | sha256sum)
+  if [[ "sha256:${checksum%% *}" != "$digest" ]]; then
+    echo "::error::Candidate manifest digest mismatch for $package."
+    exit 1
+  fi
+  status=$(curl --silent --show-error --max-time 30 --head --output /dev/null --write-out '%{http_code}' \
+    --header 'Accept: application/vnd.oci.image.index.v1+json' \
+    "https://ghcr.io/v2/$owner/$package/manifests/$digest")
+  if [[ "$status" != 401 && "$status" != 403 ]]; then
+    echo "::error::Expected anonymous manifest access denial for $package (HTTP $status)."
+    exit 1
+  fi
+}

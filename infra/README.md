@@ -44,6 +44,40 @@ ID as `RELEASE_CLIENT_ID`, independently verified `STAGING_RELEASE_CLIENT_ID` an
 Never invoke the demo script from that job. The legacy prod job additionally requires repository
 variable `PROD_DEPLOYMENT_ENABLED=true`. Keep it off pending production acceptance.
 
+## Private CI release record
+
+Publication is off by default. It grants no deployment access. After operator approval, prepare
+the [private image packages](#prepare-private-image-access) and a third private GHCR package
+called `leasebook-releases` for the record. Grant this repository Actions write access to all
+three. Keep the record out of the demo pull account. Verify anonymous denial, prevent changes
+to visibility during publication and retain the three digests together.
+
+Set repository variable `RELEASE_TRIVY_IMAGE` to an independently reviewed
+`aquasec/trivy@sha256:<64 lowercase hex digits>`. Enable `RELEASE_IMAGES_ENABLED=true` only
+after confirming the scanner can retrieve its vulnerability database. Disable the switch to
+stop future builds. No customer or demo switch is required.
+
+1. Only a main push can enter the two package-writing jobs in [CI](../.github/workflows/ci.yml).
+   Both npm dependency trees must pass audit at high severity. Backend restore enforces NuGet audit
+   warnings as errors. CI also requires schema drift, blank database migration, accounting,
+   tenant isolation, seed invariants, browser and accessibility checks, secret scanning,
+   infrastructure compilation and container checks. Missing or skipped evidence blocks publication.
+2. The builder publishes candidate tags tied to the commit, run and attempt. A failure can leave
+   individual private images. Never promote a candidate tag or a builder output.
+3. A fresh runner matches both manifests to the build digests and pulls by digest. It verifies
+   the repository and revision labels, reads the bundled certificate as each default user,
+   and scans each exported image with Trivy. A failed scan, absent package inventory or high
+   or critical finding stops publication. The scanner receives only the read-only archive.
+4. Take the `leasebook-releases@sha256:…` reference from a successful CI summary. Verify
+   the manifest by digest with private read access. Its scratch image contains `/pair.json`
+   with the commit, run, attempt, scanner and both fully qualified image references. Compare
+   these to the successful main run. Reject an incomplete record or any substituted digest.
+   If a run fails or is cancelled, discard its outputs and repeat the entire run. A new attempt
+   cannot reuse the previous attempt's tags.
+
+This workflow ends at publication. Keep both hosted read-only CA mounts until the exact
+non-root images and their verified TLS connections have been accepted separately.
+
 ## Demo release
 
 [ADR-061](../docs/adr/ADR-061-private-staging-images.md) amends
@@ -240,7 +274,9 @@ SSL Mode=VerifyFull;Root Certificate=/app/certs/supabase-root-2021.crt
 
 Both images carry the public certificate outside the system trust store. Before promotion, run
 `bash scripts/check-demo-ca.sh <container>` for each candidate container (running or stopped).
-The check pins the PEM bytes. Verify the endpoint with the matching CA and hostname separately.
+The copy check pins the PEM bytes. CI also runs a static probe in each image under its default
+user with no certificate mount. A directory without traversal permission can pass the copy
+check and fail this read. Verify the endpoint with the matching CA and hostname separately.
 If the issuer changes, stop, verify the replacement against the provider's download, update the
 certificate and check's SHA-256 together, and rebuild both images before switching connections.
 Keep hostname verification enabled.
