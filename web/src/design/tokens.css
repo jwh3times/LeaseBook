@@ -549,7 +549,11 @@ th.num {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  transition: 0.14s;
+  /* Enabled buttons need full contrast immediately, even while hover colors change. */
+  transition:
+    background-color 0.14s,
+    border-color 0.14s,
+    color 0.14s;
   white-space: nowrap;
 }
 .pf-btn.s-md {
