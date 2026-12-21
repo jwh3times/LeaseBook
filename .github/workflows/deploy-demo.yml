@@ -1,10 +1,10 @@
-name: Release to staging
+name: Release to demo
 
 on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Request staging approval after verification (leave off for first install)
+        description: Request demo approval after verification (leave off for first install)
         type: boolean
         default: false
       ci_run_id:
@@ -16,7 +16,7 @@ permissions: {}
 
 # Keep one migration and rollout in flight, including when a release is waiting for approval.
 concurrency:
-  group: staging-release
+  group: demo-release
   cancel-in-progress: false
 
 jobs:
@@ -113,26 +113,32 @@ jobs:
   deploy:
     if: inputs.deploy
     needs: build
-    name: Migrate and update staging
-    environment: staging
+    name: Migrate and update demo
+    environment: demo
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
+      actions: read
       contents: read
       packages: read
       id-token: write
     env:
+      DEMO_RELEASE_CLIENT_ID: ${{ vars.DEMO_RELEASE_CLIENT_ID }}
       RUNTIME_IMAGE: ${{ needs.build.outputs.runtime }}
       MIGRATOR_IMAGE: ${{ needs.build.outputs.migrator }}
     steps:
-      - name: Require operator enablement
-        env:
-          DEPLOY_ENABLED: ${{ vars.STAGING_DEPLOYMENT_ENABLED }}
-        run: |
-          [[ "$DEPLOY_ENABLED" == true ]] || { echo "::error::Configure and enable the protected staging environment."; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify demo identity and approval for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEMO_DEPLOYMENT_ENABLED: ${{ vars.DEMO_DEPLOYMENT_ENABLED }}
+          RELEASE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            node scripts/release-target.mjs demo
       - name: Recheck private packages after approval
         env:
           GH_TOKEN: ${{ github.token }}
@@ -152,5 +158,5 @@ jobs:
         run: bash scripts/deploy-demo.sh
         env:
           RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
-          APP_NAME: ${{ vars.APP_NAME }}
-          MIGRATOR_JOB_NAME: ${{ vars.MIGRATOR_JOB_NAME }}
+          APP_NAME: lb-demo-app
+          MIGRATOR_JOB_NAME: lb-demo-migrate
