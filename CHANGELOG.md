@@ -19,6 +19,19 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.0] - 2026-12-20
+
+### Added
+
+- Operators can enable private image publication on main. CI records the runtime and migrator
+  digests together only after both images pass source, certificate and vulnerability checks
+  on a fresh runner. Publication leaves deployments disabled.
+
+### Fixed
+
+- The runtime and migrator can now read the bundled database certificate as their default
+  non-root users.
+
 ## [0.51.1] - 2026-12-20
 
 ### Changed
@@ -3655,7 +3668,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.51.1...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/jwh3times/LeaseBook/compare/v0.51.1...v0.52.0
 [0.51.1]: https://github.com/jwh3times/LeaseBook/compare/v0.51.0...v0.51.1
 [0.51.0]: https://github.com/jwh3times/LeaseBook/compare/v0.50.2...v0.51.0
 [0.50.2]: https://github.com/jwh3times/LeaseBook/compare/v0.50.1...v0.50.2
