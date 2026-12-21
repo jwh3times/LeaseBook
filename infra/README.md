@@ -51,7 +51,7 @@ deployment switches unset until then. Use environment secrets only for Azure log
    new logins, denied cross-target operations and reviewer enforcement before retiring the old
    login. Stop on any unexpected grant. Record the evidence before enabling releases.
 
-There is no staging deployment workflow. The proposed main push CI job must require successful
+There is no hosted staging deployment workflow. The proposed main push CI job must require successful
 checks before calling `node scripts/release-target.mjs customer-staging` with its login client
 ID as `RELEASE_CLIENT_ID`, independently verified `STAGING_RELEASE_CLIENT_ID` and
 `DEMO_RELEASE_CLIENT_ID`, and explicit `CUSTOMER_STAGING_DEPLOYMENT_ENABLED=true`.
@@ -89,8 +89,43 @@ stop future builds. No customer or demo switch is required.
    If a run fails or is cancelled, discard its outputs and repeat the entire run. A new attempt
    cannot reuse the previous attempt's tags.
 
-This workflow ends at publication. Keep both hosted read-only CA mounts until the exact
+Keep both hosted read-only CA mounts until the exact
 non-root images and their verified TLS connections have been accepted separately.
+
+### Synthetic staging rehearsal
+
+The optional final step of `verify-pair` runs only with repository variable
+`STAGING_REHEARSAL_ENABLED=true` and a successful publication above. Leave both switches off
+until approved. This step has no Azure login and never enables hosted staging. CI serializes
+verification runs. The command also locks the local target for the duration of the run.
+
+The command matches the published digest, commit, run, attempt and images to the current build.
+It creates a disposable internal Docker network with a fresh PostgreSQL database and no published
+ports. Only a clean exit from the exact migrator container permits seeding and startup. A probe
+trusts a temporary HTTPS certificate and checks readiness, fixture sign-in, access denials,
+cross-organization isolation, a charge on the ledger, a stored owner statement and cutover
+through correction and sign-off. A final invariant check covers all fixture organizations.
+The job summary records the execution and serving container IDs on success. A timeout, failed
+check, cleanup failure or missing result blocks acceptance. Discard the run even if a private
+record was already published.
+
+To exercise the same target locally from the repository root with Bash, Docker, Node 26 and
+OpenSSL, first confirm the disabled result. Then use local image IDs from a trusted checkout.
+
+```bash
+STAGING_REHEARSAL_ENABLED=false node scripts/staging-rehearsal.mjs
+docker pull postgres:18
+docker pull "$(awk '/^FROM node:/ {print $2}' Dockerfile)"
+docker build --target migrator -t leasebook-local:rehearse-migrator .
+docker build --target runtime -t leasebook-local:rehearse-runtime .
+STAGING_REHEARSAL_ENABLED=true \
+  RUNTIME_IMAGE=$(docker image inspect --format '{{.Id}}' leasebook-local:rehearse-runtime) \
+  MIGRATOR_IMAGE=$(docker image inspect --format '{{.Id}}' leasebook-local:rehearse-migrator) \
+  node scripts/staging-rehearsal.mjs --local
+```
+
+Local results carry `local: true`. They cannot establish registry provenance, hosted identity,
+ingress or traffic routing. Never use them to authorize a hosted rollout.
 
 ## Demo release
 
