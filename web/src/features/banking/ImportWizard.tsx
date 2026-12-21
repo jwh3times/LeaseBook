@@ -557,7 +557,7 @@ function PayoutMatch({ row }: { row: MatchPreviewRow }) {
 function MatchGroup({ kind, rows }: { kind: string; rows: MatchPreviewRow[] }) {
   const group = rows.filter((r) => r.kind === kind);
   if (group.length === 0) return null;
-  const meta = KIND_META[kind] ?? { label: kind, tone: 'neutral' as BadgeTone };
+  const meta = KIND_META[kind] ?? { label: kind, tone: 'neutral' };
   return (
     <div className="pf-match-group">
       <h4 className="row gap8">
