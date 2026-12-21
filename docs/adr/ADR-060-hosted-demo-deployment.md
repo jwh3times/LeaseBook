@@ -8,6 +8,15 @@
 
 [ADR-061](ADR-061-private-staging-images.md) replaces the registry and approval model below.
 
+## Amendment 2026-12-20
+
+The persistent staff demo retains its existing books, jobs, keys and artifacts. Only a manual
+release from main with explicit approval for the reviewed pair may update it. The historical
+name `staging` refers to that demo. Restricted customer staging is a separate, initially disabled
+target for successful main pushes. It must never migrate, seed or update the demo.
+
+## Original decision context
+
 LeaseBook needs a signed-in, hosted demo that can sit idle between visits. The existing Azure
 Container Registry and PostgreSQL Flexible Server deployment path covers the infrastructure in
 [ADR-027](ADR-027-prod-private-networking-and-migration-job.md). A seeded demo can trade a cold start

@@ -19,6 +19,16 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.51.0] - 2026-12-20
+
+### Changed
+
+- Demo releases move from the `staging` GitHub environment to `demo`. Operators must configure
+  the dedicated release identity and enable deployment before the next rollout. Each retry
+  requires a fresh dispatch from main and a new approval.
+- Production deployments now require explicit enablement and a manual dispatch from main.
+  Customer staging remains disabled and has no deployment job.
+
 ## [0.50.2] - 2026-12-20
 
 ### Changed
@@ -3639,7 +3649,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.50.2...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/jwh3times/LeaseBook/compare/v0.50.2...v0.51.0
 [0.50.2]: https://github.com/jwh3times/LeaseBook/compare/v0.50.1...v0.50.2
 [0.50.1]: https://github.com/jwh3times/LeaseBook/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/jwh3times/LeaseBook/compare/v0.49.0...v0.50.0

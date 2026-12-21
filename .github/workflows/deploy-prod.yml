@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   deploy:
+    if: github.repository == 'jwh3times/LeaseBook' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_DEPLOYMENT_ENABLED == 'true'
     runs-on: ubuntu-latest
     # Deliberately generous, and NOT to be tightened toward the other jobs' numbers. The migration
     # step below polls its Container Apps job execution on a 2100s (35 min) deadline, set just above
