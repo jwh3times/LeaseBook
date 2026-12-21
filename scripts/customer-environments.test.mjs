@@ -42,6 +42,13 @@ test("dormant customer topology rejects exposure and lost availability", () => {
 });
 
 test("every resource and identity is local and grants are exact", () => {
+  for (const target of Object.values(plan)) {
+    assert.ok(target.grants.runtime.includes("read-create:statements"));
+    assert.notEqual(target.resources.statements, target.resources.documents);
+  }
+  const wide = structuredClone(plan);
+  wide.prod.grants.runtime.push("read-write:statements");
+  assert.throws(() => validate(wide), /prod/);
   for (const [name, reference] of Object.entries(plan.prod.resources)) {
     for (const foreign of [
       plan["customer-staging"].resources[name],
