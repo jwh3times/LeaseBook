@@ -77,6 +77,46 @@ test("publication requires positive evidence from every main CI job", () => {
     assert.equal(check(change).status, 1, JSON.stringify(change));
 });
 
+test("CI passes main check results and the exact candidate outputs to verification", () => {
+  const ci = readFileSync(
+    new URL("../.github/workflows/ci.yml", import.meta.url),
+    "utf8",
+  ).replaceAll("\r", "");
+  const job = (name) =>
+    ci.split("\n  " + name + ":\n")[1].split(/\n  [\w-]+:\n/)[0];
+  const build = job("candidates");
+  const verifyJob = job("verify-pair");
+  assert.deepEqual(
+    build
+      .match(/^    needs: \[(.*)\]$/m)[1]
+      .split(/,\s*/)
+      .sort(),
+    [...jobs].sort(),
+  );
+  assert.ok(build.includes("CI_RESULTS: ${{ toJSON(needs) }}"));
+  assert.ok(build.includes("SOURCE_SHA: ${{ github.sha }}"));
+  assert.match(
+    build,
+    /bash scripts\/release-evidence\.sh[\s\S]+run: bash scripts\/build-candidates\.sh \.$/m,
+  );
+  assert.match(verifyJob, /^    needs: candidates$/m);
+  for (const [key, step, variable] of [
+    ["runtime", "build", "RUNTIME_IMAGE"],
+    ["migrator", "build", "MIGRATOR_IMAGE"],
+    ["scanner", "evidence", "TRIVY_IMAGE"],
+  ]) {
+    assert.ok(
+      build.includes(key + ": ${{ steps." + step + ".outputs." + key + " }}"),
+    );
+    assert.ok(
+      verifyJob.includes(
+        variable + ": ${{ needs.candidates.outputs." + key + " }}",
+      ),
+    );
+  }
+  assert.match(verifyJob, /run: bash scripts\/verify-release\.sh$/m);
+});
+
 const digest = (bytes) =>
   "sha256:" + createHash("sha256").update(bytes).digest("hex");
 const registry = "ghcr.io/jwh3times/leasebook";
