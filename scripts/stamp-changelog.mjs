@@ -72,7 +72,7 @@ export function parseArgs(argv) {
       options.dryRun = true;
     } else if (argument === "--baseline" || argument === "--dependency-merge") {
       const sha = argv[++index];
-      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error(`${argument} needs a full commit SHA.`);
+      if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) throw new Error(`${argument} needs a full commit SHA.`);
       if (argument === "--baseline") options.baseline = sha;
       else (options.dependencies ??= new Set()).add(sha);
     } else if (argument === "--notes-dir") {
