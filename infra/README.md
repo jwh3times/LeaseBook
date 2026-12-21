@@ -7,6 +7,20 @@ deployment acceptance.
 
 ## Release boundaries
 
+Run `node --test scripts/customer-environments.test.mjs` to check the dormant
+[customer definitions](customer-environments.json). Resource names are logical references.
+Each grant resolves only within its target. The plan separates runtime and migration secret
+references and limits runtime access to issued statements to read and create. The release
+identity may update its app and start its job but has no grant to read secrets.
+Keep forwarding off until the single trusted ingress peer is verified (ADR-041).
+
+This check neither applies Bicep nor inspects effective permissions. Before activation, compare
+the proposed resource IDs, role assignments including inherited access, proxy configuration and
+secret bindings with the plan. Confirm that the two secrets select different database roles.
+Verify cross-target denial, host-only sessions, sandbox effects
+and private migration from inside the network. Keep both targets disabled pending separate
+approvals and record hosted evidence in the deployment handoff.
+
 The following configuration requires separate operator approval and verification. Keep all
 deployment switches unset until then. Use environment secrets only for Azure login.
 

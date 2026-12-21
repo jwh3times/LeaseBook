@@ -226,7 +226,7 @@ jobs:
         run: node --test scripts/challenged-links.test.mjs
       - name: Test the hosted demo release gate
         working-directory: ${{ github.workspace }}
-        run: node --test scripts/deploy-demo.test.mjs scripts/release-pair.test.mjs
+        run: node --test scripts/deploy-demo.test.mjs scripts/release-pair.test.mjs scripts/customer-environments.test.mjs
       # The guard on the named steps above (#692): its own header says what it checks and what it
       # cannot. This step is what puts the guard's own file under it.
       - name: Test that every script test file runs in a step
