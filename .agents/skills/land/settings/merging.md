@@ -68,7 +68,7 @@ stale label, publishing an advisory's resolution), which `land` runs before the 
 - **Value:** the workflow file that versions a merge (`version.yml`), whose run for the merge commit
   `land` finds and watches, confirming the tag on the merge; or `none`, when nothing tags a merge.
 - **Default:** `version.yml` with `Scheme: per-merge` or `stamp-on-tag`; `none` otherwise.
-- **Discover:** the workflow in `.github/workflows/` that runs on a push to `main` and pushes `v*`
+- **Discover:** the workflow in `.github/workflows/` that runs on a push to `main` and pushes `v*` or `<slug>/v*`
   tags (`next-version.mjs` or `stamp-changelog.mjs`). Write the heading only when it is another
   file.
 

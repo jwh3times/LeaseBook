@@ -174,6 +174,10 @@ Keep `mergeCommit` from that read; every step below finds things by it.
 
 ## 6. Release
 
+For independently tagged products follow the product-scoped procedure in the releases settings.
+Repeat the release check below with `--product <slug>` for each expected product. Skip tag
+waiting when no product release is expected.
+
 With a `Release workflow`:
 
 ```bash

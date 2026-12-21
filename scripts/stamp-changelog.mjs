@@ -46,14 +46,17 @@ import { pathToFileURL } from "node:url";
 
 import {
   CATEGORY_ORDER,
+  currentChangelog,
   documentedVersions,
   isFragmentPath,
   parseFragment,
 } from "./check-changelog.mjs";
 import {
   computeNextVersion,
+  localTag,
   parseDeclaredVersion,
   refreshTags,
+  releaseScope,
   repositoryRoot,
   versionFilePath,
 } from "./next-version.mjs";
@@ -67,6 +70,11 @@ export function parseArgs(argv) {
     const argument = argv[index];
     if (argument === "--dry-run") {
       options.dryRun = true;
+    } else if (argument === "--baseline" || argument === "--dependency-merge") {
+      const sha = argv[++index];
+      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error(`${argument} needs a full commit SHA.`);
+      if (argument === "--baseline") options.baseline = sha;
+      else (options.dependencies ??= new Set()).add(sha);
     } else if (argument === "--notes-dir") {
       const value = argv[index + 1];
       if (!value) throw new Error("--notes-dir requires a value.");
@@ -200,21 +208,21 @@ export function insertSections(changelog, sections) {
 
 // Moves a link footer's `[Unreleased]` comparison to the newest version and adds a comparison link
 // for each new one. A file with no `[Unreleased]` link has no footer to keep.
-export function updateFooter(changelog, versionsOldestFirst) {
+export function updateFooter(changelog, versionsOldestFirst, namespace = "") {
   const eol = changelog.includes("\r\n") ? "\r\n" : "\n";
   const text = changelog.replace(/\r\n?/g, "\n");
-  const link = /^\[Unreleased\]: (\S*)\/compare\/v(\d+\.\d+\.\d+)\.\.\.HEAD[ \t]*$/m.exec(text);
-  if (!link || versionsOldestFirst.length === 0) return changelog;
-  const [, url, previous] = link;
+  const link = /^\[Unreleased\]: (\S*)\/compare\/([a-z0-9-]+\/)?v(\d+\.\d+\.\d+)\.\.\.HEAD[ \t]*$/m.exec(text);
+  if (!link || (link[2] ?? "") !== namespace || versionsOldestFirst.length === 0) return changelog;
+  const [, url, , previous] = link;
   const added = [];
   let from = previous;
   for (const version of versionsOldestFirst) {
-    added.unshift(`[${version}]: ${url}/compare/v${from}...v${version}`);
+    added.unshift(`[${version}]: ${url}/compare/${namespace}v${from}...${namespace}v${version}`);
     from = version;
   }
   const replaced = text.replace(
     link[0],
-    [`[Unreleased]: ${url}/compare/v${from}...HEAD`, ...added].join("\n"),
+    [`[Unreleased]: ${url}/compare/${namespace}v${from}...HEAD`, ...added].join("\n"),
   );
   return replaced.replace(/\n/g, eol);
 }
@@ -237,7 +245,7 @@ function git(root, args, options = {}) {
 }
 
 // Commits that three-part tags point at, peeled, and every tag name.
-function readTags(root) {
+function readTags(root, namespace) {
   const tagged = new Set();
   const names = [];
   const refs = git(root, [
@@ -246,7 +254,9 @@ function readTags(root) {
     "--format=%(refname:short)%09%(objectname)%09%(*objectname)",
   ]);
   for (const line of refs.split(/\r?\n/).filter(Boolean)) {
-    const [name, object, peeled] = line.split("\t");
+    const [ref, object, peeled] = line.split("\t");
+    const name = localTag(ref, namespace);
+    if (name === null) continue;
     names.push(name);
     if (/^v\d+\.\d+\.\d+$/.test(name)) tagged.add(peeled || object);
   }
@@ -269,24 +279,35 @@ export function untaggedMerges(root, tagged) {
   );
 }
 
-function fragmentsAdded(root, sha) {
+function fragmentsAdded(root, sha, prefix) {
   const parents = git(root, ["log", "-1", "--format=%P", sha]).trim().split(/\s+/).filter(Boolean);
   if (parents.length === 0) return [];
   const args = ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", parents[0], sha];
-  return git(root, [...args, "--", "changelog.d"])
+  return git(root, [...args, "--", prefix + "changelog.d"])
     .split("\0")
-    .filter(isFragmentPath)
+    .filter((file) => isFragmentPath(file.slice(prefix.length)))
     .sort();
 }
 
 // Works out each untagged merge's version, date and section without changing anything.
-export function plan(root) {
-  const { tagged, names } = readTags(root);
-  const versionFile = versionFilePath(root);
+function dependencyMerge(root, sha, dependencies, prefix) {
+  if (!dependencies.has(sha)) return false;
+  return git(root, ["diff", "--name-only", `${sha}^1`, sha, "--", prefix]) !== "";
+}
+
+export function plan(root, scope = releaseScope(root, []), { baseline, dependencies = new Set() } = {}) {
+  const { prefix, namespace, dir } = scope;
+  const { tagged, names } = readTags(root, namespace);
+  if (baseline) {
+    if (!prefix) throw new Error("--baseline requires --product.");
+    if (!tagged.size) tagged.add(baseline);
+  }
+  const versionFile = prefix + versionFilePath(dir);
   const tags = [...names];
   const releases = [];
   for (const { sha, message } of untaggedMerges(root, tagged)) {
-    const files = fragmentsAdded(root, sha);
+    const files = fragmentsAdded(root, sha, prefix);
+    if (prefix && !files.length && !dependencyMerge(root, sha, dependencies, prefix)) continue;
     const parsed = files.flatMap((file) => {
       const text = git(root, ["show", `${sha}:${file}`]);
       const { categories, errors } = parseFragment(text);
@@ -310,23 +331,26 @@ export function plan(root) {
 }
 
 export function main(argv, root = repositoryRoot) {
-  const options = parseArgs(argv);
+  const scope = releaseScope(root, argv);
+  const options = parseArgs(scope.args);
   refreshTags(root);
-  const releases = plan(root);
+  const releases = plan(root, scope, options);
   if (releases.length === 0) {
     console.error("stamp-changelog: every merge on main is tagged; nothing to stamp.");
     return 0;
   }
 
-  const file = path.join(root, CHANGELOG);
+  const changelogPath = scope.prefix + CHANGELOG;
+  const file = path.join(root, changelogPath);
   const changelog = readFileSync(file, "utf8");
   const sections = releases.map(renderSection).reverse();
-  const known = new Set(documentedVersions(changelog));
+  const current = currentChangelog(changelog, scope.prefix);
+  const known = new Set(documentedVersions(current));
   const clash = releases.find(({ version }) => known.has(version));
   if (clash) throw new Error(`CHANGELOG.md already has a [${clash.version}] section.`);
 
   if (options.dryRun) {
-    for (const { sha, version } of releases) console.log(`v${version} ${sha}`);
+    for (const { sha, version } of releases) console.log(`${scope.namespace}v${version} ${sha}`);
     console.log(`\n${sections.join("\n")}`);
     return 0;
   }
@@ -335,6 +359,7 @@ export function main(argv, root = repositoryRoot) {
   const stamped = updateFooter(
     inserted,
     releases.map(({ version }) => version),
+    scope.namespace,
   );
   if (stamped === inserted && /^\[Unreleased\]:/m.test(changelog)) {
     console.error(
@@ -349,16 +374,16 @@ export function main(argv, root = repositoryRoot) {
   const present = used.length > 0 ? git(root, ["ls-files", "-z", "--", ...used]).split("\0") : [];
   const stale = present.filter((file) => used.includes(file));
   if (stale.length > 0) git(root, ["rm", "-q", "--", ...stale]);
-  git(root, ["add", "--", CHANGELOG]);
+  git(root, ["add", "--", changelogPath]);
 
   const versions = releases.map(({ version }) => `v${version}`).join(", ");
   git(root, ["commit", "-q", "-m", `chore(release): ${versions} [skip ci]`, "-m", TRAILER]);
 
   for (const release of releases) {
-    const tag = `v${release.version}`;
+    const tag = `${scope.namespace}v${release.version}`;
     git(root, ["tag", "-a", tag, release.sha, "-m", `Release ${tag}`]);
     if (options.notesDir) {
-      mkdirSync(options.notesDir, { recursive: true });
+      mkdirSync(path.join(options.notesDir, scope.namespace), { recursive: true });
       const notes = `${renderBody(release.categories)}\n`;
       writeFileSync(path.join(options.notesDir, `${tag}.md`), notes);
     }
