@@ -507,6 +507,10 @@ succeed before rolling the app revision. Development keeps a public, firewall-ga
 migrates from the deploy runner. See
 [ADR-027](adr/ADR-027-prod-private-networking-and-migration-job.md).
 
+When explicitly enabled, [main CI](../infra/README.md#private-ci-release-record) publishes
+private runtime and migrator candidates. A separate runner verifies both by digest before
+publishing a single private record. These jobs have no deployment step.
+
 The [manual demo release](../infra/README.md#demo-release) uses two private GHCR images
 ([ADR-061](adr/ADR-061-private-staging-images.md)). After approval, the independent Container Apps
 job migrates the dedicated Supabase database. The app takes the reviewed runtime digest only

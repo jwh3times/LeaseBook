@@ -204,10 +204,10 @@ test("demo requests deployment only by opt-in and uses both build outputs direct
 function buildCandidates(t, scenario) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "demo-candidates-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const step = workflow
-    .split("id: build\n")[1]
-    .split("run: |\n")[1]
-    .split(/\n  (?:publish|deploy):/)[0];
+  const step = readFileSync(
+    new URL("./build-candidates.sh", import.meta.url),
+    "utf8",
+  );
   const script = path.join(dir, "build.sh");
   const helper = new URL("./staging-packages.sh", import.meta.url);
   if (existsSync(helper)) {
@@ -299,7 +299,7 @@ docker() {
 }
 ` + step,
   );
-  const result = spawnSync(bash, ["build.sh"], {
+  const result = spawnSync(bash, ["build.sh", "release-source"], {
     cwd: dir,
     env: { ...process.env, SCENARIO: scenario },
     encoding: "utf8",
@@ -307,8 +307,17 @@ docker() {
   });
   assert.ifError(result.error);
   assert.doesNotMatch(result.stderr, /Could not open file|command not found/);
+  const output = path.join(dir, "outputs");
+  result.outputs = existsSync(output) ? readFileSync(output, "utf8") : "";
   return result;
 }
+
+test("a rejected migrator leaves no runtime output for promotion", (t) => {
+  const result = buildCandidates(t, "migrator-wrong");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /push:migrator/);
+  assert.equal(result.outputs, "");
+});
 
 for (const scenario of [
   "missing",

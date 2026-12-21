@@ -58,57 +58,7 @@ jobs:
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$(git -C release-source rev-parse HEAD)" == "$SOURCE_SHA" ]]
-          source scripts/staging-packages.sh
-          for package in "${packages[@]}"; do
-            require_private "$package"
-          done
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker buildx create --driver docker-container --use
-          for target in runtime migrator; do
-            package=${packages[$target]}
-            # The first build can take minutes. Refresh the next destination before use.
-            require_private "$package"
-            registry="ghcr.io/$owner/$package"
-            metadata="$RUNNER_TEMP/$target-build.json"
-            docker buildx build --platform linux/amd64 --target "$target" --provenance=mode=min \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$SOURCE_SHA" \
-              --tag "$registry:$SOURCE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-              --metadata-file "$metadata" --push release-source
-            digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
-            require_private "$package"
-            # Read the uploaded bytes from GHCR independently of BuildKit's metadata.
-            checksum=$(docker buildx imagetools inspect --raw "$registry@$digest" | sha256sum)
-            if [[ "sha256:${checksum%% *}" != "$digest" ]]; then
-              echo "::error::Candidate manifest digest mismatch for $package."
-              exit 1
-            fi
-            status=$(curl --silent --show-error --max-time 30 --head --output /dev/null --write-out '%{http_code}' \
-              --header 'Accept: application/vnd.oci.image.index.v1+json' \
-              "https://ghcr.io/v2/$owner/$package/manifests/$digest")
-            if [[ "$status" != 401 && "$status" != 403 ]]; then
-              echo "::error::Expected anonymous manifest access denial for $package (HTTP $status)."
-              exit 1
-            fi
-            if [[ "$target" == migrator ]]; then
-              # Prove the built entrypoint enforces the guard even for a historical CI commit.
-              # The sentinel command can succeed only if the check is bypassed. No database is used.
-              if probe=$(docker run --rm --network none --platform linux/amd64 \
-                --env LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS=true \
-                --env 'ConnectionStrings__Migrations=Host=invalid;SSL Mode=Disable' \
-                "$registry@$digest" /bin/true 2>&1) ||
-                ! grep -qF 'uses an SSL Mode that does not verify the server certificate' <<< "$probe"; then
-                echo "::error::The exact migrator image did not prove it refuses a connection without verified TLS."
-                exit 1
-              fi
-            fi
-            echo "$target=$registry@$digest" >> "$GITHUB_OUTPUT"
-            echo "- $target: $registry@$digest" >> "$GITHUB_STEP_SUMMARY"
-          done
-          echo "Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/build-candidates.sh release-source
 
   deploy:
     if: inputs.deploy
