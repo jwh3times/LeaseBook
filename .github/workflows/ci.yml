@@ -224,9 +224,9 @@ jobs:
       - name: Test the challenged links script
         working-directory: ${{ github.workspace }}
         run: node --test scripts/challenged-links.test.mjs
-      - name: Test the hosted demo release gate
+      - name: Test release gates and the staging rehearsal
         working-directory: ${{ github.workspace }}
-        run: node --test scripts/deploy-demo.test.mjs scripts/release-pair.test.mjs scripts/customer-environments.test.mjs
+        run: node --test scripts/deploy-demo.test.mjs scripts/release-pair.test.mjs scripts/customer-environments.test.mjs scripts/staging-rehearsal.test.mjs
       # The guard on the named steps above (#692): its own header says what it checks and what it
       # cannot. This step is what puts the guard's own file under it.
       - name: Test that every script test file runs in a step
@@ -975,6 +975,9 @@ jobs:
 
   verify-pair:
     needs: candidates
+    concurrency:
+      group: customer-staging-rehearsal
+      cancel-in-progress: false
     if: github.repository == 'jwh3times/LeaseBook' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASE_IMAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -987,9 +990,24 @@ jobs:
           persist-credentials: false
       - run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/ca-probe" scripts/ca-probe.go
       - name: Cold pull, verify and publish the private record
+        id: verified
         env:
           RUNTIME_IMAGE: ${{ needs.candidates.outputs.runtime }}
           MIGRATOR_IMAGE: ${{ needs.candidates.outputs.migrator }}
           TRIVY_IMAGE: ${{ needs.candidates.outputs.scanner }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify-release.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: vars.STAGING_REHEARSAL_ENABLED == 'true'
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Rehearse the verified pair on an isolated network
+        if: vars.STAGING_REHEARSAL_ENABLED == 'true'
+        shell: bash
+        env:
+          STAGING_REHEARSAL_ENABLED: ${{ vars.STAGING_REHEARSAL_ENABLED }}
+          VERIFIED_PAIR: ${{ steps.verified.outputs.pair }}
+          RUNTIME_IMAGE: ${{ needs.candidates.outputs.runtime }}
+          MIGRATOR_IMAGE: ${{ needs.candidates.outputs.migrator }}
+        run: node scripts/staging-rehearsal.mjs | tee -a "$GITHUB_STEP_SUMMARY"
