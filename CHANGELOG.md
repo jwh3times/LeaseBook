@@ -19,6 +19,20 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.8] - 2026-12-22
+
+### Changed
+
+- ci(deps): Bump `actions/create-github-app-token` from `3.4.0` to `3.5.0` in the actions-minor-and-patch group across 1 directory (#997)
+
+## [0.52.7] - 2026-12-22
+
+### Added
+
+- CI can rehearse a verified release on an isolated Docker network before any hosted rollout.
+  The optional check stops if the migration or a synthetic user journey fails and records
+  which step failed.
+
 ## [0.52.6] - 2026-12-21
 
 ### Changed
@@ -3705,7 +3719,9 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.6...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.8...HEAD
+[0.52.8]: https://github.com/jwh3times/LeaseBook/compare/v0.52.7...v0.52.8
+[0.52.7]: https://github.com/jwh3times/LeaseBook/compare/v0.52.6...v0.52.7
 [0.52.6]: https://github.com/jwh3times/LeaseBook/compare/v0.52.5...v0.52.6
 [0.52.5]: https://github.com/jwh3times/LeaseBook/compare/v0.52.4...v0.52.5
 [0.52.4]: https://github.com/jwh3times/LeaseBook/compare/v0.52.3...v0.52.4
