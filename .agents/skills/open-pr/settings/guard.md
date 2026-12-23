@@ -7,6 +7,13 @@ it applies everywhere, and the wrappers whose commands those rules read as Git's
 subagent or a scheduled run, so a rule written here holds whether or not the agent read it. Each
 setting below is a `##` heading in that file; other headings and prose outside them are ignored.
 
+Everywhere, the guard denies force-pushes, `gh pr merge` with `--admin`, `--squash`, `--rebase` or
+`--auto`, and edits to generated files. It asks only when something could be lost, or when it cannot
+tell: a push that lands on this project's own `main` (not a wiki's or a companion's), a delete on a
+remote, a `git branch -D` of commits no remote has or of a remote-tracking ref, and a command that
+discards uncommitted work or, as `git clean -x` does, ignored files. A Bash variable set to plain
+text earlier in the same command is read as that text, here and by the rules below.
+
 Every value is `none` (or a `discover:` value, which sets no rules) or a bulleted list, one rule
 per bullet:
 
@@ -64,13 +71,12 @@ a sandbox: a rule catches a command as written, never every way to reach the sam
 - **Read by:** `scripts/guard.mjs`
 - **Value:** `none`, or the command prefixes that run Git with the words after them, one per
   bullet with what the wrapper is (`` - `cst git` — runs Git with whatever follows. ``). The
-  universal git rules (force-pushes, pushes to `main`, branch and push deletes, discarding a dirty
-  tree, `git rm` of a protected path) then read `<prefix> <arguments>` as `git <arguments>`, `-C`
-  included. The prefix's words
-  are matched literally, the first as a program name (`cst.exe` is `cst`), and the longest prefix
-  wins, so list each form: a wrapper that runs Git both as `cst git <arguments>` and as
-  `cst <arguments>` takes both bullets. Repository rules still match the command as written, so
-  a rule for `^git push\b` does not catch `cst git push`.
+  universal git rules (force-pushes, pushes to the project's `main`, branch and push deletes,
+  discarding a dirty tree, `git rm` of a protected path) then read `<prefix> <arguments>` as
+  `git <arguments>`, `-C` included. The prefix's words are matched literally, the first as a program
+  name (`cst.exe` is `cst`), and the longest prefix wins, so list each form: a wrapper that runs Git
+  both as `cst git <arguments>` and as `cst <arguments>` takes both bullets. Repository rules still
+  match the command as written, so a rule for `^git push\b` does not catch `cst git push`.
 - **Default:** none.
 - **Discover:** the tool `AGENTS.md` or `docs/agents/` route source control through, and that
   tool's help for which of its commands pass their words to Git.
