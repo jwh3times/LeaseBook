@@ -3,7 +3,7 @@
 - **Audience:** Operators and maintainers
 - **Status:** Living runbook; canonical error-diagnosis reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-23
 
 How to turn the reference an operator sees on screen into the full server-side detail in
 Application Insights. See [ADR-025](../adr/ADR-025-error-contract-and-observability.md) for the
@@ -418,9 +418,12 @@ than a short one that silently misbehaves on exactly the arguments you need in a
 RG=lb-prod-rg
 JOB=lb-prod-capabilities
 
-# The image the RUNNING app is on — read from the app, never assumed from the job.
-IMAGE=$(az containerapp show --name lb-prod-app --resource-group "$RG" \
-  --query 'properties.template.containers[0].image' -o tsv)
+# The image the RUNNING app is on — read from its ready revision, never assumed from the job. After
+# a failed rollout the app's own template names a release that never took traffic.
+REVISION=$(az containerapp show --name lb-prod-app --resource-group "$RG" \
+  --query properties.latestReadyRevisionName -o tsv)
+IMAGE=$(az containerapp revision show --name lb-prod-app --resource-group "$RG" \
+  --revision "$REVISION" --query 'properties.template.containers[0].image' -o tsv)
 
 sed "s|IMAGE_PLACEHOLDER|$IMAGE|" infra/jobs/capabilities-exec.yaml > /tmp/exec.yaml
 
@@ -434,8 +437,11 @@ EXEC=$(az containerapp job start --name "$JOB" --resource-group "$RG" \
 
 This needs a **repository checkout at the commit the running app was built from** — not just `az`. The
 YAML is pinned to that commit's Bicep, and the capability registry is source code, so a checkout of a
-different commit can name capabilities the running replicas do not have (and vice versa). `$IMAGE`
-above ends in the git SHA the deploy promoted; check that out.
+different commit can name capabilities the running replicas do not have (and vice versa). A
+[promotion](../../infra/README.md#production-promotion) deploys by digest, so `$IMAGE` names no commit.
+Take the commit from that release's approval brief, in the **Deploy (prod)** run summary, or from the
+image's `org.opencontainers.image.revision` label, and check that out. The job also needs its own
+private GHCR access to pull that image, which the Bicep does not declare yet.
 
 **Do not hand-write that YAML.** It is committed at
 [`infra/jobs/capabilities-exec.yaml`](../../infra/jobs/capabilities-exec.yaml) and pinned against the
@@ -493,7 +499,7 @@ own deserializer:
 Every one of those was confirmed against the CLI's own deserializer, and **not one of them errors**. So
 "use the wire names" is not a rule anyone can apply from memory. `secretref` is the _likely_ typo rather
 than an exotic one, too: the `--env-vars` flag form spells it `secretref:` in lower case, and
-`deploy-prod.yml` uses exactly that spelling for the migrator.
+`scripts/release-app.sh` uses exactly that spelling for the migrator.
 
 Two of these are worse than the rest.
 

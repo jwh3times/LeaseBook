@@ -160,7 +160,8 @@ is recreated.
   or what a suite needs to run changes.
 - `docs/agents/docs.md` — this file. **When:** a document is added, removed or changes owner.
 - `infra/README.md` — Azure topology, the environment-variable contract, the first-apply table.
-  **When:** `infra/**/*.bicep`, a parameter file or a deploy workflow changes.
+  **When:** `infra/**/*.bicep`, a parameter file, a deploy workflow or a release script changes
+  (`scripts/deploy-*`, `release-*`, `production-*`, `staging-*`).
 - `infra/db/azure-bootstrap.md` — Postgres role bootstrap against a live server. **When:**
   `infra/db/bootstrap.sql` or the role model changes.
 - `web/ICONS.md` — the icon pack in `web/public/`: colors, files, the two crops and the manifest's

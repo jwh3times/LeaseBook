@@ -10,13 +10,14 @@ deployment acceptance.
 Run `node --test scripts/customer-environments.test.mjs` to check the dormant
 [customer definitions](customer-environments.json). Resource names are logical references.
 Each grant resolves only within its target. The plan separates runtime and migration secret
-references and limits runtime access to issued statements to read and create. The release
-identity may update its app and start its job but has no grant to read secrets.
+references and limits runtime access to issued statements to read and create. A third reference
+holds the read-only ops credential for the verification job alone. The release identity may update
+its app and start its migration and verification jobs but has no grant to read secrets.
 Keep forwarding off until the single trusted ingress peer is verified (ADR-041).
 
 This check neither applies Bicep nor inspects effective permissions. Before activation, compare
 the proposed resource IDs, role assignments including inherited access, proxy configuration and
-secret bindings with the plan. Confirm that the two secrets select different database roles.
+secret bindings with the plan. Confirm that the three secrets select different database roles.
 Verify cross-target denial, host-only sessions, sandbox effects
 and private migration from inside the network. Keep both targets disabled pending separate
 approvals and record hosted evidence in the deployment handoff.
@@ -27,8 +28,8 @@ deployment switches unset until then. Use environment secrets only for Azure log
 | GitHub environment | Admission on main                           | Release identity scope                   |
 | ------------------ | ------------------------------------------- | ---------------------------------------- |
 | `demo`             | Manual dispatch, opt-in and required review | Existing demo app and migration job only |
-| `customer-staging` | Successful push CI only, disabled           | Separate staging app and job only        |
-| `prod`             | Manual approval, disabled                   | Separate production resources only       |
+| `customer-staging` | Successful push CI only, disabled           | Separate staging app and jobs only       |
+| `prod`             | Approval per release, disabled              | Separate production resources only       |
 
 1. Drain old runs before changing concurrency groups. Disable the old staging switch. Keep
    the old environment protected until its federation, credentials and demo grants are revoked.
@@ -42,8 +43,8 @@ deployment switches unset until then. Use environment secrets only for Azure log
    and audience `api://AzureADTokenExchange`. Reject wildcard, shared or branch-only trust.
    Environment subjects alone do not restrict events. Protect workflow edits and review every
    job able to request these identities.
-3. Scope demo and staging principals to app read/update and revision read on their own app,
-   job read/start and execution read on their own job. Exclude inherited cross-target writes,
+3. Scope each release principal to app read/update and revision read on its own app, and job
+   read/start and execution read on its own migration job, and its verification job where it has one. Exclude inherited cross-target writes,
    role assignment, vault access and provisioning. Use separate resource groups, workload
    identities, databases, vaults, wrapping keys, storage, sessions, queues, telemetry and mail.
    Restrict staging access by identity. Use only synthetic data and sandbox integrations.
@@ -55,8 +56,8 @@ There is no hosted staging deployment workflow. The proposed main push CI job mu
 checks before calling `node scripts/release-target.mjs customer-staging` with its login client
 ID as `RELEASE_CLIENT_ID`, independently verified `STAGING_RELEASE_CLIENT_ID` and
 `DEMO_RELEASE_CLIENT_ID`, and explicit `CUSTOMER_STAGING_DEPLOYMENT_ENABLED=true`.
-Never invoke the demo script from that job. The legacy prod job additionally requires repository
-variable `PROD_DEPLOYMENT_ENABLED=true`. Keep it off pending production acceptance.
+Never invoke the demo script from that job. The [production job](#production-promotion) requires
+repository variable `PROD_DEPLOYMENT_ENABLED=true`. Keep it off pending production acceptance.
 
 ## Private CI release record
 
@@ -127,13 +128,106 @@ STAGING_REHEARSAL_ENABLED=true \
 Local results carry `local: true`. They cannot establish registry provenance, hosted identity,
 ingress or traffic routing. Never use them to authorize a hosted rollout.
 
+## Production promotion
+
+[**Deploy (prod)**](../.github/workflows/deploy-prod.yml) promotes a published pair and builds
+nothing. Dispatch it from `main` with two release records by digest: the candidate, and the one
+production serves now. There is no emergency option. An urgent fix takes the same path.
+
+**Before approval** the `prepare` job, which has no Azure identity:
+
+1. Admits a record only if its commit, run and attempt match a successful main push run whose
+   staging rehearsal step passed. A skipped rehearsal counts as untested. The candidate must also
+   match the digests in that run's own rehearsal result, which GitHub keeps for 90 days. Build an
+   older candidate again.
+2. Rehearses the promotion below with both exact pairs.
+3. Writes the approval brief to the run summary: both releases by digest, changes, test evidence,
+   migration risk and rollback choice. A migration is marked for review unless it only adds tables,
+   or columns an existing row can satisfy. The brief also lists what the rehearsal saw change on
+   existing tables. A change to a migration already in production stops the run.
+
+**After approval** the `deploy` job stops unless the run is a first attempt with exactly one
+approval, the `prod` environment still has a required reviewer, a branch rule and no administrator
+bypass, and both records still match what was presented. The sole maintainer may approve their own
+release. Then [the script](../scripts/deploy-prod.sh):
+
+1. Confirms the revision taking traffic is the release the rehearsal started from, and that the last
+   release to run the migration job is part of this one. The schema can be ahead of the app after a
+   failed rollout.
+2. Runs the migration job inside the network and waits for that exact execution to succeed.
+3. Updates the app, confirms the ready revision reports the approved digest, and waits until it is
+   the only active one.
+4. Checks HTTPS, health, readiness (which includes the database), private endpoints and closed
+   registration from outside. It never signs in or posts.
+5. Runs `check-invariants` for every organization inside the network as the read-only ops role.
+
+Any failure or uncertainty leaves the release unaccepted. Nothing is rolled back or retried
+automatically, and a migration is never reversed. Execution logs stay in Azure because the workflow
+log is public. Inspect the named execution before dispatching again. A revision that never became
+ready is not started again by promoting the same images, so fix forward with a new release. When
+public registration is built, add its route to the probe's list.
+
+**Before setting `PROD_DEPLOYMENT_ENABLED`** the operator must also provide what the Bicep does not
+yet:
+
+- Private GHCR access through `ghcr-pull` on the app and on the migration, verification and
+  capabilities jobs. The template still uses ACR. The capabilities job runs the serving image, so
+  without this access it cannot start after a promotion, and production has no kill switch.
+- Image parameters that accept a digest. `appImageTag` can only name an ACR tag, so applying the
+  template after a promotion would replace the promoted image.
+- A manual, single-attempt `lb-prod-verify` job with its own identity, a timeout of at most 30
+  minutes and a `connectionstrings-ops` secret for `leasebook_ops`.
+- The `app.leasebook.io` hostname and certificate on the app, and that name in `AllowedHosts`. The
+  probe reads that address.
+
+Set variables `RESOURCE_GROUP` and `PROD_RELEASE_CLIENT_ID` on the environment, and
+`DEMO_RELEASE_CLIENT_ID` where this job can read it. The script checks the
+migration and verification jobs before it migrates, but not the capabilities job.
+The first installation has no serving release to promote over, so it is a separate operator procedure.
+It must run `lb-prod-migrate` with a published migrator digest, which the first promotion reads back.
+
+### Promotion rehearsal
+
+The rehearsal builds a disposable internal network with PostgreSQL over verified TLS, installs the
+serving release in Production mode with synthetic books, and then:
+
+1. Runs the candidate's migrator and requires a clean exit from that exact container.
+2. Refuses lost rows and any change to an append-only table. Other removed or rewritten columns, and
+   new rules on existing tables, go to the approver: they can be the second half of an expand and
+   contract change.
+3. Runs the serving release's own journeys, writes included, on the new schema. They cover sign-in,
+   permissions, isolation, posting, statements and onboarding import, not every write path. A release
+   that shipped no journeys runs the current checkout's, and the brief says so.
+4. Starts the candidate and runs the production checks above against it.
+5. Requires every table to be unchanged by those checks, except the Data Protection keyring.
+
+To run it locally, pull the PostgreSQL and Node images as for the
+[staging rehearsal](#synthetic-staging-rehearsal). Build each pair from a trusted checkout of its
+commit, label the runtime images, then pass image IDs. The serving runtime's label selects which
+journeys to run.
+
+```bash
+docker build --target runtime --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+  -t leasebook-local:candidate-runtime .
+docker build --target migrator -t leasebook-local:candidate-migrator .
+# Repeat at the serving commit as leasebook-local:current-runtime and current-migrator.
+id() { docker image inspect --format '{{.Id}}' "leasebook-local:$1"; }
+CURRENT_RUNTIME_IMAGE=$(id current-runtime) CURRENT_MIGRATOR_IMAGE=$(id current-migrator) \
+  RUNTIME_IMAGE=$(id candidate-runtime) MIGRATOR_IMAGE=$(id candidate-migrator) \
+  node scripts/production-rehearsal.mjs
+```
+
+A failure names its phase. In `compatibility` the serving release was never replaced. Split the
+schema change: expand first, and remove the old structure in a later release. Local results carry
+`local: true` and never authorize a hosted release.
+
 ## Demo release
 
 [ADR-061](../docs/adr/ADR-061-private-staging-images.md) amends
 [ADR-060](../docs/adr/ADR-060-hosted-demo-deployment.md). The [manual workflow](../.github/workflows/deploy-demo.yml)
 builds the runtime and the migration job from a successful push run of **CI** on `main`.
 The demo keeps the existing Azure resource names and file paths. The synthetic demo is a
-dataset provisioned separately. The dev and prod ACR workflows are independent.
+dataset provisioned separately. The dev ACR workflow is independent.
 
 ### Prepare private image access
 
@@ -472,22 +566,23 @@ The following table covers `dev` and `prod`.
 The app reads configuration from environment variables supplied by Container Apps, each referencing
 a Key Vault secret (resolved via the app's managed identity):
 
-| Env var                                 | Source                                                     | Used by                                                                   |
-| --------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `ConnectionStrings__Default`            | Key Vault secret (app role) — `SSL Mode=VerifyFull`        | the running app (RLS-subject); the capabilities Container Apps Job        |
-| `ConnectionStrings__Migrations`         | Key Vault secret (migrator role) — `SSL Mode=VerifyFull`   | the migrator Container Apps Job **only** (prod); the deploy runner in dev |
-| `APPLICATIONINSIGHTS_CONNECTION_STRING` | App Insights (module output)                               | telemetry exporter                                                        |
-| `AllowedHosts`                          | app setting, supplied at deploy time                       | ASP.NET Core host filtering (`HostFilteringMiddleware`)                   |
-| `LEASEBOOK_OPERATOR`                    | supplied per job execution                                 | the capabilities job — names the accountable party on every audit row     |
-| `DataProtection__KeyVaultKeyUri`        | Key Vault key (module output)                              | wraps the Data Protection keyring (ADR-041)                               |
-| `PGPASSWORD`                            | Dedicated `lb-prod-dbadmin-kv` / `postgres-admin-password` | Administration bootstrap only                                             |
-| `LEASEBOOK_MIGRATOR_PASSWORD`           | Dedicated vault / `postgres-migrator-password`             | Bootstrap role password                                                   |
-| `LEASEBOOK_APP_PASSWORD`                | Dedicated vault / `postgres-app-password`                  | Bootstrap role password                                                   |
-| `LEASEBOOK_OPS_PASSWORD`                | Dedicated vault / `postgres-ops-password`                  | Bootstrap and read-only restore spot-check                                |
-| `ForwardedHeaders__Enabled`             | app setting, supplied at deploy time                       | whether to honour `X-Forwarded-*` from the ingress (ADR-041)              |
-| `ForwardedHeaders__KnownNetworks__0`    | app setting, supplied at deploy time                       | the ingress network, CIDR — required when the above is `true`             |
+| Env var                                                    | Source                                                                      | Used by                                                                                            |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `ConnectionStrings__Default`                               | Key Vault secret (app role) — `SSL Mode=VerifyFull`                         | the running app (RLS-subject); the capabilities Container Apps Job                                 |
+| `ConnectionStrings__Default`, in the verification job only | Key Vault secret `connectionstrings-ops` (ops role) — `SSL Mode=VerifyFull` | the production verification job **only**, read-only; [not in the Bicep yet](#production-promotion) |
+| `ConnectionStrings__Migrations`                            | Key Vault secret (migrator role) — `SSL Mode=VerifyFull`                    | the migrator Container Apps Job **only** (prod); the deploy runner in dev                          |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING`                    | App Insights (module output)                                                | telemetry exporter                                                                                 |
+| `AllowedHosts`                                             | app setting, supplied at deploy time                                        | ASP.NET Core host filtering (`HostFilteringMiddleware`)                                            |
+| `LEASEBOOK_OPERATOR`                                       | supplied per job execution                                                  | the capabilities job — names the accountable party on every audit row                              |
+| `DataProtection__KeyVaultKeyUri`                           | Key Vault key (module output)                                               | wraps the Data Protection keyring (ADR-041)                                                        |
+| `PGPASSWORD`                                               | Dedicated `lb-prod-dbadmin-kv` / `postgres-admin-password`                  | Administration bootstrap only                                                                      |
+| `LEASEBOOK_MIGRATOR_PASSWORD`                              | Dedicated vault / `postgres-migrator-password`                              | Bootstrap role password                                                                            |
+| `LEASEBOOK_APP_PASSWORD`                                   | Dedicated vault / `postgres-app-password`                                   | Bootstrap role password                                                                            |
+| `LEASEBOOK_OPS_PASSWORD`                                   | Dedicated vault / `postgres-ops-password`                                   | Bootstrap and read-only restore spot-check                                                         |
+| `ForwardedHeaders__Enabled`                                | app setting, supplied at deploy time                                        | whether to honour `X-Forwarded-*` from the ingress (ADR-041)                                       |
+| `ForwardedHeaders__KnownNetworks__0`                       | app setting, supplied at deploy time                                        | the ingress network, CIDR — required when the above is `true`                                      |
 
-**Both authored connection strings must carry `SSL Mode=VerifyFull`.** Npgsql's default is
+**Every connection string must carry `SSL Mode=VerifyFull`.** Npgsql's default is
 `SSL Mode=Prefer`, which negotiates TLS and then accepts whatever certificate it is handed —
 encrypted, but authenticating nobody, so anyone on the network path can present their own certificate
 and read the credential. Azure Database for PostgreSQL Flexible Server presents certificates that
@@ -505,9 +600,10 @@ schema-owner credential — the only credential that can rewrite the schema, ove
 controls. Set it on the `MIGRATIONS_CONNECTION_STRING` repository secret too, not just on the vault
 secrets.
 
-The two connection strings are **different credentials and must stay so**: the migrator job holds
+The connection strings are **different credentials and must stay so**: the migrator job holds
 schema-owner rights on `public`, the capabilities job holds only the app role's DML under RLS's
-platform escape. Pointing both at one secret would hand an operator tool DDL.
+platform escape, and the verification job can only read. Pointing them at one secret would hand an
+operator tool DDL.
 
 `LEASEBOOK_OPERATOR` is deliberately not stored in Key Vault and not defaulted in the template. It
 identifies a person, per invocation, and `platform_audit_events` is append-only in both planes — a
@@ -517,8 +613,8 @@ subcommand without it outside Development; see the capability control section be
 Real role passwords live in Key Vault only; `infra/db/bootstrap.sql` dev passwords are dev-only.
 
 `AllowedHosts` in `appsettings.Production.json` ships as an empty placeholder — the real deploy must
-set it to the production hostname(s), semicolon-separated (e.g. `app.leasebook.com;www.leasebook.com`),
-as a Container Apps app setting / env var.
+set it to the production hostname(s), semicolon-separated, as a Container Apps app setting / env var.
+Include `app.leasebook.io`, the address a [promotion](#production-promotion) checks.
 
 Two more settings follow that same supplied-at-deploy-time pattern (ADR-041):
 
@@ -587,9 +683,9 @@ PostgreSQL 18 with TLS, including a non-superuser administrator, replay, rollbac
 password-log checks. CI runs the same test. Live execution remains operator-gated.
 
 A GitHub-hosted runner cannot reach a server with no public endpoint, so prod migrations do **not**
-run from the workflow host. `deploy-prod.yml` builds and pushes the `migrator` image, then starts the
-`<prefix>-migrate` **Container Apps Job** inside the same environment and polls it to a terminal
-state before updating the app revision. The job reads `ConnectionStrings__Migrations` as a Key Vault
+run from the workflow host. `deploy-prod.yml` builds nothing. It starts the `<prefix>-migrate`
+**Container Apps Job** inside the same environment with the approved migrator digest, and polls it to
+a terminal state before updating the app revision ([Production promotion](#production-promotion)). The job reads `ConnectionStrings__Migrations` as a Key Vault
 reference resolved by the shared user-assigned identity, so the migrator credential never enters the
 workflow environment — `MIGRATIONS_CONNECTION_STRING` is not required for prod. The job arms
 `LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS`; the image entrypoint refuses a missing, ambiguous, or
@@ -617,7 +713,8 @@ network, so `lb-<env>-capabilities` is a manual-trigger Container Apps Job in th
 Without it, "roll out and roll back without a deploy" is not delivered and the kill switch cannot be
 reached.
 
-Three things differ from the migrator job, and each is deliberate:
+Three things differ from the migrator job, and each is deliberate. The images are the ones the Bicep
+declares today: a promotion overrides the migrator's with a GHCR digest.
 
 |            | migrator job                                       | capabilities job                                                         |
 | ---------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -635,7 +732,7 @@ One job definition serves all eight subcommands, but **only through the `--yaml`
 form**. The `--args` flag is an argparse `nargs='*'` list and argparse treats any unknown token
 starting with `-` as an option, so `--args "capabilities" "list" "--org" "demo"` exits 2 with
 `unrecognized arguments: --org demo`. `--org` is required by `grant`, `revoke`, `cohort add` and
-`cohort remove`, so four of the seven are unreachable that way; `--yaml` carries them verbatim. The
+`cohort remove`, so four of the eight are unreachable that way; `--yaml` carries them verbatim. The
 runbook documents that one form only, rather than a short form that silently misbehaves on exactly the
 arguments an incident needs.
 
@@ -655,21 +752,21 @@ CI compiles every template, but a compile cannot see whether a deployment is _co
 following are unverified by construction and must be checked on the first real deployment — none of
 them will fail the build, and several fail silently at deploy and only surface later.
 
-| Check                                                                                                                                                                                        | Why a compile cannot catch it                                                                                                                                                                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **The ACA environment comes up as workload profiles (v2) and accepts the `Microsoft.App/environments` delegation**                                                                           | Environment type and subnet delegation must agree; both compile either way. Highest-risk item.                                                                                                                                                                                                     |
-| **The RP accepts the `network` object** (`delegatedSubnetResourceId` + `privateDnsZoneArmResourceId`, no `publicNetworkAccess`)                                                              | Matched to the documented rule, but confirmed only by reference text, not an apply.                                                                                                                                                                                                                |
-| **DNS resolves end to end** — the app resolves `lb-prod-pg.postgres.database.azure.com` to a private IP                                                                                      | Azure no longer validates VNet-link presence at server creation. A missing or wrong link is **silent** at deploy and fails at first connect.                                                                                                                                                       |
-| **The address plan does not overlap** anything the operator already runs                                                                                                                     | Compile has no view of existing networks, hubs, or VPNs.                                                                                                                                                                                                                                           |
-| **The migrator job's first execution** — image pull via AcrPull from inside the VNet, Key Vault reference resolution, and Postgres reachability                                              | Nothing has ever pushed a `leasebook-migrator` image or run this job.                                                                                                                                                                                                                              |
-| **The `azure.extensions` configuration accepts `btree_gist,pg_trgm` before migrations run**                                                                                                  | Bicep validates the resource shape but only the PostgreSQL resource provider confirms the server parameter and extension availability.                                                                                                                                                             |
-| **`az containerapp job start` returns a usable execution name**                                                                                                                              | `deploy-prod.yml` prefers the name the start prints and otherwise adopts the one execution that did not exist a moment earlier (a set difference, never "most recent"). Both halves are untested against the real CLI output.                                                                      |
-| **`:latest` does not exist in ACR** — no workflow ever pushes it; both `deploy-dev` and `deploy-prod` tag only by git SHA                                                                    | Both image tags default to `latest` in the template, so the first apply creates an app revision and two jobs pointing at a tag that is not there. Pass real tags to the first `az deployment sub create`, or accept that no image resolves until the first `deploy-prod` pins a SHA.               |
-| **The capabilities job's first execution** — the app image booting as a one-shot CLI, `ConnectionStrings__Default` resolving, and the verb reaching the platform tables under `app.platform` | Nothing has run the app image with a CLI verb in Azure. Run the bare (`capabilities list`) form first: it is read-only and proves pull, secret resolution and reachability in one go.                                                                                                              |
-| **A per-execution override reaches the container intact**                                                                                                                                    | The CLI sends an execution template built only from what was passed; whether the RP merges the remainder from the job template is not documented. Both invocations send the complete container spec so they are correct either way — confirm which happens before anyone shortens one.             |
-| **Re-applying the template does not roll the app back** — `appImageTag` now drives the container app's image as well as the job's, and it defaults to `latest`                               | An `az deployment sub create` that does not pass the currently-deployed tag rewrites the app revision to that default. The hazard is not new (the image was previously hardcoded `:latest`), but it is now a parameter, so pass the running tag explicitly on any re-apply after the first deploy. |
-| **`--cpu` / `--memory` on a per-execution override** — `deploy-prod.yml` now passes them; the CLI sets `resources` only when they are given                                                  | Unverified whether the RP falls back to the job template's resources when an execution template omits them. Passing them makes the question moot for the migrator, and the capabilities runbook's YAML includes them for the same reason.                                                          |
-| **Role assignments have propagated before the first job execution**                                                                                                                          | `dependsOn` orders ARM's _creation_ of the AcrPull and Key Vault Secrets User assignments, not Entra's propagation of them, which can lag minutes. A first execution shortly after deployment can fail to pull or to resolve its secret; wait and re-run before investigating.                     |
+| Check                                                                                                                                                                                        | Why a compile cannot catch it                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **The ACA environment comes up as workload profiles (v2) and accepts the `Microsoft.App/environments` delegation**                                                                           | Environment type and subnet delegation must agree; both compile either way. Highest-risk item.                                                                                                                                                                                                                                                                                                  |
+| **The RP accepts the `network` object** (`delegatedSubnetResourceId` + `privateDnsZoneArmResourceId`, no `publicNetworkAccess`)                                                              | Matched to the documented rule, but confirmed only by reference text, not an apply.                                                                                                                                                                                                                                                                                                             |
+| **DNS resolves end to end** — the app resolves `lb-prod-pg.postgres.database.azure.com` to a private IP                                                                                      | Azure no longer validates VNet-link presence at server creation. A missing or wrong link is **silent** at deploy and fails at first connect.                                                                                                                                                                                                                                                    |
+| **The address plan does not overlap** anything the operator already runs                                                                                                                     | Compile has no view of existing networks, hubs, or VPNs.                                                                                                                                                                                                                                                                                                                                        |
+| **The migrator job's first execution** — private GHCR pull from inside the VNet, Key Vault reference resolution, and Postgres reachability                                                   | Nothing has ever run this job, and the Bicep still declares ACR.                                                                                                                                                                                                                                                                                                                                |
+| **The `azure.extensions` configuration accepts `btree_gist,pg_trgm` before migrations run**                                                                                                  | Bicep validates the resource shape but only the PostgreSQL resource provider confirms the server parameter and extension availability.                                                                                                                                                                                                                                                          |
+| **`az containerapp job start` returns a usable execution name**                                                                                                                              | `scripts/release-app.sh` polls only the name the start prints, and stops when that name is missing or unexpected. Untested against production.                                                                                                                                                                                                                                                  |
+| **`:latest` does not exist in ACR** — no workflow ever pushes it; `deploy-dev` tags only by git SHA, and prod promotes GHCR digests                                                          | Both image tags default to `latest` in the template, so the first apply creates an app revision and two jobs pointing at a tag that is not there. Pass real tags to the first `az deployment sub create`, or accept that no image resolves until a real one is set.                                                                                                                             |
+| **The capabilities job's first execution** — the app image booting as a one-shot CLI, `ConnectionStrings__Default` resolving, and the verb reaching the platform tables under `app.platform` | Nothing has run the app image with a CLI verb in Azure. Run the bare (`capabilities list`) form first: it is read-only and proves pull, secret resolution and reachability in one go.                                                                                                                                                                                                           |
+| **A per-execution override reaches the container intact**                                                                                                                                    | The CLI sends an execution template built only from what was passed; whether the RP merges the remainder from the job template is not documented. Every invocation sends the complete container spec, so each is correct either way — confirm which happens before anyone shortens one.                                                                                                         |
+| **Re-applying the template does not roll the app back** — `appImageTag` now drives the container app's image as well as the job's, and it defaults to `latest`                               | An `az deployment sub create` that does not pass the currently-deployed tag rewrites the app revision to that default. The hazard is not new (the image was previously hardcoded `:latest`), but it is now a parameter, so pass the running tag explicitly on any re-apply. A promoted GHCR digest cannot be passed this way: do not re-apply after a promotion until the template accepts one. |
+| **`--cpu` / `--memory` on a per-execution override** — `scripts/release-app.sh` passes them; the CLI sets `resources` only when they are given                                               | Unverified whether the RP falls back to the job template's resources when an execution template omits them. Passing them makes the question moot for the migrator, and the capabilities runbook's YAML includes them for the same reason.                                                                                                                                                       |
+| **Role assignments have propagated before the first job execution**                                                                                                                          | `dependsOn` orders ARM's _creation_ of the AcrPull and Key Vault Secrets User assignments, not Entra's propagation of them, which can lag minutes. A first execution shortly after deployment can fail to pull or to resolve its secret; wait and re-run before investigating.                                                                                                                  |
 
 Ordering note: Key Vault is created empty by this template and the Postgres roles do not exist until
 the [role bootstrap](db/azure-bootstrap.md) runs, so `migrationsSecretUri` defaults to empty and the

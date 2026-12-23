@@ -17,10 +17,10 @@ param logAnalyticsWorkspaceId string
 @description('Resource id of the subnet delegated to Microsoft.App/environments. Empty means the platform-managed network (dev).')
 param infrastructureSubnetId string = ''
 
-@description('Tag of the leasebook-migrator image the migration job runs. The deploy workflow pins this to the git SHA it promoted.')
+@description('Tag of the leasebook-migrator image the migration job runs. A production promotion overrides the image by digest for each execution.')
 param migratorImageTag string = 'latest'
 
-@description('Tag of the leasebook (app) image. Used by BOTH the container app and the capabilities job, deliberately: the capability registry is source code, so a job built from a different commit knows a different set of capabilities than the app it is being used to control. The deploy workflow pins both to the promoted git SHA.')
+@description('Tag of the leasebook (app) image. Used by BOTH the container app and the capabilities job, deliberately: the capability registry is source code, so a job built from a different commit knows a different set of capabilities than the app it is being used to control. It names an ACR tag only, so re-applying after a promotion would replace the promoted image.')
 param appImageTag string = 'latest'
 
 @description('Full Key Vault secret URI holding the leasebook_migrator connection string, e.g. https://lb-prod-kv.vault.azure.net/secrets/connectionstrings-migrations. Empty until the operator has bootstrapped the Postgres roles and stored the secret — see infra/db/azure-bootstrap.md.')
@@ -399,8 +399,8 @@ resource migratorJob 'Microsoft.App/jobs@2024-03-01' = {
       ]
     }
   }
-  // Same ordering argument as the capabilities job below, and it bites hardest here: deploy-prod
-  // starts this job immediately after the deployment returns, so it is the tightest race in the
+  // Same ordering argument as the capabilities job below, and it bites hardest here: a
+  // promotion can start this job soon after a deployment returns, so it is the tightest race in the
   // template. A job execution that cannot pull or cannot resolve its secret FAILS — unlike a container
   // app revision, whose image pull the platform retries until it goes healthy.
   dependsOn: [

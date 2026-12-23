@@ -3,6 +3,9 @@
 - **Status:** Accepted
 - **Date:** 2026-08-02
 - **Deciders:** Engineering
+- **Amended by:** [ADR-061](ADR-061-private-staging-images.md) (2026-12-23): production promotes a
+  pair CI built together, by digest, so the workflow no longer builds the migrator or matches the
+  images by tag. The migration still runs as a job in the network, polled to a terminal state.
 
 ## Context
 

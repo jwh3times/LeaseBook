@@ -1,187 +1,149 @@
 name: Deploy (prod)
 
-# Manual, gated on the 'prod' environment's required reviewers. Promotes an already-built image
-# (by digest/tag) and runs migrations before swapping the revision. Enablement is deferred until the
-# operator configures prod OIDC + approvals (see Status Ledger).
+# Promotes a published pair. It never builds, retags or substitutes an image. `prepare` rehearses the
+# exact promotion on a disposable network and presents the evidence. It holds no Azure identity and
+# needs no approval. `deploy` waits for the 'prod' environment's reviewer on every release, urgent and
+# self-authored ones included, and stays off until PROD_DEPLOYMENT_ENABLED is set (infra/README.md).
 on:
   workflow_dispatch:
     inputs:
-      image_tag:
-        description: Image tag (git SHA) already pushed to ACR by deploy-dev
+      candidate_pair:
+        description: Release record to promote (ghcr.io/jwh3times/leasebook-releases@sha256:...)
         required: true
+        type: string
+      current_pair:
+        description: Release record production serves now, by digest
+        required: true
+        type: string
 
-permissions:
-  id-token: write
-  contents: read
+permissions: {}
+
+# One promotion at a time, including one waiting for approval.
+concurrency:
+  group: prod-release
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    if: github.repository == 'jwh3times/LeaseBook' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_DEPLOYMENT_ENABLED == 'true'
+  prepare:
+    name: Rehearse and present the release
+    if: github.repository == 'jwh3times/LeaseBook' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Deliberately generous, and NOT to be tightened toward the other jobs' numbers. The migration
-    # step below polls its Container Apps job execution on a 2100s (35 min) deadline, set just above
-    # the job's own 1800s replicaTimeout so a platform timeout is reported as a migration failure
-    # rather than as a poll timeout. A job timeout at or under that would kill the runner mid-poll
-    # and destroy exactly that distinction — on the one workflow where "a migration may be in
-    # flight" is the thing you most need to know. 60 leaves the 35 min poll intact with room for the
-    # image build, the revision update, and the smoke check. Environment approval wait is not
-    # charged against it.
-    timeout-minutes: 60
-    environment: prod # required reviewers gate this deployment
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    outputs:
+      release: ${{ steps.candidate.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the brief compares both releases' commits and migrations.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Admit only pairs that passed CI and the staging rehearsal
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_PAIR: ${{ inputs.candidate_pair }}
+          CURRENT_PAIR: ${{ inputs.current_pair }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          node scripts/release-candidate.mjs
+      - name: Rehearse the promotion on an isolated network
+        shell: bash
+        env:
+          RUNTIME_IMAGE: ${{ fromJSON(steps.candidate.outputs.release).candidate.runtime }}
+          MIGRATOR_IMAGE: ${{ fromJSON(steps.candidate.outputs.release).candidate.migrator }}
+          CURRENT_RUNTIME_IMAGE: ${{ fromJSON(steps.candidate.outputs.release).current.runtime }}
+          CURRENT_MIGRATOR_IMAGE: ${{ fromJSON(steps.candidate.outputs.release).current.migrator }}
+        run: |
+          docker pull --quiet postgres:18
+          docker pull --quiet "$(awk '/^FROM node:/ {print $2}' Dockerfile)"
+          node scripts/production-rehearsal.mjs | tee "$RUNNER_TEMP/rehearsal.json"
+      - name: Present the release for approval
+        env:
+          RELEASE: ${{ steps.candidate.outputs.release }}
+        run: node scripts/release-brief.mjs "$RUNNER_TEMP/rehearsal.json" >> "$GITHUB_STEP_SUMMARY"
 
+  deploy:
+    if: github.repository == 'jwh3times/LeaseBook' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_DEPLOYMENT_ENABLED == 'true'
+    needs: prepare
+    name: Migrate, update and verify production
+    runs-on: ubuntu-latest
+    # Two job executions can each poll for 35 minutes, just above the jobs' own 30-minute limit, so a
+    # platform timeout is reported as a failed execution. A shorter limit here would kill the runner
+    # while a migration may be in flight. The approval wait is not charged against it.
+    timeout-minutes: 90
+    environment: prod # required reviewers gate this deployment
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      id-token: write
+    env:
+      PROD_RELEASE_CLIENT_ID: ${{ vars.PROD_RELEASE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the script checks that this release contains the last one to migrate.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Verify production identity, protections and approval for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROD_DEPLOYMENT_ENABLED: ${{ vars.PROD_DEPLOYMENT_ENABLED }}
+          DEMO_RELEASE_CLIENT_ID: ${{ vars.DEMO_RELEASE_CLIENT_ID }}
+          RELEASE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          reviews=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals")
+          environment=$(gh api "repos/$GITHUB_REPOSITORY/environments/prod")
+          jq -n --argjson reviews "$reviews" --argjson environment "$environment" \
+            '{reviews: $reviews, environment: $environment}' |
+            node scripts/release-target.mjs prod
+      - name: Recheck the approved pair and private packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_PAIR: ${{ inputs.candidate_pair }}
+          CURRENT_PAIR: ${{ inputs.current_pair }}
+          APPROVED: ${{ needs.prepare.outputs.release }}
+        run: |
+          set -euo pipefail
+          source scripts/staging-packages.sh
+          for package in "${packages[@]}" leasebook-releases; do
+            require_private "$package"
+          done
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          node scripts/release-candidate.mjs
       - name: Azure login (OIDC)
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      # Prod's Postgres is VNet-injected and has no public endpoint at all, so migrations cannot run
-      # from a GitHub-hosted runner — there is nothing for it to connect to (ADR-027). They run
-      # instead as a Container Apps Job inside the same environment, on the same VNet as the DB.
-      #
-      # The migrator image is built and pushed here rather than promoted from deploy-dev: dev
-      # currently pushes only the app image. Both are tagged with the same SHA so the schema that
-      # gets applied and the app that runs it are provably the same commit.
-      - name: Build and push the migrator image
-        run: |
-          az acr login --name "$ACR_NAME"
-          IMAGE="$ACR_NAME.azurecr.io/leasebook-migrator:${{ inputs.image_tag }}"
-          docker build --target migrator -t "$IMAGE" .
-          docker push "$IMAGE"
+      # The database has no public endpoint (ADR-027), so migration and the invariant sweep run as
+      # jobs inside its network. The app changes only after that exact migration succeeds, and the
+      # job passes only after read-only verification does.
+      - name: Promote the approved pair and verify it
+        shell: bash
+        # The names and results it prints are the evidence to record for this release.
+        run: bash scripts/deploy-prod.sh | tee -a "$GITHUB_STEP_SUMMARY"
         env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
-
-      # The job reads ConnectionStrings__Migrations as a Key Vault reference resolved by its own
-      # managed identity, so the migrator credential never enters the workflow environment. Its
-      # image entrypoint checks for certificate-verifying TLS before it launches efbundle.
-      #
-      # `az containerapp job start` returns when the START succeeds, NOT when the migration
-      # finishes, so the exit code of that command says nothing about whether the schema applied.
-      # Polling to a terminal state is what makes this step meaningful; without it a failed
-      # migration would look like a successful deploy and the app revision would roll on top of a
-      # half-migrated schema.
-      - name: Run migrations as a Container Apps Job
-        run: |
-          set -euo pipefail
-          IMAGE="$ACR_NAME.azurecr.io/leasebook-migrator:${{ inputs.image_tag }}"
-
-          # Every container field is passed, not just --image, and that is load-bearing.
-          # `az containerapp job start` does NOT merge with the job's template: passing ANY container
-          # flag makes it build a fresh single-container execution template out of exactly the flags
-          # given and POST that. So `--image` alone produced an execution container that
-          #   * was named after the JOB (`lb-prod-migrate`), not after the template container
-          #     (`migrate`) — the CLI defaults the name to the job when --container-name is omitted;
-          #   * carried NO env at all, so no ConnectionStrings__Migrations, so every prod migration
-          #     would have started with no connection string;
-          #   * carried no resources block.
-          # The container name also has to be right for the log dump on the failure path below to
-          # find anything: `job logs show --container` matches the EXECUTION's container name.
-          # Snapshot the executions that already exist. The fallback below selects by DIFFERENCE
-          # against this list, never by "most recent" — see the failure it prevents, below.
-          az containerapp job execution list \
-            --name "$JOB_NAME" --resource-group "$RESOURCE_GROUP" \
-            --query '[].name' -o tsv > /tmp/executions-before.txt
-
-          # The start's EXIT STATUS is captured separately from the name it prints, and a failure is
-          # fatal here. Previously `|| true` swallowed it, and the fallback then picked the most
-          # recently started execution — which on every deploy after the first is a *previous*,
-          # already-Succeeded one. The step would report "Migrations applied.", exit 0 with no
-          # migration having run, and the next step would roll the app revision onto an unmigrated
-          # schema. That is precisely the outcome this whole job exists to make impossible, and the
-          # start now has more ways to fail than it used to (bad cpu/memory pair, unresolvable secret
-          # ref, container-name mismatch), so the swallow had to go.
-          set +e
-          EXECUTION=$(az containerapp job start \
-            --name "$JOB_NAME" --resource-group "$RESOURCE_GROUP" \
-            --container-name migrate \
-            --image "$IMAGE" \
-            --env-vars "ConnectionStrings__Migrations=secretref:connectionstrings-migrations" \
-              "LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS=true" \
-            --cpu 0.5 --memory 1.0Gi \
-            --query 'name' -o tsv 2>/tmp/job-start.err)
-          START_RC=$?
-          set -e
-
-          if [ "$START_RC" -ne 0 ]; then
-            cat /tmp/job-start.err >&2 || true
-            # Deliberately does NOT claim "no migration ran". az can fail after the POST succeeded —
-            # a network drop or a timeout reading the response — so an execution may be in flight.
-            # Same caution as the guard below: the safe next step is to look, not to re-run.
-            echo "::error::Could not start the migration job (az exited $START_RC); the app revision was NOT updated. An execution may still have been created — check \`az containerapp job execution list\` before re-running."
-            exit 1
-          fi
-
-          # A successful start that did not populate the name field is still tolerated — but only by
-          # finding an execution that did not exist a moment ago, so a stale one can never be adopted.
-          if [ -z "${EXECUTION:-}" ] || [ "$EXECUTION" = "None" ]; then
-            az containerapp job execution list \
-              --name "$JOB_NAME" --resource-group "$RESOURCE_GROUP" \
-              --query '[].name' -o tsv > /tmp/executions-after.txt
-            # `head -n 1` takes az's list order, which is not documented as time-ordered. Two new
-            # executions can only appear if something else started this job concurrently, which for a
-            # manual-trigger migrator job means a second deploy is in flight — a situation no
-            # tie-break here would make safe. Polling either one to a terminal state is still the
-            # right move; the deploy is the thing that needs serializing, not this selection.
-            EXECUTION=$(grep -Fxv -f /tmp/executions-before.txt /tmp/executions-after.txt | head -n 1 || true)
-          fi
-
-          if [ -z "${EXECUTION:-}" ] || [ "$EXECUTION" = "None" ]; then
-            echo "::error::The migration job reported a successful start but no new execution appeared. Do not re-run blindly — inspect the job's executions first; a migration may be in flight."
-            exit 1
-          fi
-          echo "Migration execution: $EXECUTION"
-
-          # replicaTimeout on the job is 1800s; poll a little longer so a job the platform itself
-          # timed out is reported by us as a failure rather than as a poll timeout.
-          deadline=$(( SECONDS + 2100 ))
-          while [ $SECONDS -lt $deadline ]; do
-            STATUS=$(az containerapp job execution show \
-              --name "$JOB_NAME" --resource-group "$RESOURCE_GROUP" \
-              --job-execution-name "$EXECUTION" \
-              --query 'properties.status' -o tsv)
-            echo "  status=$STATUS"
-            case "$STATUS" in
-              Succeeded) echo "Migrations applied."; exit 0 ;;
-              Failed|Degraded|Cancelled)
-                echo "::error::Migration execution $EXECUTION ended as $STATUS — the app revision was NOT updated."
-                # `job logs show` takes --execution (NOT --job-execution-name, which belongs to
-                # `job execution show` above) and REQUIRES --container. Both were wrong here, and the
-                # `|| true` hid it: the one command whose whole job is to explain a failed migration
-                # was itself failing on argument parsing, leaving an operator with the ::error:: line
-                # and nothing else. `|| true` is kept — a missing log must not mask the real failure —
-                # but it is now covering only a genuinely absent log.
-                #
-                # `--container migrate` is correct only because the start above passes
-                # `--container-name migrate`. Drop that flag and the execution's container is named
-                # after the job, and this returns nothing again.
-                az containerapp job logs show \
-                  --name "$JOB_NAME" --resource-group "$RESOURCE_GROUP" \
-                  --execution "$EXECUTION" --container migrate --tail 200 || true
-                exit 1 ;;
-            esac
-            sleep 15
-          done
-
-          echo "::error::Timed out waiting for migration execution $EXECUTION. Do not re-run blindly — a partially applied migration must be inspected first."
-          exit 1
-        env:
-          JOB_NAME: ${{ vars.MIGRATOR_JOB_NAME }}
           RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
-          ACR_NAME: ${{ vars.ACR_NAME }}
-          # `containerapp job logs` lives in the preview `containerapp` CLI extension, unlike
-          # `job start` / `job execution` which are core. A runner is non-interactive, so leave no
-          # room for a prompt on the failure path.
-          AZURE_EXTENSION_USE_DYNAMIC_INSTALL: yes_without_prompt
-
-      - name: Update Container App revision
-        run: |
-          az containerapp update \
-            --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
-            --image "$ACR_NAME.azurecr.io/leasebook:${{ inputs.image_tag }}"
-        env:
-          APP_NAME: ${{ vars.APP_NAME }}
-          RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
-          ACR_NAME: ${{ vars.ACR_NAME }}
+          APP_NAME: lb-prod-app
+          MIGRATOR_JOB_NAME: lb-prod-migrate
+          VERIFIER_JOB_NAME: lb-prod-verify
+          RUNTIME_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).candidate.runtime }}
+          MIGRATOR_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).candidate.migrator }}
+          CURRENT_RUNTIME_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).current.runtime }}
+          RELEASE_COMMIT: ${{ fromJSON(needs.prepare.outputs.release).candidate.commit }}

@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-23
 
 What reviewing a Dependabot pull request takes here, read by the `dependabot` skill in a session
 and in the scheduled review. These facts apply to this repository only. How a dependency PR merges
@@ -73,7 +73,8 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
 
 - The `postgres:18` pins. Dependabot's `docker-compose` update moves only `docker-compose.yml`, and
   a major leaves the rest behind: the service containers in `ci.yml` (four jobs), `coverage.yml` and
-  `update-visual-baselines.yml`; `PostgresFixture.cs` in `tests/LeaseBook.Tests.Common/`
+  `update-visual-baselines.yml`; the release rehearsals (`scripts/staging-docker.mjs`,
+  `scripts/production-docker.mjs` and the pull in `deploy-prod.yml`); `PostgresFixture.cs` in `tests/LeaseBook.Tests.Common/`
   (Testcontainers); `infra/db/Dockerfile` (`postgres:18-bookworm`, digest-pinned, which no
   Dependabot entry scans); and `version` in `infra/modules/database.bicep`. The `postgres` ignore
   rule in `.github/dependabot.yml` comes out with them (#839). The compose data volume is mounted at

@@ -7,7 +7,9 @@ namespace LeaseBook.Tests.Architecture;
 /// <summary>
 /// Pins the two hand-written Container Apps Job invocations against the Bicep that declares the jobs
 /// (ADR-027, ADR-028): <c>infra/jobs/capabilities-exec.yaml</c> and the migrator start in
-/// <c>.github/workflows/deploy-prod.yml</c>.
+/// <c>scripts/release-app.sh</c>, which the production and demo releases share. A third, the
+/// verification job started by <c>scripts/deploy-prod.sh</c>, is not pinned because the Bicep does not
+/// declare that job yet. Pin it here in the change that adds it.
 /// <para>
 /// <b>Why a test and not a comment.</b> <c>az containerapp job start</c> does not merge with a job's
 /// deployed template — it sends the execution template it is given — so every field an invocation
@@ -38,7 +40,7 @@ public sealed class CapabilitiesJobTemplateTests
 
     private const string ExecTemplatePath = "infra/jobs/capabilities-exec.yaml";
     private const string BicepPath = "infra/modules/containerapp.bicep";
-    private const string DeployProdPath = ".github/workflows/deploy-prod.yml";
+    private const string MigrationScriptPath = "scripts/release-app.sh";
     private const string DockerfilePath = "Dockerfile";
     private const string MigratorEntrypointPath = "infra/migrator/entrypoint.sh";
 
@@ -239,35 +241,34 @@ public sealed class CapabilitiesJobTemplateTests
     }
 
     /// <summary>
-    /// <c>deploy-prod.yml</c> starts the migrator job with the flag form (it needs no dash-prefixed
-    /// arguments), which means it must name the container, the secret-backed variable and the log
-    /// container itself. Every one of those is a literal that has to agree with the Bicep, and the
-    /// consequence of disagreement is severe and silent: an execution with no connection string, and
-    /// a log dump that returns nothing because it is asking for the wrong container.
+    /// The release script starts the migrator job with the flag form (it needs no dash-prefixed
+    /// arguments), which means it must name the container and the secret-backed variable itself. Each
+    /// is a literal that has to agree with the Bicep, and the consequence of disagreement is severe
+    /// and silent: an execution with no connection string. The script prints no execution log, because
+    /// its output is public and a failed migration can quote customer data.
     /// </summary>
     [Fact]
-    public void The_prod_migration_workflow_matches_the_migrator_job_the_bicep_declares()
+    public void The_release_migration_matches_the_migrator_job_the_bicep_declares()
     {
         var bicep = ReadRepoFile(BicepPath);
-        var workflow = ReadRepoFile(DeployProdPath);
+        var script = ReadRepoFile(MigrationScriptPath);
 
         bicep.ShouldContain($"name: '{MigratorContainer}'", Case.Sensitive);
         bicep.ShouldContain($"name: '{MigratorSecret}'", Case.Sensitive);
         bicep.ShouldContain($"name: '{MigratorConnectionEnv}'", Case.Sensitive);
 
-        workflow.ShouldContain(
+        script.ShouldContain(
             $"--container-name {MigratorContainer}",
             Case.Sensitive,
             "without it the CLI names the execution's container after the JOB, and the execution " +
             "carries none of the template's configuration");
 
-        workflow.ShouldContain(
-            $"--container {MigratorContainer}",
+        script.ShouldNotContain(
+            "job logs",
             Case.Sensitive,
-            "`job logs show --container` matches the EXECUTION's container name, so the failure-path " +
-            "log dump returns nothing when these disagree");
+            "a release log is public, and a failed migration's output can quote customer data");
 
-        workflow.ShouldContain(
+        script.ShouldContain(
             $"{MigratorConnectionEnv}=secretref:{MigratorSecret}",
             Case.Sensitive,
             "a per-execution override replaces the container's env, so the migrator connection " +
@@ -280,7 +281,7 @@ public sealed class CapabilitiesJobTemplateTests
             .ShouldBeTrue(
                 $"{BicepPath} must arm the migrator image's TLS preflight in the deployed job");
 
-        workflow.ShouldContain(
+        script.ShouldContain(
             $"{MigratorTlsGuardEnv}=true",
             Case.Sensitive,
             "a per-execution override replaces the container's env, so the production TLS " +

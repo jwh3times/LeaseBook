@@ -37,7 +37,10 @@
       "job": "lb-customer-staging-job",
       "runtime": "lb-customer-staging-runtime",
       "migrator": "lb-customer-staging-migrator",
-      "release": "lb-customer-staging-release"
+      "release": "lb-customer-staging-release",
+      "opsSecret": "lb-customer-staging-opsSecret",
+      "verification": "lb-customer-staging-verification",
+      "verifier": "lb-customer-staging-verifier"
     },
     "grants": {
       "runtime": [
@@ -59,7 +62,12 @@
         "read-update:app",
         "read-revisions:app",
         "read-start:job",
-        "read-executions:job"
+        "read-executions:job",
+        "read-start:verification",
+        "read-executions:verification"
+      ],
+      "verifier": [
+        "read:opsSecret"
       ]
     }
   },
@@ -101,7 +109,10 @@
       "job": "lb-prod-job",
       "runtime": "lb-prod-runtime",
       "migrator": "lb-prod-migrator",
-      "release": "lb-prod-release"
+      "release": "lb-prod-release",
+      "opsSecret": "lb-prod-opsSecret",
+      "verification": "lb-prod-verification",
+      "verifier": "lb-prod-verifier"
     },
     "grants": {
       "runtime": [
@@ -123,7 +134,12 @@
         "read-update:app",
         "read-revisions:app",
         "read-start:job",
-        "read-executions:job"
+        "read-executions:job",
+        "read-start:verification",
+        "read-executions:verification"
+      ],
+      "verifier": [
+        "read:opsSecret"
       ]
     }
   }
