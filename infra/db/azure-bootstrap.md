@@ -10,9 +10,10 @@ a grant, revoke or default privilege in `bootstrap.sql` has no counterpart here.
 
 ## Prerequisites and boundaries
 
-This procedure is authored and locally tested, **not deployment-validated**. LeaseBook is not
-publicly deployed; execution is deferred to public distribution under the consolidated deployment
-handoff. Only an authorized operator executes it. Required access: deploy Bicep, push to ACR, populate the dedicated credential
+This procedure is authored and locally tested, **not deployment-validated**. The synthetic staff
+demo is public at `https://demo.leasebook.io` (ADR-060), while PostgreSQL Flexible Server for
+production and customer hosting is not publicly deployed; execution is deferred to public
+distribution under the consolidated deployment handoff. Only an authorized operator executes it. Required access: deploy Bicep, push to ACR, populate the dedicated credential
 vault, start/read Container Apps Jobs and inspect confidential deployment logs. Restrict job
 update/start and identity assignment to trusted database operators: execution overrides can select
 arbitrary images, so script guards prevent accidents and do not replace RBAC.

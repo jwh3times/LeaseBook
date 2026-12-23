@@ -182,6 +182,18 @@ dataset provisioned separately. The dev and prod ACR workflows are independent.
 The demo workflow does not create resources, configure GitHub environments, seed the database or
 change ingress. The provisioning and secure seeding procedures must be reviewed before operator use.
 
+To release to an already public demo (`scripts/deploy-demo.sh` refuses unrestricted external ingress):
+
+1. Restrict `lb-demo-app` ingress with an IP security restriction allowing only the operator IP
+   (never `0.0.0.0/0` or `::/0`).
+2. Set `DEMO_DEPLOYMENT_ENABLED=true` on the repository variables and dispatch **Release to demo**
+   from `main` with `deploy` checked and the numeric CI run ID.
+3. Approve the `demo` environment run after reviewing the summary digests, source revision and
+   database certificates.
+4. Set `DEMO_DEPLOYMENT_ENABLED` back to `false` (or remove it) once the run finishes.
+5. Verify the ready revision reports the reviewed runtime digest and passes smoke checks.
+6. Remove the temporary operator IP restriction to restore public demo access.
+
 ### Restricted demo infrastructure
 
 All three entry points target a dedicated resource group in East US 2. Compile and check their

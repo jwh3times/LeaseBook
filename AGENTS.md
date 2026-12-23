@@ -10,8 +10,9 @@ details but defer to this file for rules, commands, invariants and documentation
   as work completes; scope changes are new or edited issues. A gate-labelled issue blocks the work
   depending on it until it closes.
 - Operator-gated work (Azure OIDC, ACR, the deploy workflows, live Key Vault and managed identity,
-  the first PITR drill, deployment telemetry, ADR-041 first-apply) is deferred, not ordinary
-  engineering work.
+  the first PITR drill, deployment telemetry, ADR-041 first-apply) remains operator-gated: the
+  public synthetic demo (ADR-060) uses OIDC, `deploy-demo.yml`, Key Vault and managed identity,
+  while dev, prod and customer hosting are deferred.
 - Payments run in development fixtures only, with no live provider: read
   `docs/runbooks/payment-simulation.md` before running or resetting one.
 - `private/` is a gitignored confidential checkout whose locator stays out of this repository; if it

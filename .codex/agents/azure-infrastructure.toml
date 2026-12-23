@@ -28,8 +28,10 @@ Report missing publication access explicitly and keep live verification pending 
 
 Deployment consolidation overrides separate per-action handoffs: use the single private
 public-distribution issue and wiki page named in `docs/agents/human-follow-up.md`. Append authoring
-and operator requirements there. LeaseBook is not publicly deployed; these steps are deferred until the
-maintainer elects public distribution and complete on its deployment acceptance.
+and operator requirements there. While the synthetic staff demo is public at
+`https://demo.leasebook.io` (ADR-060), production and customer hosting are not publicly deployed;
+these production steps are deferred until the maintainer elects public distribution and complete on
+its deployment acceptance.
 
 ---
 

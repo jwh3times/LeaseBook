@@ -3,11 +3,13 @@
 - **Audience:** Deployment operators and maintainers
 - **Status:** Draft runbook; blocked on the first live restore drill
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-10-02
+- **Last reviewed:** 2026-12-23
 
-Skeleton procedure for a future deployment. LeaseBook is not publicly deployed; the first restore
-drill is deferred to public distribution under the consolidated deployment handoff. Record real
-timings and screenshots after that drill.
+Skeleton procedure for a future PostgreSQL Flexible Server deployment. The synthetic staff demo is
+public at `https://demo.leasebook.io` (ADR-060), while PostgreSQL Flexible Server for production
+and customer hosting is not publicly deployed; the first restore drill is deferred to public
+distribution under the consolidated deployment handoff. Record real timings and screenshots after
+that drill.
 
 ## When to use
 

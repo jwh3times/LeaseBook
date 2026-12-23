@@ -3,7 +3,7 @@
 - **Audience:** Evaluators, contributors, and maintainers
 - **Status:** Living public direction
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-11-14
+- **Last reviewed:** 2026-12-23
 
 LeaseBook is pre-release software. This page communicates shipped capabilities and broad product
 direction; it is not an implementation plan or a commitment to specific dates. Detailed sequencing,
@@ -61,8 +61,10 @@ Hardening and beta readiness are in progress. Shipped so far:
   held fees, an owner's contribution into trust, and a vendor payment from an owner's funds against
   a property, so each of those bank lines has an entry to match. A vendor directory, work orders and
   invoice approval remain maintenance-phase work.
-- **Authored Azure infrastructure.** Environment templates and deployment workflows exist; enabling
-  them requires operator-held cloud access.
+- **Authored Azure infrastructure.** Environment templates and deployment workflows exist. The
+  **Release to demo** workflow deploys the public synthetic staff demo at
+  `https://demo.leasebook.io` (ADR-060) under operator approval; enabling the dev and prod workflows
+  for customer hosting requires operator-held cloud access.
 
 Phase 2 now includes tenant own-ledger access and a read-only owner portal, both with per-request
 identity checks, database row-level boundaries for each portal persona, account security and
@@ -87,8 +89,10 @@ Before beta, the project is focused on:
 - Completing compliance review and documented data-handling procedures.
 - Closing remaining workflow gaps found during beta-readiness testing.
 
-LeaseBook is not publicly deployed. Deployment, backup, restore, live telemetry, and alerting work
-is consolidated and deferred until the maintainer elects to prepare the app for public distribution.
+The synthetic staff demo is public at `https://demo.leasebook.io` (ADR-060). Production and
+customer hosting are not publicly deployed. Production deployment, backup, restore, live telemetry,
+and alerting work is consolidated and deferred until the maintainer elects to prepare the app for
+public distribution.
 
 Work is considered ready only when the accounting invariants, organization-isolation guarantees, documented
 interaction budgets, and relevant automated gates remain green.

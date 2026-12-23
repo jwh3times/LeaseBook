@@ -116,9 +116,11 @@ Neither review found a high- or critical-severity issue. The classes of issue fo
   implementation.
 
 Findings were tracked privately and fixed on `main`. A small number of low-severity, design-level
-items were assessed and accepted as residual risk; they remain tracked privately. LeaseBook is not
-yet publicly deployed, so controls that only a live deployment can prove, such as ingress and
-network configuration, are not claimed here and will be verified at deployment.
+items were assessed and accepted as residual risk; they remain tracked privately. A synthetic staff
+demo is public at `https://demo.leasebook.io` (ADR-060), while production and customer hosting are
+not yet publicly deployed, so production controls that only a live deployment can prove, such as
+production ingress and network configuration, are not claimed here and will be verified at
+production deployment.
 
 ## Safe harbor
 

@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-23
 
 What reviewing a Dependabot pull request takes here, read by the `dependabot` skill in a session
 and in the scheduled review. These facts apply to this repository only. How a dependency PR merges
@@ -22,8 +22,10 @@ is in [`merging.md`](merging.md#dependency-pull-requests).
   `mcr.microsoft.com/dotnet/aspnet:10.0` and `aspnet:10.0-noble-chiseled`, each pinned by digest.
   `docker-compose.yml` runs `postgres:18` and `dpage/pgadmin4`.
 - Production is Azure Database for PostgreSQL Flexible Server, `version: '18'` in
-  `infra/modules/database.bicep`. Nothing is deployed: `deploy-dev.yml` runs only once
-  `vars.ACR_NAME` is set, and enabling the deploys is operator-gated work (`AGENTS.md`).
+  `infra/modules/database.bicep`. The synthetic staff demo is public at `https://demo.leasebook.io`
+  (ADR-060) via `deploy-demo.yml`, while dev, prod and customer hosting are not deployed:
+  `deploy-dev.yml` runs only once `vars.ACR_NAME` is set, and enabling the deploys is
+  operator-gated work (`AGENTS.md`).
 - Workflows: `.github/workflows/` holds `ci.yml`, `coverage.yml`, `mutation.yml`, `docs-links.yml`,
   `changelog.yml`, `version.yml`, `codegen-unblock-watch.yml`, `update-visual-baselines.yml`,
   `deploy-dev.yml`, `deploy-prod.yml` and `deploy-demo.yml`.
@@ -112,7 +114,9 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
   [`merging.md`](merging.md#dependency-pull-requests).
 - `web/codegen/` stays on TypeScript 5 on purpose, and its TypeScript major is ignored (ADR-030);
   the SPA's own `typescript` is `~7.0`.
-- No bump reaches a deployed environment: nothing is deployed yet (`Stack`).
+- A merged bump reaches the public synthetic demo at the next manual **Release to demo** run
+  (`deploy-demo.yml`). No bump reaches dev, prod or customer hosting: those environments are not
+  deployed yet (`Stack`).
 
 ## Playbook
 
