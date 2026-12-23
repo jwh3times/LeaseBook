@@ -10,6 +10,7 @@ import {
   classifyGh,
   classifyGit,
   decide,
+  defaultContext,
   emptySettings,
   evaluate,
   parseGuardSettings,
@@ -26,8 +27,9 @@ import {
 const guardPath = path.join(import.meta.dirname ?? path.resolve("scripts"), "guard.mjs");
 
 // Every side effect the guard has, faked: files and folders by path, and git answers by
-// subcommand (`status` gives porcelain output, `rev-parse` the branch; missing means git failed).
-function fakeCtx({ platform = "linux", root = "/repo", files = {}, dirs = [], git = {} } = {}) {
+// subcommand (`status` gives porcelain output, `rev-parse` the branch; missing means git failed), or
+// by directory first where a test has several repositories (`gitIn`).
+function fakeCtx({ platform = "linux", root = "/repo", files = {}, dirs = [], git = {}, gitIn = {} } = {}) {
   const key = (p) => (platform === "win32" ? p.toLowerCase() : p);
   const fileMap = new Map(Object.entries(files).map(([p, content]) => [key(p), content]));
   const dirSet = new Set(dirs.map(key));
@@ -42,14 +44,15 @@ function fakeCtx({ platform = "linux", root = "/repo", files = {}, dirs = [], gi
     readFile: (p) => fileMap.get(key(p)) ?? null,
     git: (dir, args) => {
       calls.push(`${dir}: git ${args.join(" ")}`);
-      return git[args[0]] ?? null;
+      return (gitIn[dir] ?? git)[args[0]] ?? null;
     },
   };
 }
 
 const repo = (extra = {}) => ({ dirs: ["/repo/.git", ...(extra.dirs ?? [])], ...extra, files: { "/repo/scripts/sync-agents.mjs": "", ...extra.files } });
 const CLEAN = { status: "", "rev-parse": "feat/x\n" };
-const DIRTY = { status: " M src/a.js\n?? notes.txt\n", "rev-parse": "feat/x\n" };
+const ORIGIN = "origin\thttps://github.com/me/project.git (fetch)\norigin\thttps://github.com/me/project.git (push)\n";
+const DIRTY = { status: " M src/a.js\n?? notes.txt\n", "rev-parse": "feat/x\n", remote: ORIGIN };
 
 function bash(command, options = {}) {
   const ctx = fakeCtx(repo(options));
@@ -167,11 +170,178 @@ test("push: force denies, main and deletes ask, a feature branch passes", () => 
     ["git push --no-force-with-lease origin feat/x", "feat/x", []],
   ];
   for (const [command, branch, expected] of cases) {
-    const found = classifyGit(command.split(" ").slice(1), { dir: "/repo", branch: () => branch });
+    const found = classifyGit(command.split(" ").slice(1), { dir: "/repo", branch: () => branch, destination: () => "project" });
     assert.deepEqual(found.map((f) => f.rule), expected, command);
   }
   const unknown = classifyGit(["push"], { dir: null, branch: () => null });
   assert.deepEqual(unknown.map((f) => [f.level, f.rule]), [["ask", "A5"]]);
+});
+
+// `git remote -v` for remotes given as `{ name: address }`, or `{ name: [fetch, push] }`.
+const remotes = (addresses) =>
+  Object.entries(addresses)
+    .map(([name, urls]) => [name, ...[urls, urls].flat()])
+    .map(([name, fetch, push]) => `${name}\t${fetch} (fetch)\n${name}\t${push} (push)\n`)
+    .join("");
+
+const PROJECT = "https://github.com/me/project.git";
+const CONFIG = "core.repositoryformatversion 0\n";
+// The project the guard sits in, and beside it a wiki, a companion, another clone and a stranger.
+const REPOSITORIES = {
+  "/repo": { "rev-parse": "main\n", config: CONFIG, remote: remotes({ origin: PROJECT, wiki: "https://github.com/me/project.wiki.git" }) },
+  "/wiki": { "rev-parse": "master\n", config: CONFIG, remote: remotes({ origin: "https://github.com/me/project.wiki.git" }) },
+  "/repo/private": { "rev-parse": "main\n", config: CONFIG, remote: remotes({ origin: "git@github.com:me/project-notes.git" }) },
+  "/clone": { "rev-parse": "main\n", config: CONFIG, remote: remotes({ origin: "git@github.com:Me/Project" }) },
+  "/unread": { "rev-parse": "main\n" },
+};
+const pushFrom = (cwd, command, gitIn = REPOSITORIES) => bash(command, { cwd, gitIn });
+
+test("a push to main asks only when it lands on the project the guard sits in", () => {
+  for (const command of ["git push", "git push origin main", "git push origin HEAD", "git push --all", "git push origin HEAD:refs/heads/master"]) {
+    assert.deepEqual(rules(pushFrom("/repo", command)), ["A1"], `project: ${command}`);
+    assert.deepEqual(rules(pushFrom("/clone", command)), ["A1"], `second clone: ${command}`);
+    assert.equal(pushFrom("/wiki", command), null, `wiki: ${command}`);
+    assert.equal(pushFrom("/repo/private", command), null, `companion: ${command}`);
+    assert.deepEqual(rules(pushFrom("/unread", command)), ["A5"], `unreadable: ${command}`);
+  }
+  assert.equal(pushFrom("/repo", "git -C private push origin main"), null);
+  assert.deepEqual(rules(pushFrom("/wiki", "git -C ../repo push origin main")), ["A1"]);
+  assert.equal(pushFrom("/repo", "git push wiki master"), null);
+});
+
+test("a push to main asks when the project's own remote is missing, or fetches and pushes elsewhere", () => {
+  const project = (remote) => ({ ...REPOSITORIES, "/repo": { ...REPOSITORIES["/repo"], remote } });
+  assert.deepEqual(rules(pushFrom("/clone", "git push origin main", project(""))), ["A5"]);
+  // A fork that pushes elsewhere than it fetches from: both are the project's.
+  const split = project(remotes({ origin: [PROJECT, "https://github.com/me/fork.git"] }));
+  assert.deepEqual(rules(pushFrom("/clone", "git push origin main", split)), ["A1"]);
+  assert.deepEqual(rules(pushFrom("/wiki", "git push https://github.com/me/fork.git main", split)), ["A1"]);
+  assert.equal(pushFrom("/wiki", "git push origin main", split), null);
+});
+
+test("the project is the same however its address is written, and a wiki or a namesake is not", () => {
+  // An address shaped like a mailbox must be at `github.com` or a reserved name: a consumer's
+  // contact-data check rejects any other (`docs/consumer-traps.md`).
+  const same = [
+    "https://github.com/me/project",
+    "https://github.com/me/project.git/",
+    "https://token@github.com/ME/Project.git",
+    "http://www.github.com/me/project",
+    "git@github.com:me/project.git",
+    "github.com:/me/project.git",
+    "ssh://git@github.com/me/project.git",
+    "ssh://ssh.github.com:443/me/project.git",
+    "git+ssh://git@github.com:22/me/project",
+  ];
+  const other = [
+    "https://github.com/me/project.wiki.git",
+    "git@github.com:me/project.wiki.git",
+    "https://github.com/me/project-notes",
+    "https://github.com/you/project.git",
+    "https://gitlab.com/me/project.git",
+    "https://github.com/me/project/sub",
+  ];
+  // An SSH alias, a local path and an address no one can compare: any of them could be the project.
+  const unreadable = ["github-work:me/project.git", "../elsewhere", "/srv/git/project.git", ".", "file:///srv/project.git", "C:/dev/project", "nowhere", "https://github.com/project", "https://github.com/me/%70roject", "$REMOTE", "\"$(cat remote.txt)\""];
+  // A second GitHub account's usual alias has a dot, so it reads like a host of its own.
+  unreadable.push("git@github.com-work:me/project.git", "ssh://git@github.com-work/me/project");
+  other.push("git@github.com-work:me/project-notes.git", "git@gitlab.example.com:you/project.git");
+  for (const url of same) assert.deepEqual(rules(pushFrom("/repo", `git push ${url} main`)), ["A1"], url);
+  for (const url of other) assert.equal(pushFrom("/repo", `git push ${url} main`), null, url);
+  for (const url of unreadable) assert.deepEqual(rules(pushFrom("/repo", `git push ${url} main`)), ["A5"], url);
+  // As the remote's own address, not only as a word in the command.
+  for (const url of same) {
+    assert.deepEqual(rules(pushFrom("/clone", "git push", { ...REPOSITORIES, "/clone": { ...REPOSITORIES["/clone"], remote: remotes({ origin: url }) } })), ["A1"], url);
+  }
+});
+
+test("a push without a remote goes where git would send it, and a push address beats a fetch one", () => {
+  // Every repository has the format version, so an answer without it is a git that failed.
+  const at = (config, addresses) => ({
+    ...REPOSITORIES,
+    "/other": { "rev-parse": "main\n", config: `core.repositoryformatversion 0\n${config}`, remote: remotes(addresses) },
+  });
+  const notes = "https://github.com/me/notes.git";
+  const both = { origin: PROJECT, notes };
+  const cases = [
+    ["", both, ["A1"]],
+    ["branch.main.remote notes\n", both, []],
+    ["branch.main.remote origin\nbranch.main.pushremote notes\n", both, []],
+    ["branch.main.remote notes\nremote.pushdefault origin\n", both, ["A1"]],
+    ["branch.main.remote notes\nbranch.main.pushremote origin\n", both, ["A1"]],
+    ["branch.feat/x.remote notes\n", both, ["A1"]],
+    [`branch.main.remote ${PROJECT}\n`, both, ["A1"]],
+    ["", { notes }, []],
+    ["", { upstream: PROJECT }, ["A1"]],
+    ["", { a: notes, b: PROJECT }, ["A5"]],
+    ["", { origin: [PROJECT, notes] }, []],
+    ["", { origin: [notes, PROJECT] }, ["A1"]],
+  ];
+  for (const [config, addresses, expected] of cases) {
+    assert.deepEqual(rules(pushFrom("/other", "git push", at(config, addresses))), expected, JSON.stringify([config, addresses]));
+  }
+  // Every push address of a remote receives the push, so one that is the project's is enough.
+  const twice = { ...REPOSITORIES, "/other": { "rev-parse": "main\n", config: CONFIG, remote: `origin\t${notes} (fetch)\norigin\t${notes} (push)\norigin\t${PROJECT} (push)\n` } };
+  assert.deepEqual(rules(pushFrom("/other", "git push origin main", twice)), ["A1"]);
+  // A config git could not read says nothing about the default remote.
+  const failed = { ...REPOSITORIES, "/other": { "rev-parse": "main\n", remote: remotes({ origin: notes }) } };
+  assert.deepEqual(rules(pushFrom("/other", "git push", failed)), ["A5"]);
+  // `--repo` names the destination when no argument does.
+  assert.equal(pushFrom("/repo", "git push --repo wiki --all"), null);
+  assert.equal(pushFrom("/repo", "git push --repo=wiki --all"), null);
+  assert.deepEqual(rules(pushFrom("/repo", "git push --repo=wiki origin main")), ["A1"]);
+});
+
+test("a destination the same command changes, or a config option could, is unreadable", () => {
+  for (const command of [
+    `git remote set-url origin ${PROJECT} && git push origin main`,
+    "git config remote.origin.url x && git push origin main",
+    "git config branch.main.remote x && git push origin main",
+    "git config --global url.x.insteadOf y && git push origin main",
+    `git remote add up ${PROJECT} && git push origin main`,
+    "git remote rename origin old && git push origin main",
+    "git remote remove origin && git push origin main",
+    "git remote rm origin && git push origin main",
+    "GIT_NAMESPACE=x git push origin main",
+    "GIT_WORK_TREE=/repo git push origin main",
+    "GIT_COMMON_DIR=/repo/.git git push origin main",
+    "GIT_CONFIG_COUNT=1 git push origin main",
+    "git --namespace=x push origin main",
+    `git -c remote.origin.url=${PROJECT} push origin main`,
+    "git -c url.x.insteadOf=y push origin main",
+    "git --config-env=remote.origin.url=ADDRESS push origin main",
+    "GIT_DIR=/repo/.git git push origin main",
+    "git --git-dir=/repo/.git push origin main",
+  ]) {
+    assert.deepEqual(rules(pushFrom("/wiki", command)), ["A5"], command);
+  }
+  for (const command of ["git remote -v && git push origin main", "git config user.name && git push origin main", "git -c user.name=x push origin main"]) {
+    assert.equal(pushFrom("/wiki", command), null, command);
+  }
+  // The project's own address must be readable too, or nothing can be called different.
+  assert.deepEqual(rules(pushFrom("/wiki", "git push", { "/wiki": REPOSITORIES["/wiki"] })), ["A5"]);
+  for (const origin of ["github-work:me/project.git", "git@github.com-work:me/project.git"]) {
+    const alias = { ...REPOSITORIES, "/repo": { ...REPOSITORIES["/repo"], remote: remotes({ origin }) } };
+    assert.deepEqual(rules(pushFrom("/clone", "git push origin main", alias)), ["A5"], origin);
+  }
+  // Without an `origin`, any of its remotes could be the project.
+  const forked = { ...REPOSITORIES, "/repo": { ...REPOSITORIES["/repo"], remote: remotes({ a: "https://github.com/you/fork", b: PROJECT }) } };
+  assert.deepEqual(rules(pushFrom("/clone", "git push origin main", forked)), ["A1"]);
+  // A branch that cannot be read matters only where `main` is the project's.
+  const detached = { ...REPOSITORIES, "/wiki": { ...REPOSITORIES["/wiki"], "rev-parse": null } };
+  assert.equal(pushFrom("/wiki", "git push origin HEAD", detached), null);
+  assert.deepEqual(rules(pushFrom("/clone", "git push origin HEAD", { ...REPOSITORIES, "/clone": { ...REPOSITORIES["/clone"], "rev-parse": null } })), ["A5"]);
+});
+
+test("a force-push and a remote delete are judged as before, whatever the destination", () => {
+  assert.equal(pushFrom("/wiki", "git push --force origin master").decision, "deny");
+  assert.deepEqual(rules(pushFrom("/wiki", "git push --force origin master")), ["D5"]);
+  assert.deepEqual(rules(pushFrom("/wiki", "git push origin --delete master")), ["A2"]);
+  assert.deepEqual(rules(pushFrom("/repo", "git push --mirror")), ["D5"]);
+  // A feature branch passes without asking where it goes.
+  const ctx = fakeCtx(repo({ gitIn: REPOSITORIES }));
+  assert.equal(evaluate({ tool: "Bash", input: { command: "git push -u origin feat/x" }, cwd: "/repo" }, ctx), null);
+  assert.deepEqual(ctx.calls, []);
 });
 
 test("gh pr merge with --admin, --squash, --rebase or --auto is denied", () => {
@@ -235,10 +405,351 @@ test("a git state it cannot read asks (A5), and the dirty check runs where cd an
   assert.deepEqual(ctx.calls, ["/repo/sub/private: git status --porcelain --untracked-files=normal"]);
 });
 
-test("git branch -D asks; -d does not", () => {
-  assert.deepEqual(rules(bash("git branch -D old")), ["A3"]);
-  assert.deepEqual(rules(bash("git branch --delete --force old")), ["A3"]);
-  assert.equal(bash("git branch -d old"), null);
+// --- Branch deletion ------------------------------------------------------------------------------
+
+// Local branches as git reports them: `merged` and `pushed` hold nothing a remote lacks, `one` and
+// `stacked` hold one and three commits no remote has, and `stacked` sits on top of `one`.
+const BRANCHES = {
+  "for-each-ref": ["m0 refs/heads/main", "m0 refs/heads/merged", "m0 refs/heads/$NAME", "p0 refs/heads/pushed", "u1 refs/heads/one", "u3 refs/heads/stacked", ""].join("\n"),
+  "rev-list": ["u3 u2", "u2 u1", "u1 m0", ""].join("\n"),
+};
+
+test("git branch -D passes for a branch whose commits a remote has, and asks for one with commits nowhere else", () => {
+  for (const command of ["git branch -D merged", "git branch -D merged pushed", "git branch --delete --force merged", "git branch -d -f merged", "git branch -D -- merged"]) {
+    assert.equal(bash(command, { git: BRANCHES }), null, command);
+  }
+  const one = bash("git branch -D one", { git: BRANCHES });
+  assert.deepEqual([one.decision, rules(one)], ["ask", ["A3"]]);
+  assert.match(one.reason, /`one` \(1 commit\)/);
+  assert.match(bash("git branch --delete --force stacked", { git: BRANCHES }).reason, /`stacked` \(3 commits\)/);
+});
+
+test("a delete of several branches asks only about the ones that would lose work", () => {
+  const { reason } = bash("git branch -D merged stacked pushed one", { git: BRANCHES });
+  assert.match(reason, /`stacked` \(3 commits\), `one` \(1 commit\)/);
+  assert.doesNotMatch(reason, /merged|pushed/);
+});
+
+test("a branch the guard cannot read or find asks, and so does a git that does not answer", () => {
+  for (const command of ["git branch -D gone", "git branch -D $NAME", "git branch -D merged $(git branch --merged)", "cd $SOMEWHERE && git branch -D merged"]) {
+    assert.deepEqual(rules(bash(command, { git: BRANCHES })), ["A5"], command);
+  }
+  assert.match(bash("git branch -D merged gone", { git: BRANCHES }).reason, /`gone`/);
+  assert.deepEqual(rules(bash("git branch -D merged", { git: {} })), ["A5"]);
+  assert.deepEqual(rules(bash("git branch -D merged", { git: { ...BRANCHES, "rev-list": null } })), ["A5"]);
+  // A readable loss is still named beside a name that could not be read.
+  assert.deepEqual(rules(bash("git branch -D one gone", { git: BRANCHES })), ["A3", "A5"]);
+});
+
+// Git refuses to delete a branch that is checked out, so a commit matters once the command leaves it.
+test("a branch delete asks when the same command could first have put commits on the branch", () => {
+  const adding = ["git commit -am wip", "git merge --no-ff topic", "git pull origin topic", "git cherry-pick abc", "git revert HEAD", "git am p.patch", "git rebase topic", "git reset --hard abc"];
+  for (const add of adding) {
+    for (const leave of ["git switch main", "git checkout main"]) {
+      const command = `git switch merged && ${add} && ${leave} && git branch -D merged`;
+      assert.deepEqual(rules(bash(command, { git: { ...BRANCHES, status: "" } })), ["A5"], command);
+    }
+    // Still on that branch, git itself refuses to delete it.
+    assert.equal(bash(`${add}; git log -1; git branch -D merged`, { git: { ...BRANCHES, status: "" } }), null, add);
+  }
+  assert.deepEqual(rules(bash("git -C ../wt commit -am wip && git worktree remove ../wt && git branch -D merged", { git: BRANCHES })), ["A5"]);
+  // These move a branch that is not checked out.
+  for (const move of ["git update-ref refs/heads/merged abc", "git branch -f merged one", "git branch --force merged one", "git branch -M one merged", "git branch -m one merged", "git branch -C one merged", "git checkout -B merged one", "git switch -C merged one", "git switch --force-create merged one"]) {
+    assert.deepEqual(rules(bash(`${move} && git branch -D merged`, { git: { ...BRANCHES, status: "" } })), ["A5"], move);
+  }
+  // The ordinary cleanup after a merge, and one after a commit in a companion.
+  for (const cleanup of ["git switch main && git fetch --prune && git pull --ff-only", "git checkout main && git merge --ff-only origin/main", "git -C private commit -qm notes", "git switch main && git pull --ff-only && git switch -c next", "git branch -d -f merged"]) {
+    assert.equal(bash(`${cleanup} && git branch -D merged`, { git: BRANCHES }), null, cleanup);
+  }
+});
+
+test("a branch delete asks when git may be reading another repository", () => {
+  for (const command of [
+    "git --git-dir=/other/.git branch -D merged",
+    "GIT_DIR=/other/.git git branch -D merged",
+    "export GIT_DIR=/other/.git; git branch -D merged",
+    "env -C /other git branch -D merged",
+    "env --chdir=/other git branch -D merged",
+    "sudo -D /other git branch -D merged",
+  ]) {
+    assert.deepEqual(rules(bash(command, { git: BRANCHES })), ["A5"], command);
+  }
+});
+
+test("PowerShell: a branch or a push argument in parentheses is a value the guard cannot read", () => {
+  const ps = (command, git = BRANCHES) => rules(bash(command, { git, tool: "PowerShell" }));
+  for (const command of ["git branch -D (git branch --list 't*')", "git branch -D ($b)", 'git branch -D ("one")', "git branch -D merged ($other)", "git branch -D merged $b", "git branch -D @names"]) {
+    assert.deepEqual(ps(command), ["A5"], command);
+  }
+  assert.deepEqual(rules(bash("git branch -D", { git: BRANCHES })), ["A5"]);
+  assert.deepEqual(ps("git branch -D merged"), []);
+  assert.deepEqual(ps("(git branch -D one)"), ["A3"]);
+  assert.deepEqual(ps("if ($x) { git branch -D one }"), ["A3"]);
+  assert.deepEqual(ps("$out = (git push --force origin x)"), ["D5"]);
+  // An unread refspec may be the current branch, so on `main` it asks as a bare push does.
+  const on = (branch) => ({ ...REPOSITORIES["/repo"], "rev-parse": `${branch}\n` });
+  const push = (command, branch, tool = "PowerShell") => rules(bash(command, { gitIn: { "/repo": on(branch) }, tool }));
+  assert.deepEqual(push("git push origin (git branch --show-current)", "main"), ["A1"]);
+  assert.deepEqual(push('git push -u origin "$(git branch --show-current)"', "main", "Bash"), ["A1"]);
+  assert.deepEqual(push('git push -u origin "$(git branch --show-current)"', "feat/x", "Bash"), []);
+});
+
+test("git branch -d passes without a git call, and a forced delete of a remote-tracking ref asks", () => {
+  const ctx = fakeCtx(repo({ git: BRANCHES }));
+  assert.equal(evaluate({ tool: "Bash", input: { command: "git branch -d one" }, cwd: "/repo" }, ctx), null);
+  assert.deepEqual(ctx.calls, []);
+  for (const command of ["git branch -rD origin/merged", "git branch -D --remotes origin/merged"]) {
+    assert.deepEqual(rules(bash(command, { git: BRANCHES })), ["A3"], command);
+  }
+});
+
+test("a delete naming many branches costs the same git calls as one, and stays fast", () => {
+  const names = Array.from({ length: 8000 }, (_, i) => `b${i}`);
+  const git = {
+    "for-each-ref": names.map((name, i) => `c${i} refs/heads/${name}\n`).join(""),
+    "rev-list": names.map((_, i) => `c${i} c${i + 1}\n`).join(""),
+  };
+  const calls = (command) => {
+    const ctx = fakeCtx(repo({ git }));
+    const { value, ms } = timed(() => evaluate({ tool: "Bash", input: { command }, cwd: "/repo" }, ctx));
+    assert.deepEqual(rules(value), ["A3"]);
+    assert.ok(ms < 1000, `${ms.toFixed(0)} ms`);
+    assert.ok(value.reason.length < 1000, "the prompt stays readable");
+    return ctx.calls.length;
+  };
+  assert.equal(calls(`git branch -D ${names.join(" ")}`), calls("git branch -D b0"));
+  assert.equal(calls("git branch -D b0; ".repeat(200)), calls("git branch -D b0"));
+});
+
+// --- Variables -----------------------------------------------------------------------------------
+
+test("a variable set to a plain path earlier in the command is read as if it were written out", () => {
+  // Each pushes main from the wiki, and asks when D is taken for the project instead.
+  const known = [
+    "D=/wiki; git -C $D push",
+    'D="/wiki"\ngit -C "$D" push',
+    "D='/wiki' && cd ${D} && git push",
+    "export D=/wiki; cd $D; git push",
+    "A=/; D=${A}wiki; git -C $D push",
+    'A=/x B=/wiki; D="$B/."; git -C "$D" push',
+    "D=/repo; D=/wiki; git -C $D push",
+    "D=/wiki; (D=/repo); git -C $D push",
+    "(D=/wiki; cd $D && git push)",
+    "D=/repo; (D=/wiki; git -C $D push)",
+    "D=/wiki; for x in a b; do git -C $D push; done",
+    "D=/wiki; if test -d $D; then git -C $D push; fi",
+    "cd /tmp && D=/wiki && git -C $D push",
+    "cd /tmp && D=/wiki; git -C $D push",
+    'D=/wiki; echo "$(git -C $D push)"',
+    "D=/wiki; X=$(date); git -C $D push",
+    "D=/wiki; trap 'rm -rf x' EXIT; git -C $D push",
+    "GO='-C /wiki'; git $GO push",
+    "bash -c 'D=/wiki; git -C $D push'",
+    'D=/wiki; bash -c "git -C $D push"',
+    "D=/wiki; eval git -C $D push",
+    "D=/wiki; B=main; git -C $D push origin HEAD:$B",
+    "[[ -d /x ]]; D=/wiki; git -C $D push",
+  ];
+  for (const command of known) {
+    assert.equal(pushFrom("/repo", command), null, command);
+    const project = command.replaceAll("/repo", "/none").replaceAll("wiki", "repo");
+    assert.deepEqual(rules(pushFrom("/wiki", project)), ["A1"], project);
+  }
+  const home = { ...REPOSITORIES, "/home/me/wiki": REPOSITORIES["/wiki"] };
+  for (const command of ["cd $HOME/wiki && git push", "D=~/wiki; git -C $D push", 'D="$HOME/wiki"; git -C "$D" push', "D=~; cd $D/wiki; git push"]) {
+    assert.equal(pushFrom("/repo", command, home), null, command);
+  }
+});
+
+test("a variable whose value is computed, conditional or set in a loop stays unknown", () => {
+  const unknown = [
+    "git -C $D push",
+    "D=$(pwd); git -C $D push",
+    "D=`pwd`; git -C $D push",
+    "D=/wiki; D=$X/wiki; git -C $D push",
+    "D=/wiki; D=${X:-/repo}; git -C $D push",
+    "D=/wiki; D+=x; git -C $D push",
+    "D=(/wiki /repo); git -C $D push",
+    "D=/wiki; git -C ${D%/*} push",
+    "D=/wiki; git -C ${D:0:1} push",
+    "D=/wiki; if test -f x; then D=/repo; fi; git -C $D push",
+    "D=/wiki; test -f x && D=/repo; git -C $D push",
+    "test -f x && D=/wiki; git -C $D push",
+    "test -f x && D=/wiki || git -C $D push",
+    "cd /tmp && test -f x && D=/wiki; git -C $D push",
+    "! cd /tmp && D=/wiki; git -C $D push",
+    "cd /tmp || D=/wiki; git -C $D push",
+    "D=/repo; test -f x || D=/wiki; git -C $D push",
+    "test -f x || D=/wiki && git -C $D push",
+    "D=/repo; test -f x || { echo; D=/wiki; }; git -C $D push",
+    "test -f x || { echo; } && D=/wiki; git -C $D push",
+    "test -f x &&\n D=/wiki; git -C $D push",
+    "D=/wiki; for D in /repo; do git -C $D push; done",
+    "D=/wiki; for x in 1 2; do git -C $D push; D=/repo; done",
+    "D=/wiki; while true; do git -C $D push; for y in 1; do D=/repo; done; done",
+    "D=/wiki; while read -r D; do git -C $D push; done < list",
+    "D=/wiki; for ((D=1; D<3; D++)); do git -C $D push; done",
+    "D=/wiki; case x in a) D=/repo;; esac; git -C $D push",
+    "D=/wiki; (D=/wiki; case x in x) D=/repo;; esac; git -C $D push)",
+    "D=/wiki; f() { D=/repo; }; f; git -C $D push",
+    "f() { D=/repo; }; D=/wiki; f; git -C $D push",
+    "D=/wiki; ((D = 5)); git -C $D push",
+    "D=/repo; echo x | D=/wiki; git -C $D push",
+    "D=/repo; echo x | D=/wiki && git -C $D push",
+    "(false) && D=/wiki; git -C $D push",
+    "D=/repo; test -f x || { echo }; D=/wiki; }; git -C $D push",
+    "(case y in x) echo; D=/wiki;; esac; git -C $D push)",
+    "case y in x) echo; D=/wiki;; esac; git -C $D push",
+    "function f { D=/repo; }; D=/wiki; f; git -C $D push",
+    "D=/wiki; read -r D < f; git -C $D push",
+    "D=/wiki; printf -v D %s /repo; git -C $D push",
+    "D=/wiki; unset D; git -C $D push",
+    "D=/wiki; declare D=/repo; git -C $D push",
+    "declare -l D; D=/wiki; git -C $D push",
+    "D=/wiki; eval 'D=/repo'; git -C $D push",
+    "D=/wiki; . ./env.sh; git -C $D push",
+    "D=/wiki; source env.sh; git -C $D push",
+    "D=/wiki; : $((D = 5)); git -C $D push",
+    "D=/wiki | cat; git -C $D push",
+    "D=/wiki & git -C $D push",
+    "D=/wiki && sleep 1 & git -C $D push",
+    "D=/wiki git -C $D push",
+    "env D=/wiki; git -C $D push",
+    "D=/wiki env; git -C $D push",
+    "sudo D=/wiki; git -C $D push",
+    "D=/wiki; trap 'D=/repo' DEBUG; git -C $D push",
+    "D=/wiki; bash -c 'git -C $D push'",
+    'bash -c "D=/wiki; git -C $D push"',
+    "bash <<EOF\nD=/wiki; git -C $D push\nEOF\n",
+    "(D=/wiki); git -C $D push",
+    'D="~/wiki"; git -C $D push',
+    "D=~you/wiki; git -C $D push",
+    "D=$'/wiki\\x2e'; git -C $D push",
+    "D=; git -C /wiki/$D push",
+    "IFS=/; D=/wiki; git -C $D push",
+    '"D=/wiki"; git -C $D push',
+    "export D; git -C $D push",
+    "A=/repo; export A=/wiki D=$A; git -C $X push",
+    "PWD=/wiki; cd /repo; git -C $PWD push",
+  ];
+  // The last is where an escape in `$'...'` would point if it were taken as written.
+  const gitIn = { ...REPOSITORIES, "/home/me/wiki": REPOSITORIES["/wiki"], "/wiki/x2e": REPOSITORIES["/wiki"] };
+  for (const command of unknown) assert.deepEqual(rules(pushFrom("/repo", command, gitIn)), ["A5"], command);
+  // `export` reads every value before it sets any.
+  assert.deepEqual(rules(pushFrom("/wiki", "A=/repo; export A=/wiki D=$A; git -C $D push")), ["A1"]);
+  // PowerShell's variables are not read.
+  assert.deepEqual(rules(bash("$D = '/wiki'; git -C $D push", { gitIn, tool: "PowerShell" })), ["A5"]);
+});
+
+test("a value read from a variable meets every rule: git's, gh's, the repository's and its protected paths", () => {
+  const files = { "/repo/docs/agents/guard.md": GUARD_MD, "/repo/.env": "SECRET=1" };
+  const cases = [
+    ["F=--force; git push $F origin feat/x", "deny", ["D5"]],
+    ["G=git; $G push -f origin feat/x", "deny", ["D5"]],
+    ["GH_FLAGS='--merge --admin'; gh pr merge 12 $GH_FLAGS", "deny", ["D6"]],
+    ["WHAT=reset; supabase db $WHAT", "deny", ["R"]],
+    ["E=.env; rm -f $E", "ask", ["P"]],
+    ["E=/repo; rm -rf $E/private", "ask", ["P"]],
+    ["E=/repo/.env; echo x > $E", "ask", ["P"]],
+    ["B=one; git branch -D $B", "ask", ["A3"]],
+  ];
+  for (const [command, decision, expected] of cases) {
+    const result = bash(command, { files, git: BRANCHES });
+    assert.deepEqual([result?.decision, rules(result)], [decision, expected], command);
+  }
+  assert.equal(bash("B=merged; git branch -D $B", { files, git: BRANCHES }), null);
+  assert.equal(bash("E=/elsewhere/.env; rm -f $E", { files }), null);
+  // Quoted, a value with a space stays one word.
+  assert.equal(bash('M="fix --force"; git push origin "$M"', { files }), null);
+});
+
+test("on Windows, a variable's path resolves as the path written out does", () => {
+  const ctx = fakeCtx({ platform: "win32", root: "C:/repo", gitIn: { "C:/repo": REPOSITORIES["/repo"], "C:/dev/wiki": REPOSITORIES["/wiki"], "C:/Users/me/wiki": REPOSITORIES["/wiki"] } });
+  const push = (command) => rules(evaluate({ tool: "Bash", input: { command }, cwd: "C:\\repo" }, ctx));
+  assert.deepEqual(push('S="C:/dev/wiki"; cd "$S" && git push'), []);
+  assert.deepEqual(push("S=/c/dev; git -C $S/wiki push"), []);
+  assert.deepEqual(push("S='C:\\dev'; git -C \"$S\\wiki\" push"), []);
+  assert.deepEqual(push('git -C "$HOME/wiki" push'), []);
+  // Git Bash's own root has no drive the guard can know.
+  assert.deepEqual(push("S=/tmp/wiki; git -C $S push"), ["A5"]);
+});
+
+test("values that grow past the limit become unknown, instead of growing without end", () => {
+  assert.deepEqual(rules(pushFrom("/repo", `A=xxxxxxxxxx; ${"A=$A$A; ".repeat(60)}git -C $A push`)), ["A5"]);
+});
+
+// Past its budget the guard must stop asking git, so it answers before the hook is killed.
+test("git is not called once the time budget is spent", () => {
+  const here = path.dirname(guardPath);
+  assert.match(defaultContext({ gitBudget: Infinity }).git(here, ["--version"]), /^git version/);
+  assert.equal(defaultContext({ gitBudget: 0 }).git(here, ["--version"]), null);
+  // The budget runs from the process's start, so one as long as the process has run is spent.
+  assert.equal(defaultContext({ gitBudget: performance.now() }).git(here, ["--version"]), null);
+});
+
+// --- A directory change that may not have happened -------------------------------------------------
+
+test("a cd that may have been skipped, or ran in a subshell, leaves the directory unknown", () => {
+  const unsure = [
+    "git pull && cd /wiki; git push origin main",
+    "git pull && cd /wiki || git push origin main",
+    'if [ -n "$CI" ]; then cd /wiki; fi; git push origin main',
+    "if test -f x; then cd /wiki; else git push origin main; fi",
+    "if test -f x; then :; elif cd /wiki; then :; else git push origin main; fi",
+    "false || cd /wiki; git push origin main",
+    "false || cd /wiki && git push origin main",
+    "false || { cd /wiki; }; git push origin main",
+    "f() { cd /wiki; }; git push origin main",
+    "f() { cd /repo; }; cd /wiki; f; git push origin main",
+    "cd /wiki & git push origin main",
+    "cd /wiki && sleep 1 & git push origin main",
+    "cd /wiki; for x in 1 2; do git push origin main; cd /repo; done",
+    "cd /wiki; for x in 1 2; do (git push origin main); cd /repo; done",
+    "case y in x) cd /wiki;; esac; git push origin main",
+    "(case y in x) cd /wiki;; esac; git push origin main)",
+    "case y in x) echo; cd /wiki;; esac; git push origin main",
+    "case y in (x) echo; cd /wiki;; esac; git push origin main",
+    "if test -f x; then cd /wiki; elif git push origin main; then :; fi",
+    "cd /wiki && (cd /repo) & git push origin main",
+    "cd /wiki; pushd /repo; pushd /wiki; test -f x && popd; popd; git push origin main",
+    "cd /wiki; eval 'cd /repo'; git push origin main",
+    "git pull && pushd /wiki; git push origin main",
+    "git pull && cd /wiki; (git push origin main)",
+    "git pull && cd /wiki; echo; git push origin main",
+  ];
+  for (const command of unsure) assert.deepEqual(rules(pushFrom("/repo", command)), ["A5"], command);
+  // In bash a piped `cd` moves only its own subshell, so the push is still the project's.
+  assert.deepEqual(rules(pushFrom("/repo", "cd /wiki | cat; git push origin main")), ["A1"]);
+  assert.deepEqual(rules(pushFrom("/repo", "echo x | cd /wiki; git push origin main")), ["A1"]);
+  for (const command of ["if ($x) { Set-Location /wiki }; git push origin main", "Set-Location /wiki; foreach ($r in 1, 2) { git push origin main; Set-Location /repo }"]) {
+    assert.deepEqual(rules(bash(command, { gitIn: REPOSITORIES, tool: "PowerShell" })), ["A5"], command);
+  }
+});
+
+test("a cd that certainly ran, or that the command depends on, still counts", () => {
+  const sure = [
+    "cd /wiki; git push origin main",
+    "cd /wiki && git push origin main",
+    "cd /wiki || exit 1; git push origin main",
+    "git status && cd /wiki && git push origin main",
+    "if test -d /wiki; then cd /wiki; git push origin main; fi",
+    "if cd /wiki; then git push origin main; fi",
+    "for x in 1 2; do cd /wiki; git push origin main; done",
+    "false || { cd /wiki; git push origin main; }",
+    "git pull && cd /repo; cd /wiki; git push origin main",
+    "git status; (test -f x && cd /repo; ls); cd /wiki; git push origin main",
+    "cd /wiki; (git pull && cd /repo; ls); git push origin main",
+    "cd /wiki; for x in 1 2; do (cd /repo; ls); git push origin main; done",
+    "f() { echo; }; cd /wiki; git push origin main",
+    "case x in x) cd /repo;; esac; cd /wiki && git push origin main",
+  ];
+  for (const command of sure) assert.equal(pushFrom("/repo", command), null, command);
+  for (const command of ["Set-Location /wiki; git push origin main", "if ($x) { Set-Location /wiki; git push origin main }", "Set-Location /wiki | Out-Null; git push origin main"]) {
+    assert.equal(bash(command, { gitIn: REPOSITORIES, tool: "PowerShell" }), null, command);
+  }
+  // The same tracking decides where the dirty check looks.
+  assert.deepEqual(rules(bash("test -f x && cd sub; git reset --hard", { git: CLEAN })), ["A5"]);
+  assert.equal(bash("cd sub; git reset --hard", { git: CLEAN }), null);
 });
 
 // --- Edits ---------------------------------------------------------------------------------------
@@ -422,12 +933,12 @@ test("repository rules deny, ask and protect paths, matched on the command with 
 // `cst git reset`, and its `^git push` deny must not catch `cst git push` (skills#92).
 test("a Git wrapper's commands meet the shared git rules; repository rules match them as written", () => {
   const files = { "/repo/docs/agents/guard.md": WRAPPERS_MD, "/repo/src/a.js": "" };
-  const dirty = { files, git: DIRTY };
+  const dirty = { files, git: { ...DIRTY, ...BRANCHES } };
   const shared = [
     ["push --force origin feat/x", "deny", ["D5"]],
     ["push origin main", "ask", ["A1"]],
     ["push origin --delete feat/x", "ask", ["A2"]],
-    ["branch -D feat/x", "ask", ["A3"]],
+    ["branch -D one", "ask", ["A3"]],
     ["checkout -- src/a.js", "ask", ["A4"]],
     ["restore src/a.js", "ask", ["A4"]],
     ["clean -fdx", "ask", ["A4c"]],
@@ -595,6 +1106,54 @@ test("spawned: a mirror edit and a force-push are denied, and a dirty reset asks
     execFileSync("git", ["add", "a.txt"], { cwd: root, stdio: "ignore" });
     const reset = runGuard(root, payload("PowerShell", { command: "git reset --hard" }));
     assert.equal(hookOutput(reset).permissionDecision, "ask");
+  });
+});
+
+// Git's own answers, not faked ones: what a remote holds, where a remote points, what a worktree is.
+test("spawned: branch deletes and pushes to main are judged by what real repositories hold", () => {
+  withRepo((root) => {
+    const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "ignore" });
+    const beside = path.join(root, "beside");
+    const upstream = path.join(beside, "upstream.git");
+    mkdirSync(beside);
+    git(beside, "init", "-q", "--bare", "upstream.git");
+    git(root, "remote", "add", "origin", upstream);
+    git(root, "commit", "-q", "--allow-empty", "-m", "base");
+    git(root, "branch", "merged");
+    git(root, "push", "-q", "origin", "feat/x:main");
+    git(root, "switch", "-q", "-c", "unpushed");
+    git(root, "commit", "-q", "--allow-empty", "-m", "one");
+    git(root, "commit", "-q", "--allow-empty", "-m", "two");
+    git(root, "switch", "-q", "feat/x");
+    git(root, "remote", "set-url", "origin", "https://github.com/me/project.git");
+    // A worktree of the project on `main`, with its own copy of the guard, and a companion.
+    const worktree = path.join(beside, "worktree");
+    git(root, "worktree", "add", "-q", "-b", "main", worktree);
+    mkdirSync(path.join(worktree, "scripts"));
+    copyFileSync(guardPath, path.join(worktree, "scripts", "guard.mjs"));
+    const companion = path.join(beside, "companion");
+    git(beside, "init", "-q", "-b", "main", "companion");
+    git(companion, "commit", "-q", "--allow-empty", "-m", "notes");
+    git(companion, "remote", "add", "origin", "git@github.com:me/project-notes.git");
+
+    const run = (cwd, command, from = root) => {
+      const out = hookOutput(runGuard(from, JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd })));
+      return [out?.permissionDecision ?? null, ...rules({ reason: out?.permissionDecisionReason })];
+    };
+    assert.deepEqual(run(root, "git branch -D merged"), [null]);
+    assert.deepEqual(run(root, "git branch -D merged unpushed"), ["ask", "A3"]);
+    const reason = hookOutput(runGuard(root, JSON.stringify({ tool_name: "Bash", tool_input: { command: "git branch -D merged unpushed" }, cwd: root }))).permissionDecisionReason;
+    assert.match(reason, /`unpushed` \(2 commits\)/);
+    assert.deepEqual(run(root, "git branch -D nowhere"), ["ask", "A5"]);
+    // The guard in the checkout or in the worktree, and the push from either.
+    for (const from of [root, worktree]) {
+      assert.deepEqual(run(worktree, "git push", from), ["ask", "A1"]);
+      assert.deepEqual(run(root, "git push origin HEAD:main", from), ["ask", "A1"]);
+      assert.deepEqual(run(companion, "git push", from), [null]);
+    }
+    const quoted = companion.replaceAll("\\", "/");
+    assert.deepEqual(run(root, `C="${quoted}"; cd "$C" && git push origin main`), [null]);
+    assert.deepEqual(run(root, `W="${worktree.replaceAll("\\", "/")}"; cd "$W" && git push origin main`), ["ask", "A1"]);
   });
 });
 
@@ -805,6 +1364,14 @@ test("the other text-scanning paths stay fast on long adversarial input", () => 
       },
     ],
     ["variables", () => splitCommands(`echo ${"$a".repeat(n)}`)],
+    ["assignments", () => bash(`${"D=/x; ".repeat(n / 4)}${"cd $D; ".repeat(10)}git push`)],
+    ["assignments, then subshells", () => bash(`${Array.from({ length: n / 8 }, (_, i) => `D${i}=/x; `).join("")}${"(D=/x); ".repeat(n / 8)}`)],
+    ["loops that move", () => bash("for x in a; do cd /x; done; ".repeat(n / 20))],
+    ["PowerShell blocks that move", () => bash(`${"if ($x) { cd /x; ".repeat(n / 20)}${"} ".repeat(n / 20)}`, { tool: "PowerShell" })],
+    ["loops one after another", () => bash("for x in a; do D=/x; done; ".repeat(n / 20))],
+    ["nested loops", () => bash(`${"for x in a; do D=/x; ".repeat(n / 10)}${"done; ".repeat(n / 10)}`)],
+    ["values that double", () => bash(`A=xxxxxxxxxx; ${"A=$A$A; ".repeat(60)}git -C $A push`)],
+    ["a long value used often", () => bash(`A=${"x".repeat(4000)}; echo ${"$A".repeat(n)}`)],
     ["heredoc starts in $()", () => bash(`echo "$(cat ${"<<".repeat(n)}`)],
     ["guard.md heading", () => parseGuardSettings(`## ${" ".repeat(n)}#${" ".repeat(n)}x\n`)],
     ["guard.md bullet", () => assert.throws(() => parseGuardSettings(`## Deny commands\n\n- \`${"` ".repeat(n)}\n`))],
