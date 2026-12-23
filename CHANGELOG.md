@@ -19,6 +19,22 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.12] - 2026-12-23
+
+### Added
+
+- A production release can be rehearsed before anyone approves it. The rehearsal replaces the
+  serving release with the exact candidate on a disposable network, and stops if the migration
+  loses records or changes posted history, if the serving release stops working on the new schema,
+  or if a check fails or writes to the books. Other changes to existing data are listed for the
+  approver.
+
+### Changed
+
+- The production workflow, still switched off, promotes a tested pair by digest instead of building
+  during deployment. Every release needs its own approval, and counts as successful only after
+  read-only checks and an invariant sweep.
+
 ## [0.52.11] - 2026-12-23
 
 ### Changed
@@ -3737,7 +3753,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.11...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.12...HEAD
+[0.52.12]: https://github.com/jwh3times/LeaseBook/compare/v0.52.11...v0.52.12
 [0.52.11]: https://github.com/jwh3times/LeaseBook/compare/v0.52.10...v0.52.11
 [0.52.10]: https://github.com/jwh3times/LeaseBook/compare/v0.52.9...v0.52.10
 [0.52.9]: https://github.com/jwh3times/LeaseBook/compare/v0.52.8...v0.52.9
