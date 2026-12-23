@@ -102,7 +102,9 @@ fail the next deploy rather than run unverified.
 
 After bootstrap, store app/migrator connection strings in the application vault using those same
 role passwords. Arm the existing jobs with `defaultSecretUri` and `migrationsSecretUri`, then use
-the normal migration/deploy procedure. Bootstrap does not migrate or seed data.
+the normal migration/deploy procedure. A production promotion also needs the `leasebook_ops`
+connection string, stored as `connectionstrings-ops` for the
+[verification job](../README.md#production-promotion). Bootstrap does not migrate or seed data.
 
 ## Restore verification
 

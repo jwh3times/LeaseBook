@@ -4,8 +4,10 @@
 # CapabilitiesJobTemplateTests, which checks this file against infra/modules/containerapp.bicep.
 #
 #   RG=lb-prod-rg
-#   IMAGE=$(az containerapp show --name lb-prod-app --resource-group "$RG" \
-#     --query 'properties.template.containers[0].image' -o tsv)
+#   REVISION=$(az containerapp show --name lb-prod-app --resource-group "$RG" \
+#     --query properties.latestReadyRevisionName -o tsv)
+#   IMAGE=$(az containerapp revision show --name lb-prod-app --resource-group "$RG" \
+#     --revision "$REVISION" --query 'properties.template.containers[0].image' -o tsv)
 #   sed "s|IMAGE_PLACEHOLDER|$IMAGE|" infra/jobs/capabilities-exec.yaml > /tmp/exec.yaml
 #   # ...edit /tmp/exec.yaml: set args, set LEASEBOOK_OPERATOR...
 #   az containerapp job start --name lb-prod-capabilities --resource-group "$RG" --yaml /tmp/exec.yaml

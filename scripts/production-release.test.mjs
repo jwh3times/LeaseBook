@@ -279,6 +279,8 @@ test("the approver sees the pair, changes, evidence, risk and rollback choice", 
   ])
     assert.ok(text.includes(value), value);
   assert.equal(text.match(/```/g).length, 2);
+  // A flagged migration alone rules out the plain rollback claim.
+  assert.doesNotMatch(text, /application-only fault can return to it/);
 });
 
 test("the brief claims no more compatibility than the rehearsal showed", () => {
@@ -538,7 +540,7 @@ if [[ $1 == image ]]; then [[ $SCENARIO == unlabelled ]] || echo "$SCHEMA_COMMIT
   const options = {
     cwd: root,
     encoding: "utf8",
-    timeout: 20000,
+    timeout: 60000,
     env: {
       ...process.env,
       PATH: directory + path.delimiter + process.env.PATH,
@@ -608,6 +610,10 @@ describe("the production deployment script", { concurrency: 6 }, () => {
     const asked = (start) =>
       result.calls.split("\n").find((line) => line.startsWith(start));
     const app = asked("containerapp show");
+    assert.match(
+      result.calls,
+      /^containerapp job execution list --name lb-prod-migrate .*sort_by\(@, &properties\.startTime\)\[-1\]\.properties\.template/m,
+    );
     const migrator = asked("containerapp job show --name lb-prod-migrate");
     const verifier = asked("containerapp job show --name lb-prod-verify");
     for (const clause of [

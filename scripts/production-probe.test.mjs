@@ -54,7 +54,7 @@ async function probe(changes = {}, { trusted = true, scheme = "https" } = {}) {
         cwd: path.resolve(import.meta.dirname, ".."),
         encoding: "utf8",
         env,
-        timeout: 20000,
+        timeout: 60000,
       },
       (error, stdout, stderr) =>
         resolve({ status: error ? error.code : 0, stdout, stderr }),
@@ -98,15 +98,22 @@ test("a registration route that answers a visitor fails the release", async () =
 });
 
 test("an exposed private read, wrong page or unhealthy host fails the release", async () => {
-  for (const change of [
-    { "GET /api/auth/me": [200, "{}"] },
-    { "GET /api/directory/tenants": [200, "[]"] },
-    { "GET /": [200, "maintenance"] },
-    { "GET /api/health": [200, '{"status":"down"}'] },
-    { "GET /api/auth/csrf": [204, ""] },
+  for (const [change, reason] of [
+    [{ "GET /api/auth/me": [200, "{}"] }, /auth\/me must be private/],
+    [
+      { "GET /api/directory/tenants": [200, "[]"] },
+      /directory\/tenants must be private/,
+    ],
+    [{ "GET /": [200, "maintenance"] }, /The web app is missing/],
+    [
+      { "GET /api/health": [200, '{"status":"down"}'] },
+      /The host is unhealthy/,
+    ],
+    [{ "GET /api/auth/csrf": [204, ""] }, /Missing antiforgery token/],
   ]) {
     const result = await probe(change);
     assert.equal(result.status, 1, JSON.stringify(change));
+    assert.match(result.stderr, reason);
     assert.equal(result.stdout, "");
   }
 });

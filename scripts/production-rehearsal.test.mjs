@@ -137,6 +137,7 @@ test("a migration that loses rows or touches posted history never reaches rollou
     { journal_lines: { ...posted, rows: 3 } },
     { journal_lines: { ...posted, columns: { id: "1", name: "9" } } },
     { journal_lines: { ...posted, columns: { id: "1" } } },
+    { journal_lines: { ...posted, appendOnly: false } },
   ]) {
     const target = synthetic();
     const books = target.books;
@@ -146,7 +147,7 @@ test("a migration that loses rows or touches posted history never reaches rollou
     };
     await assert.rejects(promote(target), {
       message:
-        /^Migration (removed records from|removed append-only|changed append-only) /,
+        /^Migration (removed records from|removed append-only|changed append-only|removed append-only protection from) /,
       progress: {
         phase: "compatibility",
         execution: executions[candidate.migrator],

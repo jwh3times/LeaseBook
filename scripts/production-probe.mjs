@@ -28,10 +28,10 @@ for (let i = 0; ; i++) {
 
 const health = await request("/api/health");
 assert.equal(health.status, 200);
-assert.equal((await health.json()).status, "ok");
+assert.equal((await health.json()).status, "ok", "The host is unhealthy");
 const home = await request("/");
 assert.equal(home.status, 200);
-assert.match(await home.text(), /<div id="root">/);
+assert.match(await home.text(), /<div id="root">/, "The web app is missing");
 
 for (const path of ["/api/auth/me", "/api/directory/tenants"])
   assert.equal((await request(path)).status, 401, path + " must be private");

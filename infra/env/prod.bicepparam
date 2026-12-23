@@ -44,8 +44,9 @@ param acaSubnetPrefix = '10.40.0.0/23'
 param postgresSubnetPrefix = '10.40.2.0/27'
 
 // --- Jobs -------------------------------------------------------------------------------------
-// The deploy workflow overrides both tags with the promoted git SHA. 'latest' is only a placeholder
-// for a manual template deploy. appImageTag is shared by the container app and the capabilities job
+// 'latest' is only a placeholder for a manual template deploy. A promotion runs GHCR images by
+// digest, which these ACR tags cannot name, so re-applying the template after one would replace the
+// promoted image (infra/README.md, "Production promotion"). appImageTag is shared by the container app and the capabilities job
 // (ADR-028) on purpose: the capability registry is source code, so an operator tool built from a
 // different commit knows a different set of capabilities than the app it is being used to control.
 param migratorImageTag = 'latest'

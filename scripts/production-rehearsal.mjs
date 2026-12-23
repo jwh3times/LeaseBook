@@ -25,6 +25,8 @@ export function schemaReview(before, after) {
     );
     if (old.appendOnly && (touched.length || now.rows !== old.rows))
       refuse("changed append-only");
+    if (old.appendOnly && !now.appendOnly)
+      refuse("removed append-only protection from");
     if (now.rows > old.rows)
       review.push("added " + (now.rows - old.rows) + " rows to " + table);
     for (const column of touched)

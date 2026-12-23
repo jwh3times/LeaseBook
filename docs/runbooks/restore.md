@@ -3,7 +3,7 @@
 - **Audience:** Deployment operators and maintainers
 - **Status:** Draft runbook; blocked on the first live restore drill
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-10-02
+- **Last reviewed:** 2026-12-23
 
 Skeleton procedure for a future deployment. LeaseBook is not publicly deployed; the first restore
 drill is deferred to public distribution under the consolidated deployment handoff. Record real
@@ -40,7 +40,9 @@ firewall-gated:
 - **Cutover is a Key Vault edit, not a workflow variable edit.** Both `ConnectionStrings__Default`
   (the app) and `ConnectionStrings__Migrations` (the `<prefix>-migrate` Container Apps Job) are
   Key Vault references, so updating the secret values repoints both. The app needs a revision
-  restart; the migration job picks the new value up on its next execution.
+  restart; the migration job picks the new value up on its next execution. Where the
+  [production verification job](../../infra/README.md#production-promotion) exists, repoint its
+  `connectionstrings-ops` secret too, or the next promotion checks the old server's books.
 
 ## Procedure
 
@@ -62,8 +64,9 @@ firewall-gated:
    already. In production this connection must originate inside the
    VNet — use the administration job above for the org-scoped journal spot-check. It does not
    calculate the trust equation: the separate invariant suite remains required before cutover.
-4. Cut over: update the `ConnectionStrings__Default` / `__Migrations` Key Vault secrets to point at
-   the restored server, restart the Container App revision, confirm `/api/health`.
+4. Cut over: update the `ConnectionStrings__Default` / `__Migrations` Key Vault secrets, and
+   `connectionstrings-ops` where it exists, to point at the restored server, restart
+   the Container App revision, confirm `/api/health`.
 5. Decommission the old server once the restored one is confirmed healthy and reconciled.
 
 ## Alongside the drill: back up the Data Protection wrapping key

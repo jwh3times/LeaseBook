@@ -20,7 +20,7 @@ param infrastructureSubnetId string = ''
 @description('Tag of the leasebook-migrator image the migration job runs. A production promotion overrides the image by digest for each execution.')
 param migratorImageTag string = 'latest'
 
-@description('Tag of the leasebook (app) image. Used by BOTH the container app and the capabilities job, deliberately: the capability registry is source code, so a job built from a different commit knows a different set of capabilities than the app it is being used to control. Pass the serving image on every re-apply; a promotion updates the app only.')
+@description('Tag of the leasebook (app) image. Used by BOTH the container app and the capabilities job, deliberately: the capability registry is source code, so a job built from a different commit knows a different set of capabilities than the app it is being used to control. It names an ACR tag only, so re-applying after a promotion would replace the promoted image.')
 param appImageTag string = 'latest'
 
 @description('Full Key Vault secret URI holding the leasebook_migrator connection string, e.g. https://lb-prod-kv.vault.azure.net/secrets/connectionstrings-migrations. Empty until the operator has bootstrapped the Postgres roles and stored the secret — see infra/db/azure-bootstrap.md.')

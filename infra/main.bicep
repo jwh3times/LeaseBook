@@ -32,7 +32,7 @@ param postgresSubnetPrefix string = '10.40.2.0/27'
 @description('Tag of the leasebook-migrator image the migration job runs. A production promotion overrides the image by digest for each execution.')
 param migratorImageTag string = 'latest'
 
-@description('Tag of the leasebook (app) image, shared by the container app and the capabilities job (ADR-028). Pass the serving image on every re-apply.')
+@description('Tag of the leasebook (app) image, shared by the container app and the capabilities job (ADR-028). It names an ACR tag only, so re-applying after a promotion would replace the promoted image.')
 param appImageTag string = 'latest'
 
 @description('Key Vault secret URI for the leasebook_migrator connection string. Empty until the operator has bootstrapped the Postgres roles and stored it — see infra/db/azure-bootstrap.md.')
