@@ -4,6 +4,41 @@ import { migrate, pinned } from "./staging-rehearsal.mjs";
 
 const required = ["https", "ready", "access", "registration", "invariants"];
 
+// What a migration did to the tables that already existed. Posted history and
+// row loss are never acceptable. Anything else may be the approved second half of
+// an expand and contract change, so the approver reads it.
+export function schemaReview(before, after) {
+  const review = [];
+  for (const [table, old] of Object.entries(before)) {
+    const now = after[table];
+    const refuse = (what) => {
+      throw new Error("Migration " + what + " " + table);
+    };
+    if (!now) {
+      if (old.appendOnly) refuse("removed append-only");
+      review.push("removed table " + table);
+      continue;
+    }
+    if (now.rows < old.rows) refuse("removed records from");
+    const touched = Object.keys(old.columns).filter(
+      (column) => now.columns[column] !== old.columns[column],
+    );
+    if (old.appendOnly && (touched.length || now.rows !== old.rows))
+      refuse("changed append-only");
+    if (now.rows > old.rows)
+      review.push("added " + (now.rows - old.rows) + " rows to " + table);
+    for (const column of touched)
+      if (!(column in now.columns))
+        review.push("removed " + table + "." + column);
+      else if (now.rows === old.rows)
+        review.push("rewrote " + table + "." + column);
+    for (const rule of now.rules)
+      if (!old.rules.includes(rule))
+        review.push("new rule on " + table + ": " + rule);
+  }
+  return review;
+}
+
 // Promotes one release over another on a disposable target. The order is the
 // contract: nothing serves the candidate until its own migration is confirmed
 // and the release it replaces still works on the new schema.
@@ -24,13 +59,11 @@ export async function rehearsePromotion({ current, candidate }, target) {
     progress.phase = "migration";
     const execution = await migrate(target, candidate.migrator, progress);
 
-    // Existing columns must survive with their values, and the release still
-    // serving must be able to read and write through the change.
+    // The release still serving must be able to read and write through the change.
     progress.phase = "compatibility";
-    if (!isDeepStrictEqual(await target.books(before), before))
-      throw new Error("Migration changed existing records");
+    const review = schemaReview(before, await target.books());
     await target.probe();
-    await target.journeys(current.runtime);
+    const journeys = await target.journeys(current.runtime);
     const accepted = await target.books();
 
     progress.phase = "rollout";
@@ -55,7 +88,8 @@ export async function rehearsePromotion({ current, candidate }, target) {
       candidate,
       execution,
       revision,
-      compatibility: "previous runtime accepted on the expanded schema",
+      review,
+      journeys,
       checks: required,
     };
   } catch (error) {

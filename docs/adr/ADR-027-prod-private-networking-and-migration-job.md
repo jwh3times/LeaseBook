@@ -3,6 +3,9 @@
 - **Status:** Accepted
 - **Date:** 2026-08-02
 - **Deciders:** Engineering
+- **Amended by:** [ADR-061](ADR-061-private-staging-images.md) (2026-12-23): production promotes a
+  pair CI built together, by digest, so the workflow no longer builds the migrator or matches the
+  images by tag. The migration still runs as a job in the network, polled to a terminal state.
 
 ## Context
 
@@ -132,14 +135,6 @@ The image and scripts are tested against disposable PostgreSQL with a non-superu
 Azure networking, identity propagation and Flexible Server behavior still require operator evidence;
 compilation and local tests do not validate deployment. See the
 [operator procedure](../../infra/db/azure-bootstrap.md).
-
-### 2026-12-23 amendment
-
-The migration still runs as a job inside the network and must reach a confirmed terminal state.
-What changed is where its image comes from. The workflow no longer builds the migrator or matches
-the two images by tag. It promotes a pair that CI built together, by digest
-([ADR-061](ADR-061-private-staging-images.md)). A second in-network job runs the invariant sweep as
-the read-only ops role before a release counts as successful.
 
 ## Revisit trigger
 

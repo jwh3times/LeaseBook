@@ -5,6 +5,24 @@ const folder = "src/LeaseBook.Web/Migrations/";
 // Additive operations. Anything else, raw SQL included, needs a person to read it.
 const additive = new Set(["CreateTable", "AddColumn", "CreateIndex"]);
 
+// Additive in name only: these can fail on real rows, lock a populated table, or
+// refuse the serving release's writes.
+function tightens(calls) {
+  const tables = calls
+    .filter(({ operation }) => operation === "CreateTable")
+    .map(({ text }) => text.match(/\bname:\s*"(\w+)"/)?.[1]);
+  return calls.some(({ operation, text }) => {
+    const table = text.match(/\btable:\s*"(\w+)"/)?.[1];
+    if (table && tables.includes(table)) return false;
+    return (
+      operation === "CreateIndex" ||
+      (operation === "AddColumn" &&
+        /\bnullable:\s*false/.test(text) &&
+        !/\bdefaultValue(Sql)?:/.test(text))
+    );
+  });
+}
+
 export function migrationRisk(changes, source) {
   return changes
     .filter(
@@ -16,16 +34,17 @@ export function migrationRisk(changes, source) {
       if (status !== "A")
         throw new Error("A migration already in production changed: " + name);
       const up = source(path).split(/\bvoid Down\(/)[0];
-      const operations = [
-        ...new Set(
-          [...up.matchAll(/\bmigrationBuilder\s*\.\s*(\w+)/g)].map((m) => m[1]),
-        ),
-      ];
-      // An empty list means a helper hides the operations, so it is not additive.
+      const calls = up
+        .split(/\bmigrationBuilder\s*\.\s*(?=\w)/)
+        .slice(1)
+        .map((text) => ({ operation: text.match(/^\w+/)[0], text }));
+      const operations = [...new Set(calls.map((call) => call.operation))];
+      // A helper hides the operations it adds, so it is never read as additive.
       const review =
         operations.length === 0 ||
         operations.some((operation) => !additive.has(operation)) ||
-        /\bRls\./.test(up);
+        tightens(calls) ||
+        /\bRls\.|[(,]\s*migrationBuilder\s*[,)]/.test(up);
       return { name, operations, review };
     });
 }
@@ -47,12 +66,14 @@ export function brief({
   )
     throw new Error("The promotion rehearsal does not cover this release.");
   const flagged = migrations.filter((migration) => migration.review);
+  const observed = rehearsal.review;
+  const own = rehearsal.journeys === current.commit;
   const risk =
-    migrations.length === 0
+    migrations.length === 0 && observed.length === 0
       ? "None. No new migrations."
-      : flagged.length === 0
+      : flagged.length === 0 && observed.length === 0
         ? "Low. Additive operations only."
-        : `**Read before approving.** ${flagged.length} of ${migrations.length} migrations go beyond additive operations.`;
+        : `**Read before approving.** ${flagged.length} of ${migrations.length} migrations go beyond additive operations, and the rehearsal observed ${observed.length} schema or data changes to existing tables.`;
   const link = (release) =>
     `[\`${release.commit.slice(0, 12)}\`](${server}/commit/${release.commit})`;
   return [
@@ -86,10 +107,15 @@ export function brief({
       ({ name, operations, review }) =>
         `- \`${name}\`: ${operations.join(", ") || "no direct operations found"}${review ? " (**review**)" : ""}`,
     ),
+    ...(observed.length ? ["", "Observed on existing tables:", ""] : []),
+    ...observed.map((line) => "- `" + line.replaceAll("`", "'") + "`"),
     "",
     "### Rollback",
     "",
-    "- The serving runtime passed its own journeys on the new schema, so an application-only fault can return to it.",
+    `- The serving runtime passed ${own ? "its own" : "today's (it shipped none)"} journeys on the new schema: sign-in, permissions, isolation, posting, statements and onboarding import. Other write paths were not exercised.`,
+    observed.length || flagged.length
+      ? "- Before relying on a return to it, check that every item above leaves its other writes working."
+      : "- An application-only fault can return to it.",
     "- An uncertain migration, or a failed invariant or isolation check, rules that out. Stop and inspect.",
     "- The migration is never reversed automatically.",
     "",

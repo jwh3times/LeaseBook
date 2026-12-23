@@ -7,7 +7,9 @@ namespace LeaseBook.Tests.Architecture;
 /// <summary>
 /// Pins the two hand-written Container Apps Job invocations against the Bicep that declares the jobs
 /// (ADR-027, ADR-028): <c>infra/jobs/capabilities-exec.yaml</c> and the migrator start in
-/// <c>scripts/release-app.sh</c>, which the production and demo releases share.
+/// <c>scripts/release-app.sh</c>, which the production and demo releases share. A third, the
+/// verification job started by <c>scripts/deploy-prod.sh</c>, is not pinned because the Bicep does not
+/// declare that job yet. Pin it here in the change that adds it.
 /// <para>
 /// <b>Why a test and not a comment.</b> <c>az containerapp job start</c> does not merge with a job's
 /// deployed template — it sends the execution template it is given — so every field an invocation

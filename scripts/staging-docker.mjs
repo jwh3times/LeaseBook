@@ -38,7 +38,10 @@ export function probeImage() {
 export function certificate(...hosts) {
   const directory = mkdtempSync(join(tmpdir(), "leasebook-cert-"));
   execFileSync(
-    "openssl",
+    // Git for Windows ships openssl but adds it only to its own shell's path.
+    process.platform === "win32"
+      ? join(process.env.ProgramFiles, "Git", "usr", "bin", "openssl.exe")
+      : "openssl",
     [
       "req",
       "-x509",

@@ -36,6 +36,8 @@ assert.match(await home.text(), /<div id="root">/);
 for (const path of ["/api/auth/me", "/api/directory/tenants"])
   assert.equal((await request(path)).status, 401, path + " must be private");
 
+// AuthorizationMatrixTests fails CI on any new anonymous route. When one lets a
+// visitor register, add it here.
 // A valid antiforgery token gets past that check, so the refusal below is the
 // host's: 401 for a route an anonymous visitor cannot use or that does not exist.
 const csrf = await request("/api/auth/csrf");

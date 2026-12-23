@@ -10,7 +10,9 @@ let directory;
 before(() => {
   directory = certificate("localhost");
 });
-after(() => rmSync(directory, { recursive: true, force: true }));
+after(() => {
+  if (directory) rmSync(directory, { recursive: true, force: true });
+});
 
 const healthy = {
   "GET /api/health/ready": [200, "status: Healthy"],

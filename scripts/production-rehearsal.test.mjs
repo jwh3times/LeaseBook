@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rehearsePromotion } from "./production-rehearsal.mjs";
+import { rehearsePromotion, schemaReview } from "./production-rehearsal.mjs";
 
 const image = (name, digit) =>
   "ghcr.io/jwh3times/" + name + "@sha256:" + digit.repeat(64);
@@ -21,7 +21,17 @@ const revisions = {
   [candidate.runtime]: "4".repeat(64),
 };
 const checks = ["https", "ready", "access", "registration", "invariants"];
-const ledger = { journal_lines: { columns: ["id"], rows: 2, digest: "x" } };
+const table = (change) => ({
+  appendOnly: false,
+  rules: ["PRIMARY KEY (id)"],
+  rows: 2,
+  columns: { id: "1", name: "2" },
+  ...change,
+});
+const ledger = {
+  journal_lines: table({ appendOnly: true }),
+  properties: table(),
+};
 
 // Records what an operator could observe: which image serves, which schema is
 // applied and what the books hold.
@@ -56,9 +66,13 @@ function synthetic(overrides = {}) {
     async journeys(runtime) {
       assert.equal(runtime, current.runtime);
       this.entries++;
+      return "f".repeat(40);
     },
     async books() {
-      return structuredClone({ ...ledger, entries: this.entries });
+      return structuredClone({
+        ...ledger,
+        entries: table({ rows: this.entries }),
+      });
     },
     async verify() {
       return { revision: revisions[this.serving], checks };
@@ -80,7 +94,8 @@ test("the paired candidate replaces the serving release and leaves its books unt
     candidate,
     execution: executions[candidate.migrator],
     revision: revisions[candidate.runtime],
-    compatibility: "previous runtime accepted on the expanded schema",
+    review: [],
+    journeys: "f".repeat(40),
     checks,
   });
   assert.equal(target.serving, candidate.runtime);
@@ -114,27 +129,24 @@ test("an unconfirmed candidate migration leaves the previous release serving", a
   }
 });
 
-test("a migration that rewrites or removes existing records never reaches rollout", async () => {
-  for (const after of [
-    { ...ledger, entries: 1 },
-    {
-      ...ledger,
-      entries: 2,
-      journal_lines: { ...ledger.journal_lines, digest: "y" },
-    },
-    new Error("Migration removed properties.mgmt_fee_bps"),
+test("a migration that loses rows or touches posted history never reaches rollout", async () => {
+  const posted = ledger.journal_lines;
+  for (const change of [
+    { entries: table({ rows: 1 }) },
+    { journal_lines: undefined },
+    { journal_lines: { ...posted, rows: 3 } },
+    { journal_lines: { ...posted, columns: { id: "1", name: "9" } } },
+    { journal_lines: { ...posted, columns: { id: "1" } } },
   ]) {
     const target = synthetic();
     const books = target.books;
-    let calls = 0;
-    target.books = async function (baseline) {
-      if (++calls !== 2) return books.call(this);
-      assert.deepEqual(baseline, { ...ledger, entries: 2 });
-      if (after instanceof Error) throw after;
-      return after;
+    target.books = async function () {
+      const now = await books.call(this);
+      return this.schema.length === 2 ? { ...now, ...change } : now;
     };
     await assert.rejects(promote(target), {
-      message: /Migration (changed existing records|removed)/,
+      message:
+        /^Migration (removed records from|removed append-only|changed append-only) /,
       progress: {
         phase: "compatibility",
         execution: executions[candidate.migrator],
@@ -142,6 +154,32 @@ test("a migration that rewrites or removes existing records never reaches rollou
     });
     assert.equal(target.serving, current.runtime);
   }
+});
+
+test("a change to other existing data reaches the approver instead of passing silently", () => {
+  const { properties } = ledger;
+  const review = (now) => schemaReview({ properties }, { properties: now });
+  assert.deepEqual(review(properties), []);
+  assert.deepEqual(
+    review({ ...properties, columns: { ...properties.columns, added: "3" } }),
+    [],
+  );
+  assert.deepEqual(review(undefined), ["removed table properties"]);
+  assert.deepEqual(review({ ...properties, columns: { id: "1" } }), [
+    "removed properties.name",
+  ]);
+  assert.deepEqual(review({ ...properties, columns: { id: "1", name: "9" } }), [
+    "rewrote properties.name",
+  ]);
+  assert.deepEqual(
+    review({ ...properties, rows: 5, columns: { id: "8", name: "9" } }),
+    ["added 3 rows to properties"],
+  );
+  assert.deepEqual(
+    review({ ...properties, rules: [...properties.rules, "UNIQUE (name)"] }),
+    ["new rule on properties: UNIQUE (name)"],
+  );
+  assert.deepEqual(review({ ...properties, rules: [] }), []);
 });
 
 test("a previous release that cannot work on the new schema blocks rollout", async () => {

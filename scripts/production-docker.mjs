@@ -78,17 +78,38 @@ export function productionDocker() {
       { input, encoding: "utf8", timeout: 60000, stdio: "pipe" },
     ).trim();
   }
-  function columns() {
+  // Each table's columns, key, append-only standing and the rules that can refuse
+  // a write. Only new rules matter, so constraint names are left out.
+  function catalog() {
     return JSON.parse(
       sql(
-        `SELECT json_object_agg(relname, cols) FROM (
-           SELECT c.relname, json_agg(a.attname ORDER BY a.attname) AS cols
-           FROM pg_class c
-           JOIN pg_attribute a ON a.attrelid = c.oid
-           WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
-             AND a.attnum > 0 AND NOT a.attisdropped
-             AND c.relname NOT IN (${ignored.map((t) => `'${t}'`).join(", ")})
-           GROUP BY c.relname) t;`,
+        `SELECT json_object_agg(c.relname, json_build_object(
+           'columns', (SELECT json_agg(a.attname ORDER BY a.attname) FROM pg_attribute a
+             WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped),
+           'key', (SELECT coalesce(json_agg(a.attname ORDER BY a.attname), '[]') FROM pg_index i
+             JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (i.indkey)
+             WHERE i.indrelid = c.oid AND i.indisprimary),
+           'appendOnly', NOT has_any_column_privilege('leasebook_app', c.oid, 'UPDATE')
+             AND NOT has_table_privilege('leasebook_app', c.oid, 'DELETE'),
+           'rules', (SELECT coalesce(json_agg(rule ORDER BY rule), '[]') FROM (
+             SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint
+               WHERE conrelid = c.oid AND contype IN ('c', 'f', 'p', 'u', 'x')
+             UNION ALL SELECT pg_get_indexdef(indexrelid) FROM pg_index
+               WHERE indrelid = c.oid AND indisunique
+                 AND NOT EXISTS (SELECT FROM pg_constraint WHERE conindid = indexrelid)
+             UNION ALL SELECT attname || ' is required' FROM pg_attribute
+               WHERE attrelid = c.oid AND attnum > 0 AND NOT attisdropped
+                 AND attnotnull AND NOT atthasdef AND attidentity = ''
+             UNION ALL SELECT pg_get_triggerdef(oid) FROM pg_trigger
+               WHERE tgrelid = c.oid AND NOT tgisinternal
+             UNION ALL SELECT concat_ws(' ', 'policy', permissive, cmd, roles::text, qual, with_check)
+               FROM pg_policies WHERE schemaname = 'public' AND tablename = c.relname
+             UNION ALL SELECT 'the app may not ' || p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p
+               WHERE NOT has_table_privilege('leasebook_app', c.oid, p)
+           ) r)))
+         FROM pg_class c
+         WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+           AND c.relname NOT IN (${ignored.map((t) => `'${t}'`).join(", ")});`,
       ),
     );
   }
@@ -158,30 +179,34 @@ export function productionDocker() {
       );
       return app;
     },
-    // Content of every existing table, so a rewrite shows even when counts match.
-    books(baseline) {
-      const actual = columns();
-      const wanted = baseline ?? actual;
-      const selects = Object.entries(wanted).map(([table, entry]) => {
-        const names = Array.isArray(entry) ? entry : entry.columns;
-        for (const column of names)
-          if (!actual[table]?.includes(column))
-            throw new Error("Migration removed " + table + "." + column);
-        const row = names.map((column) => `"${column}"`).join(", ");
-        return `SELECT '${table}', count(*), md5(coalesce(string_agg(h, '' ORDER BY h), ''))
-          FROM (SELECT md5(ROW(${row})::text) AS h FROM public."${table}") t`;
-      });
+    // Every column of every table, tied to its row's key, so a rewrite shows even
+    // when counts match.
+    books() {
+      const tables = catalog();
+      const selects = Object.entries(tables).map(
+        ([table, { columns, key }]) => {
+          const digests = columns.map((column) => {
+            const row = [...key, column].map((name) => `"${name}"`).join(", ");
+            return `md5(coalesce(string_agg(md5(ROW(${row})::text), '' ORDER BY md5(ROW(${row})::text)), ''))`;
+          });
+          return `SELECT '${table}', count(*), (ARRAY[${digests.join(", ")}])::text FROM public."${table}"`;
+        },
+      );
       const rows = sql(selects.join("\nUNION ALL\n") + ";").split("\n");
       return Object.fromEntries(
         rows.map((line) => {
-          const [table, count, digest] = line.split("|");
-          const entry = wanted[table];
+          const [table, count, digests] = line.split("|");
+          const { columns, appendOnly, rules } = tables[table];
+          const values = digests.slice(1, -1).split(",");
           return [
             table,
             {
-              columns: Array.isArray(entry) ? entry : entry.columns,
+              appendOnly,
+              rules,
               rows: Number(count),
-              digest,
+              columns: Object.fromEntries(
+                columns.map((column, i) => [column, values[i]]),
+              ),
             },
           ];
         }),
@@ -225,12 +250,14 @@ export function productionDocker() {
         '{{index .Config.Labels "org.opencontainers.image.revision"}}',
         image,
       );
+      const source = journeySource(commit);
       execFileSync("docker", ["cp", "-", probe + ":/"], {
-        input: journeySource(commit),
+        input: source.archive,
         stdio: "pipe",
       });
       complete(probe);
       remove(id);
+      return source.commit;
     },
     verify() {
       const checks = this.probe();
@@ -254,27 +281,28 @@ export function productionDocker() {
   };
 }
 
-function journeySource(commit) {
-  if (!/^[0-9a-f]{40}$/.test(commit))
+// Releases before v0.52.7 shipped no journeys of their own, so they run today's.
+// Any other failure to read them is an error, never a silent substitute.
+function journeySource(released) {
+  if (!/^[0-9a-f]{40}$/.test(released))
     throw new Error("Previous runtime has no source revision");
-  const archive = (revision) =>
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "core.autocrlf=false",
-        "archive",
-        "--format=tar",
-        revision,
-        "scripts/staging-smoke.mjs",
-        "seed/cutover-fixture",
-      ],
-      { stdio: "pipe", maxBuffer: 1 << 26 },
-    );
-  try {
-    return archive(commit);
-  } catch {
-    // Releases before v0.52.7 shipped no journeys of their own.
-    return archive("HEAD");
-  }
+  const git = (...args) =>
+    execFileSync("git", args, { stdio: "pipe", maxBuffer: 1 << 26 });
+  const journeys = "scripts/staging-smoke.mjs";
+  const shipped = git("ls-tree", "--name-only", released, "--", journeys);
+  const commit = shipped.length
+    ? released
+    : git("rev-parse", "HEAD").toString().trim();
+  return {
+    commit,
+    archive: git(
+      "-c",
+      "core.autocrlf=false",
+      "archive",
+      "--format=tar",
+      commit,
+      journeys,
+      "seed/cutover-fixture",
+    ),
+  };
 }

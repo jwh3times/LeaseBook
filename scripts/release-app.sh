@@ -25,9 +25,9 @@ require_identity() {
 }
 
 require_waits() {
-  migration_wait=${MIGRATION_WAIT_SECONDS:-2100}
+  job_wait=${MIGRATION_WAIT_SECONDS:-2100}
   revision_wait=${REVISION_WAIT_SECONDS:-300}
-  if [[ ! "$migration_wait" =~ ^[1-9][0-9]{0,3}$ ]] || (( migration_wait > 2100 )); then
+  if [[ ! "$job_wait" =~ ^[1-9][0-9]{0,3}$ ]] || (( job_wait > 2100 )); then
     fail "The migration polling limit must be between 1 and 2100 seconds."
   fi
   if [[ ! "$revision_wait" =~ ^[1-9][0-9]{0,2}$ ]] || (( revision_wait > 300 )); then
@@ -79,7 +79,7 @@ run_job() {
   fi
   printf '%s execution: %s\n' "${kind^}" "$execution"
 
-  deadline=$((SECONDS + migration_wait))
+  deadline=$((SECONDS + job_wait))
   while (( SECONDS < deadline )); do
     remaining=$((deadline - SECONDS))
     if ! status=$(timeout "${remaining}s" az containerapp job execution show --name "$job" \
@@ -113,8 +113,9 @@ run_migration() {
       "LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS=true"
 }
 
+# Leaves the confirmed revision's name in $revision.
 roll_out() {
-  local label=$1 revision deadline remaining ready image
+  local label=$1 deadline remaining ready image
   if ! revision=$(timeout 180s az containerapp update --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
     --image "$RUNTIME_IMAGE" --query properties.latestRevisionName -o tsv --only-show-errors) ||
     [[ "$revision" != "$APP_NAME"--* || ! "$revision" =~ ^[a-z0-9-]+$ ]]; then

@@ -9,13 +9,14 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test, { describe } from "node:test";
+import test, { after, before, describe } from "node:test";
 import { brief, migrationRisk } from "./release-brief.mjs";
 import {
   admit,
   promotion,
   rehearsalJob,
   rehearsalStep,
+  tested,
 } from "./release-candidate.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -119,6 +120,30 @@ test("a published pair whose staging rehearsal was skipped or failed is untested
     assert.throws(() => decide({ jobs }), /never passed the staging rehearsal/);
 });
 
+test("a candidate needs the staging result that names its exact digests", () => {
+  const result = {
+    status: "passed",
+    pair,
+    commit: record.commit,
+    runtime: record.runtime,
+    migrator: record.migrator,
+  };
+  assert.equal(tested(candidate, result), candidate);
+  for (const change of [
+    { status: "failed" },
+    { pair: image("leasebook-releases", "9") },
+    { commit: "c".repeat(40) },
+    // Another workflow's images, built from the same commit.
+    { runtime: image("leasebook", "9") },
+    { migrator: image("leasebook-migrator", "9") },
+  ])
+    assert.throws(
+      () => tested(candidate, { ...result, ...change }),
+      /covered different images/,
+    );
+  assert.throws(() => tested(candidate, undefined), /covered different images/);
+});
+
 test("the staging evidence names a step CI really runs", () => {
   const verify = read(".github/workflows/ci.yml")
     .split("\n  " + rehearsalJob + ":\n")[1]
@@ -127,6 +152,9 @@ test("the staging evidence names a step CI really runs", () => {
   const step = verify.split("      - name: " + rehearsalStep + "\n")[1];
   assert.match(step, /run: node scripts\/staging-rehearsal\.mjs/);
   assert.doesNotMatch(step, /continue-on-error/);
+  assert.match(step, /tee [^\n]*"\$RUNNER_TEMP\/staging-rehearsal\.json"/);
+  assert.match(step, /name: staging-rehearsal-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(step, /path: \$\{\{ runner\.temp \}\}\/staging-rehearsal\.json/);
 });
 
 test("approval covers exactly the release that was presented", () => {
@@ -161,6 +189,8 @@ const rehearsal = {
   current: { runtime: current.runtime, migrator: current.migrator },
   execution: "e".repeat(64),
   checks: ["https", "invariants"],
+  review: [],
+  journeys: current.commit,
 };
 const folder = "src/LeaseBook.Web/Migrations/";
 const added = (name) => ({ status: "A", path: folder + name });
@@ -176,6 +206,16 @@ test("migration risk flags everything that is not plainly additive", () => {
     review: false,
   });
   for (const body of [
+    'migrationBuilder.CreateTable(name: "t"); migrationBuilder.CreateIndex(table: "t", unique: true);',
+    'migrationBuilder.AddColumn<int>(table: "t", nullable: false, defaultValue: 0);',
+    'migrationBuilder.AddColumn<int>(table: "t", nullable: true);',
+  ])
+    assert.equal(risk(body).review, false, body);
+  for (const body of [
+    'migrationBuilder.CreateIndex(table: "t", unique: true);',
+    'migrationBuilder.CreateTable(name: "u"); migrationBuilder.CreateIndex(table: "t");',
+    'migrationBuilder.AddColumn<int>(table: "t", nullable: false);',
+    'migrationBuilder.CreateTable(name: "t"); Helper.Seed(migrationBuilder);',
     'migrationBuilder.AddColumn<int>(); migrationBuilder.DropColumn("x");',
     'migrationBuilder.Sql("UPDATE owners SET x = 1");',
     "migrationBuilder.AlterColumn<int>();",
@@ -239,6 +279,30 @@ test("the approver sees the pair, changes, evidence, risk and rollback choice", 
   ])
     assert.ok(text.includes(value), value);
   assert.equal(text.match(/```/g).length, 2);
+});
+
+test("the brief claims no more compatibility than the rehearsal showed", () => {
+  const text = (change) =>
+    brief({
+      candidate,
+      current,
+      changes: [],
+      migrations: [],
+      rehearsal: { ...rehearsal, ...change },
+      server: "",
+    });
+  assert.match(text(), /None\. No new migrations/);
+  assert.match(text(), /passed its own journeys/);
+  assert.match(text(), /Other write paths were not exercised/);
+  assert.match(text(), /application-only fault can return to it/);
+  const reviewed = text({ review: ["removed properties.name"] });
+  assert.match(reviewed, /Read before approving/);
+  assert.match(reviewed, /- `removed properties\.name`/);
+  assert.doesNotMatch(reviewed, /application-only fault can return to it/);
+  assert.match(
+    text({ journeys: "d".repeat(40) }),
+    /passed today's \(it shipped none\) journeys/,
+  );
 });
 
 test("a rehearsal of another pair cannot support this approval", () => {
@@ -376,6 +440,38 @@ test("the workflow presents before it asks and never builds or skips the gate", 
   );
 });
 
+// A real history: the serving release, the approved one built on it, and another
+// that migrated production but never became part of the approved one.
+const history = {};
+before(() => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "prod-history-"));
+  const git = (...args) => {
+    const result = spawnSync("git", args, {
+      encoding: "utf8",
+      input: "",
+      env: {
+        ...process.env,
+        GIT_DIR: directory,
+        GIT_AUTHOR_NAME: "test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  history.directory = directory;
+  git("init", "--quiet", "--bare");
+  const tree = git("mktree");
+  history.serving = git("commit-tree", tree, "-m", "serving");
+  const next = (name) =>
+    git("commit-tree", tree, "-p", history.serving, "-m", name);
+  history.release = next("release");
+  history.abandoned = next("abandoned");
+});
+after(() => rmSync(history.directory, { recursive: true, force: true }));
+
 async function deploy(t, scenario = "success", overrides = {}) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "prod-release-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -393,13 +489,17 @@ case "$1 $2 $3" in
     if [[ $SCENARIO == wrong-login ]]; then echo demo-client; else echo prod-client; fi ;;
   "containerapp show --name")
     case "$*" in
-      *latestReadyRevisionName*) if [[ $SCENARIO == unready ]]; then echo old; else echo lb-prod-app--new; fi ;;
-      *containers*) if [[ $SCENARIO == drifted ]]; then echo "$RUNTIME_IMAGE"; else echo "$CURRENT_RUNTIME_IMAGE"; fi ;;
+      *latestReadyRevisionName*)
+        if [[ $SCENARIO != unready ]] && grep -q '^containerapp update' "$CALLS"; then echo lb-prod-app--new
+        else echo lb-prod-app--old; fi ;;
       *) if [[ $SCENARIO == unguarded ]]; then echo false; else echo true; fi ;;
     esac ;;
   "containerapp job show") if [[ $SCENARIO == "no-$kind" ]]; then exit 1; else echo true; fi ;;
   "containerapp job execution")
-    if [[ $4 == list ]]; then
+    if [[ $4 == list && "$*" == *startTime* ]]; then
+      if [[ $SCENARIO == never-migrated ]]; then exit 0; fi
+      if [[ $SCENARIO == tag-migrated ]]; then echo ghcr.io/jwh3times/leasebook-migrator:latest; else echo "$LAST_MIGRATOR"; fi
+    elif [[ $4 == list ]]; then
       if [[ $SCENARIO == "busy-$kind" ]]; then echo running; fi
     elif [[ $SCENARIO == "failed-$kind" ]]; then echo Failed
     elif [[ $SCENARIO == "slow-$kind" ]]; then echo Running
@@ -409,7 +509,12 @@ case "$1 $2 $3" in
     echo "lb-prod-$kind-abcd" ;;
   "containerapp update --name") echo lb-prod-app--new ;;
   "containerapp revision show")
-    if [[ $SCENARIO == wrong-image ]]; then echo "$MIGRATOR_IMAGE"; else echo "$RUNTIME_IMAGE"; fi ;;
+    if [[ "$*" == *"--revision lb-prod-app--old "* ]]; then
+      if [[ $SCENARIO == drifted ]]; then echo "$RUNTIME_IMAGE"; else echo "$CURRENT_RUNTIME_IMAGE"; fi
+    elif [[ $SCENARIO == wrong-image ]]; then echo "$MIGRATOR_IMAGE"; else echo "$RUNTIME_IMAGE"; fi ;;
+  "containerapp revision list")
+    echo lb-prod-app--new
+    if [[ $SCENARIO == lingering ]]; then echo lb-prod-app--old; fi ;;
   *) exit 2 ;;
 esac
 `,
@@ -420,6 +525,13 @@ esac
     `#!/usr/bin/env bash
 echo "probe $*" >> "$CALLS"
 [[ $SCENARIO != probe-failed ]]
+`,
+    { mode: 0o700 },
+  );
+  writeFileSync(
+    path.join(directory, "docker"),
+    `#!/usr/bin/env bash
+if [[ $1 == image ]]; then [[ $SCENARIO == unlabelled ]] || echo "$SCHEMA_COMMIT"; fi
 `,
     { mode: 0o700 },
   );
@@ -440,9 +552,16 @@ echo "probe $*" >> "$CALLS"
       RUNTIME_IMAGE: candidate.runtime,
       MIGRATOR_IMAGE: candidate.migrator,
       CURRENT_RUNTIME_IMAGE: current.runtime,
+      GIT_DIR: history.directory,
+      RELEASE_COMMIT: history.release,
+      SCHEMA_COMMIT:
+        scenario === "schema-ahead" ? history.abandoned : history.serving,
+      LAST_MIGRATOR: current.migrator,
       // The verification job shares this limit with the migration before it.
       MIGRATION_WAIT_SECONDS: scenario === "slow-migrate" ? "1" : "5",
-      REVISION_WAIT_SECONDS: scenario === "unready" ? "1" : "5",
+      REVISION_WAIT_SECONDS: ["unready", "lingering"].includes(scenario)
+        ? "1"
+        : "5",
       ...overrides,
     },
   };
@@ -486,7 +605,11 @@ describe("the production deployment script", { concurrency: 6 }, () => {
     assert.ok(steps[3].includes("--image " + candidate.runtime));
     assert.match(steps[3], /--args check-invariants /);
     assert.match(steps[3], /=secretref:connectionstrings-ops /);
-    const [, app, , migrator, , verifier] = result.calls.split("\n");
+    const asked = (start) =>
+      result.calls.split("\n").find((line) => line.startsWith(start));
+    const app = asked("containerapp show");
+    const migrator = asked("containerapp job show --name lb-prod-migrate");
+    const verifier = asked("containerapp job show --name lb-prod-verify");
     for (const clause of [
       "minReplicas >= `1`",
       "activeRevisionsMode == 'Single'",
@@ -512,6 +635,10 @@ describe("the production deployment script", { concurrency: 6 }, () => {
     ["busy-migrate", /migration job already has a nonterminal execution/],
     ["no-verify", /manual verification job/],
     ["busy-verify", /verification job already has a nonterminal execution/],
+    ["never-migrated", /which release last migrated/],
+    ["tag-migrated", /which release last migrated/],
+    ["unlabelled", /which release last migrated/],
+    ["schema-ahead", /which this release does not contain/],
   ])
     test(
       "production is untouched when preflight finds " + scenario,
@@ -539,6 +666,7 @@ describe("the production deployment script", { concurrency: 6 }, () => {
   for (const [scenario, error] of [
     ["unready", /did not become ready/],
     ["wrong-image", /does not report the selected runtime digest/],
+    ["lingering", /is not the only active one/],
     ["probe-failed", /Production verification failed/],
     ["unnamed-verify", /verification job returned no unambiguous/],
     ["failed-verify", /Verification execution .* ended as Failed/],

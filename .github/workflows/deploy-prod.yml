@@ -91,6 +91,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Full history: the script checks that this release contains the last one to migrate.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -133,7 +135,9 @@ jobs:
       # jobs inside its network. The app changes only after that exact migration succeeds, and the
       # job passes only after read-only verification does.
       - name: Promote the approved pair and verify it
-        run: bash scripts/deploy-prod.sh
+        shell: bash
+        # The names and results it prints are the evidence to record for this release.
+        run: bash scripts/deploy-prod.sh | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
           APP_NAME: lb-prod-app
@@ -142,3 +146,4 @@ jobs:
           RUNTIME_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).candidate.runtime }}
           MIGRATOR_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).candidate.migrator }}
           CURRENT_RUNTIME_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).current.runtime }}
+          RELEASE_COMMIT: ${{ fromJSON(needs.prepare.outputs.release).candidate.commit }}

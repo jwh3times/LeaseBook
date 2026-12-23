@@ -43,8 +43,9 @@ headers. Check client addresses, host-only sessions and MFA after restart in eac
 Production promotes the same two private images by digest from GHCR, so it no longer needs its own
 registry or a build during deployment. A release is admitted only with a successful main CI run and
 a passed staging rehearsal for that exact run and attempt. It must then replace the serving release
-on a disposable network. The serving release has to pass its own journeys on the new schema, and
-existing columns must keep their contents. Every release needs a new approval on `prod`, urgent and
+on a disposable network. The serving release has to pass its own journeys on the new schema.
+Lost rows or a change to an append-only table stop it, and other changes to existing data go to the
+approver. Every release needs a new approval on `prod`, urgent and
 self-authored ones included, and the job refuses an approval while administrators can bypass the
 gate. Success requires non-writing external checks and an in-network invariant sweep as
 `leasebook_ops`. Failure stops without reversing the migration.
