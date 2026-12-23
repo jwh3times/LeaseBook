@@ -3,7 +3,7 @@
 - **Audience:** Operators and maintainers
 - **Status:** Living runbook; canonical error-diagnosis reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2026-12-23
 
 How to turn the reference an operator sees on screen into the full server-side detail in
 Application Insights. See [ADR-025](../adr/ADR-025-error-contract-and-observability.md) for the
@@ -493,7 +493,7 @@ own deserializer:
 Every one of those was confirmed against the CLI's own deserializer, and **not one of them errors**. So
 "use the wire names" is not a rule anyone can apply from memory. `secretref` is the _likely_ typo rather
 than an exotic one, too: the `--env-vars` flag form spells it `secretref:` in lower case, and
-`deploy-prod.yml` uses exactly that spelling for the migrator.
+`scripts/release-app.sh` uses exactly that spelling for the migrator.
 
 Two of these are worse than the rest.
 

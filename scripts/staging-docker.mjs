@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const appEnv = [
+export const appEnv = [
   "-e",
   "ASPNETCORE_ENVIRONMENT=Development",
   "-e",
@@ -14,7 +14,7 @@ const appEnv = [
   "ConnectionStrings__Default=Host=db;Database=leasebook;Username=leasebook_app;Password=dev_app_pw",
 ];
 
-function docker(...args) {
+export function docker(...args) {
   return execFileSync("docker", args, {
     encoding: "utf8",
     timeout: 120000,
@@ -22,8 +22,83 @@ function docker(...args) {
   }).trim();
 }
 
-function inspect(id) {
+export function inspect(id) {
   return JSON.parse(docker("container", "inspect", id))[0];
+}
+
+export function probeImage() {
+  const image = readFileSync("Dockerfile", "utf8").match(
+    /^FROM (node:[\w.-]+@sha256:[a-f0-9]{64}) AS web$/m,
+  )?.[1];
+  if (!image) throw new Error("Missing pinned probe image");
+  return image;
+}
+
+// A one-day certificate for names only the private bridge resolves.
+export function certificate(...hosts) {
+  const directory = mkdtempSync(join(tmpdir(), "leasebook-cert-"));
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=" + hosts[0],
+      "-addext",
+      "subjectAltName=" + hosts.map((host) => "DNS:" + host).join(","),
+      "-keyout",
+      "key.pem",
+      "-out",
+      "cert.pem",
+    ],
+    { cwd: directory, stdio: "pipe" },
+  );
+  chmodSync(join(directory, "key.pem"), 0o644);
+  return directory;
+}
+
+export function isolated(network, name) {
+  const bridge = JSON.parse(docker("network", "inspect", network))[0];
+  return (
+    bridge.Internal === true && bridge.Name === name && bridge.Id === network
+  );
+}
+
+export async function databaseReady(id) {
+  for (let i = 0; i < 60; i++) {
+    try {
+      docker("exec", id, "pg_isready", "-h", "127.0.0.1", "-U", "postgres");
+      return true;
+    } catch {
+      await delay(1000);
+    }
+  }
+  throw new Error("Synthetic database not ready");
+}
+
+// Serve one image over HTTPS as the only holder of this private name.
+export function serveHttps(create, directory, host, image, ...options) {
+  const id = create(
+    ...options,
+    "--network-alias",
+    host,
+    "-e",
+    "ASPNETCORE_URLS=https://+:8443",
+    "-e",
+    "ASPNETCORE_Kestrel__Certificates__Default__Path=/cert.pem",
+    "-e",
+    "ASPNETCORE_Kestrel__Certificates__Default__KeyPath=/key.pem",
+    image,
+  );
+  for (const file of ["key.pem", "cert.pem"])
+    docker("cp", join(directory, file), id + ":/" + file);
+  docker("start", id);
+  return id;
 }
 
 // All application work runs on a new internal bridge. No host ports, external
@@ -31,7 +106,7 @@ function inspect(id) {
 export function stagingDocker(env) {
   const name = "lb-rehearsal-" + randomUUID();
   const containers = [];
-  let network, directory, volume, app, probeImage;
+  let network, directory, volume, app;
   function create(...args) {
     const id = docker("create", "--network", name, "--pull=never", ...args);
     containers.push(id);
@@ -53,13 +128,9 @@ export function stagingDocker(env) {
       };
     },
     async prepare() {
-      probeImage = readFileSync("Dockerfile", "utf8").match(
-        /^FROM (node:[\w.-]+@sha256:[a-f0-9]{64}) AS web$/m,
-      )?.[1];
-      if (!probeImage) throw new Error("Missing pinned probe image");
       if (env.GITHUB_SHA) {
         docker("pull", "postgres:18");
-        docker("pull", probeImage);
+        docker("pull", probeImage());
         for (const image of [env.RUNTIME_IMAGE, env.MIGRATOR_IMAGE]) {
           if (
             docker(
@@ -74,13 +145,7 @@ export function stagingDocker(env) {
         }
       }
       network = docker("network", "create", "--internal", name);
-      const bridge = JSON.parse(docker("network", "inspect", network))[0];
-      if (
-        bridge.Internal !== true ||
-        bridge.Name !== name ||
-        bridge.Id !== network
-      )
-        return false;
+      if (!isolated(network, name)) return false;
       volume = docker("volume", "create", name);
       const db = create(
         "--network-alias",
@@ -95,15 +160,7 @@ export function stagingDocker(env) {
         db + ":/docker-entrypoint-initdb.d/bootstrap.sql",
       );
       docker("start", db);
-      for (let i = 0; i < 60; i++) {
-        try {
-          docker("exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "postgres");
-          return true;
-        } catch {
-          await delay(1000);
-        }
-      }
-      throw new Error("Synthetic database not ready");
+      return databaseReady(db);
     },
     migrate(image) {
       const id = create(
@@ -126,53 +183,22 @@ export function stagingDocker(env) {
       for (const org of ["demo", "cutover", "portal"]) {
         complete(create(...appEnv, ...storage, image, "seed", "--org", org));
       }
-      directory = mkdtempSync(join(tmpdir(), "leasebook-cert-"));
-      execFileSync(
-        "openssl",
-        [
-          "req",
-          "-x509",
-          "-newkey",
-          "rsa:2048",
-          "-nodes",
-          "-days",
-          "1",
-          "-subj",
-          "/CN=stage.test",
-          "-addext",
-          "subjectAltName=DNS:stage.test",
-          "-keyout",
-          "key.pem",
-          "-out",
-          "cert.pem",
-        ],
-        { cwd: directory, stdio: "pipe" },
-      );
-      const key = join(directory, "key.pem");
-      chmodSync(key, 0o644);
-      app = create(
+      directory = certificate("stage.test");
+      app = serveHttps(
+        create,
+        directory,
+        "stage.test",
+        image,
         ...appEnv,
         ...storage,
-        "--network-alias",
-        "stage.test",
-        "-e",
-        "ASPNETCORE_URLS=https://+:8443",
-        "-e",
-        "ASPNETCORE_Kestrel__Certificates__Default__Path=/cert.pem",
-        "-e",
-        "ASPNETCORE_Kestrel__Certificates__Default__KeyPath=/key.pem",
-        image,
       );
-      docker("cp", key, app + ":/key.pem");
-      docker("cp", join(directory, "cert.pem"), app + ":/cert.pem");
-      docker("start", app);
       return app;
     },
     smoke() {
       const probe = create(
         "-e",
         "NODE_EXTRA_CA_CERTS=/cert.pem",
-        probeImage,
+        probeImage(),
         "node",
         "/probe.mjs",
       );

@@ -38,6 +38,19 @@ its own Postgres keyring, wrapping key and runtime identity. Preserve historical
 versions. Verify each ingress peer and hop count independently before trusting forwarded
 headers. Check client addresses, host-only sessions and MFA after restart in each target.
 
+## Amendment 2026-12-23
+
+Production promotes the same two private images by digest from GHCR, so it no longer needs its own
+registry or a build during deployment. A release is admitted only with a successful main CI run and
+a passed staging rehearsal for that exact run and attempt. It must then replace the serving release
+on a disposable network. The serving release has to pass its own journeys on the new schema, and
+existing columns must keep their contents. Every release needs a new approval on `prod`, urgent and
+self-authored ones included, and the job refuses an approval while administrators can bypass the
+gate. Success requires non-writing external checks and an in-network invariant sweep as
+`leasebook_ops`. Failure stops without reversing the migration.
+[Production promotion](../../infra/README.md#production-promotion) holds the procedure and the
+infrastructure still to be provided. Production remains disabled.
+
 ## Consequences
 
 This removes the publication step and the need for a separate staging registry. Operators must

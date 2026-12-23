@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stagingDocker } from "./staging-docker.mjs";
 
-function pinned(image, name) {
+export function pinned(image, name) {
   const prefix = "ghcr.io/jwh3times/" + name + "@sha256:";
   return (
     image?.startsWith(prefix) &&
@@ -38,6 +38,26 @@ export async function rehearse(env, target) {
   return runPair(env, target);
 }
 
+// A start is not a success. Only the exact execution's clean exit counts.
+export async function migrate(target, image, progress) {
+  const execution = await target.migrate(image);
+  if (!/^[0-9a-f]{64}$/.test(execution))
+    throw new Error("Migration ID missing");
+  progress.execution = execution;
+  const record = await target.inspect(execution);
+  const state = record?.State;
+  if (
+    record?.Id !== execution ||
+    state?.Status !== "exited" ||
+    state.ExitCode !== 0 ||
+    state.OOMKilled !== false ||
+    state.Error !== ""
+  ) {
+    throw new Error("Migration success unconfirmed for " + execution);
+  }
+  return execution;
+}
+
 async function runPair(env, target) {
   const lock = join(
     target.lockRoot ?? tmpdir(),
@@ -56,21 +76,7 @@ async function runPair(env, target) {
     if ((await target.prepare()) !== true)
       throw new Error("Isolation unconfirmed");
     progress.phase = "migration";
-    const execution = await target.migrate(env.MIGRATOR_IMAGE);
-    if (!/^[0-9a-f]{64}$/.test(execution))
-      throw new Error("Migration ID missing");
-    progress.execution = execution;
-    const record = await target.inspect(execution);
-    const state = record?.State;
-    if (
-      record?.Id !== execution ||
-      state?.Status !== "exited" ||
-      state.ExitCode !== 0 ||
-      state.OOMKilled !== false ||
-      state.Error !== ""
-    ) {
-      throw new Error("Migration success unconfirmed for " + execution);
-    }
+    const execution = await migrate(target, env.MIGRATOR_IMAGE, progress);
     progress.phase = "rollout";
     const revision = await target.rollout(env.RUNTIME_IMAGE);
     progress.phase = "smoke";

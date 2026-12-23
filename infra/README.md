@@ -28,7 +28,7 @@ deployment switches unset until then. Use environment secrets only for Azure log
 | ------------------ | ------------------------------------------- | ---------------------------------------- |
 | `demo`             | Manual dispatch, opt-in and required review | Existing demo app and migration job only |
 | `customer-staging` | Successful push CI only, disabled           | Separate staging app and job only        |
-| `prod`             | Manual approval, disabled                   | Separate production resources only       |
+| `prod`             | Approval per release, disabled              | Separate production resources only       |
 
 1. Drain old runs before changing concurrency groups. Disable the old staging switch. Keep
    the old environment protected until its federation, credentials and demo grants are revoked.
@@ -42,8 +42,8 @@ deployment switches unset until then. Use environment secrets only for Azure log
    and audience `api://AzureADTokenExchange`. Reject wildcard, shared or branch-only trust.
    Environment subjects alone do not restrict events. Protect workflow edits and review every
    job able to request these identities.
-3. Scope demo and staging principals to app read/update and revision read on their own app,
-   job read/start and execution read on their own job. Exclude inherited cross-target writes,
+3. Scope each release principal to app read/update and revision read on its own app, and job
+   read/start and execution read on its own migration and verification jobs. Exclude inherited cross-target writes,
    role assignment, vault access and provisioning. Use separate resource groups, workload
    identities, databases, vaults, wrapping keys, storage, sessions, queues, telemetry and mail.
    Restrict staging access by identity. Use only synthetic data and sandbox integrations.
@@ -55,8 +55,8 @@ There is no hosted staging deployment workflow. The proposed main push CI job mu
 checks before calling `node scripts/release-target.mjs customer-staging` with its login client
 ID as `RELEASE_CLIENT_ID`, independently verified `STAGING_RELEASE_CLIENT_ID` and
 `DEMO_RELEASE_CLIENT_ID`, and explicit `CUSTOMER_STAGING_DEPLOYMENT_ENABLED=true`.
-Never invoke the demo script from that job. The legacy prod job additionally requires repository
-variable `PROD_DEPLOYMENT_ENABLED=true`. Keep it off pending production acceptance.
+Never invoke the demo script from that job. The [production job](#production-promotion) requires
+repository variable `PROD_DEPLOYMENT_ENABLED=true`. Keep it off pending production acceptance.
 
 ## Private CI release record
 
@@ -126,6 +126,75 @@ STAGING_REHEARSAL_ENABLED=true \
 
 Local results carry `local: true`. They cannot establish registry provenance, hosted identity,
 ingress or traffic routing. Never use them to authorize a hosted rollout.
+
+## Production promotion
+
+[**Deploy (prod)**](../.github/workflows/deploy-prod.yml) promotes a published pair and builds
+nothing. Dispatch it from `main` with two release records by digest: the candidate, and the one
+production serves now. There is no emergency option. An urgent fix takes the same path.
+
+**Before approval** the `prepare` job, which has no Azure identity:
+
+1. Admits a record only if its commit, run and attempt match a successful main push run whose
+   staging rehearsal step passed. A skipped rehearsal counts as untested.
+2. Rehearses the promotion below with both exact pairs.
+3. Writes the approval brief to the run summary: both releases by digest, changes, test evidence,
+   migration risk and rollback choice. A migration beyond added tables, columns and indexes is
+   marked for review. A change to a migration already in production stops the run.
+
+**After approval** the `deploy` job stops unless the run is a first attempt with exactly one
+approval, the `prod` environment still has a required reviewer, a branch rule and no administrator
+bypass, and both records still match what was presented. The sole maintainer may approve their own
+release. Then [the script](../scripts/deploy-prod.sh):
+
+1. Confirms production serves the release the rehearsal started from.
+2. Runs the migration job inside the network and waits for that exact execution to succeed.
+3. Updates the app and confirms the ready revision reports the approved digest.
+4. Checks HTTPS, health, readiness (which includes the database), private endpoints and closed
+   registration from outside. It never signs in or posts.
+5. Runs `check-invariants` for every organization inside the network as the read-only ops role.
+
+Any failure or uncertainty leaves the release unaccepted. Nothing is rolled back or retried
+automatically, and a migration is never reversed. Execution logs stay in Azure because the workflow
+log is public. Inspect the named execution before dispatching again. When public registration is
+built, add its route to the probe's list.
+
+**Before setting `PROD_DEPLOYMENT_ENABLED`** the operator must also provide what the Bicep does not
+yet: private GHCR access through `ghcr-pull` on the app and both jobs (the template still uses ACR),
+and a manual `lb-prod-verify` job with its own identity and a `connectionstrings-ops` secret for
+`leasebook_ops`. Set variables `RESOURCE_GROUP` and `PROD_RELEASE_CLIENT_ID` on the environment, and
+`DEMO_RELEASE_CLIENT_ID` where this job can read it. The script checks both jobs before it migrates.
+The first installation has no serving release to promote over, so it is a separate operator procedure.
+
+### Promotion rehearsal
+
+The rehearsal builds a disposable internal network with PostgreSQL over verified TLS, installs the
+serving release in Production mode with synthetic books, and then:
+
+1. Runs the candidate's migrator and requires a clean exit from that exact container.
+2. Requires every existing column to remain with unchanged contents. This also stops a deliberate
+   rewrite of existing data, which needs its own operator decision.
+3. Runs the serving release's own journeys, writes included, on the new schema.
+4. Starts the candidate and runs the production checks above against it.
+5. Requires every table to be unchanged by those checks, except the Data Protection keyring.
+
+To run it locally, build each pair from a trusted checkout of its commit and label the images, then
+pass image IDs. The label selects which journeys to run.
+
+```bash
+docker build --target runtime --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+  -t leasebook-local:candidate-runtime .
+docker build --target migrator -t leasebook-local:candidate-migrator .
+# Repeat at the serving commit as leasebook-local:current-runtime and current-migrator.
+id() { docker image inspect --format '{{.Id}}' "leasebook-local:$1"; }
+CURRENT_RUNTIME_IMAGE=$(id current-runtime) CURRENT_MIGRATOR_IMAGE=$(id current-migrator) \
+  RUNTIME_IMAGE=$(id candidate-runtime) MIGRATOR_IMAGE=$(id candidate-migrator) \
+  node scripts/production-rehearsal.mjs
+```
+
+A failure names its phase. In `compatibility` the serving release was never replaced. Split the
+schema change: expand first, and remove the old structure in a later release. Local results carry
+`local: true` and never authorize a hosted release.
 
 ## Demo release
 

@@ -224,9 +224,9 @@ jobs:
       - name: Test the challenged links script
         working-directory: ${{ github.workspace }}
         run: node --test scripts/challenged-links.test.mjs
-      - name: Test release gates and the staging rehearsal
+      - name: Test release gates and the release rehearsals
         working-directory: ${{ github.workspace }}
-        run: node --test scripts/deploy-demo.test.mjs scripts/release-pair.test.mjs scripts/customer-environments.test.mjs scripts/staging-rehearsal.test.mjs
+        run: node --test scripts/deploy-demo.test.mjs scripts/release-pair.test.mjs scripts/customer-environments.test.mjs scripts/staging-rehearsal.test.mjs scripts/production-rehearsal.test.mjs scripts/production-probe.test.mjs scripts/production-release.test.mjs
       # The guard on the named steps above (#692): its own header says what it checks and what it
       # cannot. This step is what puts the guard's own file under it.
       - name: Test that every script test file runs in a step

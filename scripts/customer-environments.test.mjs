@@ -59,7 +59,7 @@ test("every resource and identity is local and grants are exact", () => {
       assert.throws(() => validate(copy), /prod/, reference);
     }
   }
-  for (const role of ["runtime", "migrator", "release"]) {
+  for (const role of ["runtime", "migrator", "verifier", "release"]) {
     const copy = structuredClone(plan);
     copy.prod.grants[role].push("read:migrationSecret");
     assert.throws(() => validate(copy), /prod/);

@@ -133,6 +133,14 @@ Azure networking, identity propagation and Flexible Server behavior still requir
 compilation and local tests do not validate deployment. See the
 [operator procedure](../../infra/db/azure-bootstrap.md).
 
+### 2026-12-23 amendment
+
+The migration still runs as a job inside the network and must reach a confirmed terminal state.
+What changed is where its image comes from. The workflow no longer builds the migrator or matches
+the two images by tag. It promotes a pair that CI built together, by digest
+([ADR-061](ADR-061-private-staging-images.md)). A second in-network job runs the invariant sweep as
+the read-only ops role before a release counts as successful.
+
 ## Revisit trigger
 
 Reopen if any of the following happens:

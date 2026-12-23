@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living architecture guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-20
+- **Last reviewed:** 2026-12-23
 
 This is the canonical public map of the system **as implemented**. It explains how the pieces fit
 together and links the decisions that shaped them without reproducing every invariant. Accepted
@@ -516,6 +516,12 @@ The [manual demo release](../infra/README.md#demo-release) uses two private GHCR
 job migrates the dedicated Supabase database. The app takes the reviewed runtime digest only
 after the named migration execution succeeds. Restricted customer staging has no deployment
 job. Its [admission policy](../infra/README.md#release-boundaries) excludes manual dispatch.
+
+[Production promotion](../infra/README.md#production-promotion) is authored and disabled. It takes a
+published pair by digest and never builds one. The pair must first replace the serving release on a
+disposable network, where that release has to keep working on the new schema. Each release then needs
+its own approval, and success is reported only after read-only checks and an in-network invariant
+sweep.
 
 The full stack runs locally through Docker Compose — `./scripts/dev.ps1 app-up` brings up
 database → migrate → seed → app.

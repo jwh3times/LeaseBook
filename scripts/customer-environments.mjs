@@ -49,6 +49,9 @@ export function validate(plan) {
       "runtime",
       "migrator",
       "release",
+      "opsSecret",
+      "verification",
+      "verifier",
     ];
     assert.deepEqual(
       resources,
@@ -71,11 +74,14 @@ export function validate(plan) {
           "use:integrations",
         ],
         migrator: ["read:migrationSecret"],
+        verifier: ["read:opsSecret"],
         release: [
           "read-update:app",
           "read-revisions:app",
           "read-start:job",
           "read-executions:job",
+          "read-start:verification",
+          "read-executions:verification",
         ],
       },
       target,
