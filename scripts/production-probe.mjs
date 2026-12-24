@@ -10,11 +10,11 @@ import { setTimeout as delay } from "node:timers/promises";
 const unhealthy = 1;
 const unexplained = 2;
 const exposed = 3;
-let worst = 0;
+let findings = [];
 function report(severity, message) {
-  worst = Math.max(worst, severity);
-  console.error(message);
+  findings.push({ severity, message });
 }
+const worst = () => Math.max(0, ...findings.map(({ severity }) => severity));
 
 // Only these mean that nothing answered. A bad certificate or an unknown name
 // says nothing about the application.
@@ -52,15 +52,9 @@ const describe = ({ status }) =>
 
 // Readiness includes the application's own database connection.
 async function ready() {
-  const deadline =
-    Date.now() + Number(process.env.PROBE_WAIT_SECONDS ?? 60) * 1000;
-  for (;;) {
-    const { status, body } = await request("/api/health/ready");
-    if (status === 200 && body === "status: Healthy") return;
-    if (Date.now() >= deadline)
-      return report(unhealthy, "The host is not ready");
-    await delay(1000);
-  }
+  const { status, body } = await request("/api/health/ready");
+  if (status !== 200 || body !== "status: Healthy")
+    report(unhealthy, "The host is not ready");
 }
 
 async function healthy() {
@@ -126,17 +120,28 @@ async function registration() {
   }
 }
 
+// One dropped request is not a broken application, so only a fault that lasts the
+// whole wait counts. Anything worse is reported the first time it is seen.
+const deadline =
+  Date.now() + Number(process.env.PROBE_WAIT_SECONDS ?? 60) * 1000;
 try {
   origin = new URL(process.argv[2]);
   if (origin.protocol !== "https:") throw new Error("HTTPS origin required");
-  await ready();
-  await healthy();
-  // Always checked: an unhealthy host can still be an exposed one.
-  await access();
-  await registration();
-  if (worst === 0)
+  for (;;) {
+    findings = [];
+    await ready();
+    await healthy();
+    // Always checked: an unhealthy host can still be an exposed one.
+    await access();
+    await registration();
+    const left = deadline - Date.now();
+    if (worst() !== unhealthy || left <= 0) break;
+    await delay(Math.min(5000, left));
+  }
+  if (worst() === 0)
     console.log(JSON.stringify(["https", "ready", "access", "registration"]));
 } catch (error) {
   report(unexplained, error.cause?.message ?? error.message);
 }
-process.exitCode = worst;
+for (const { message } of findings) console.error(message);
+process.exitCode = worst();

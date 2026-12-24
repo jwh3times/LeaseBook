@@ -38,7 +38,11 @@ async function probe(
     (request, response) => {
       const route = request.method + " " + request.url;
       seen.push({ route, token: request.headers["x-xsrf-token"] });
-      const [status, body, cookie, location] = routes[route] ?? [401, ""];
+      const answer = routes[route] ?? [401, ""];
+      const [status, body, cookie, location] =
+        typeof answer === "function"
+          ? answer(seen.filter((request) => request.route === route).length)
+          : answer;
       if (status === "hang") return;
       if (status === "drop") return request.socket.destroy();
       if (status === "reset") return raw.at(-1).resetAndDestroy();
@@ -143,6 +147,35 @@ test("an unhealthy host is an application fault", async () => {
     assert.match(result.stderr, reason);
     assert.equal(result.stdout, "");
   }
+});
+
+test("one failed request does not make a healthy host a fault", async () => {
+  for (const [route, failure, answer] of [
+    ["GET /api/auth/me", ["drop"], [401, ""]],
+    ["GET /", [502, ""], healthy["GET /"]],
+    ["GET /api/health/ready", [503, ""], healthy["GET /api/health/ready"]],
+  ]) {
+    const result = await probe({
+      [route]: (nth) => (nth === 1 ? failure : answer),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    // What passed is not reported as a problem.
+    assert.equal(result.stderr, "");
+  }
+});
+
+test("a breach seen once is never retried away", async () => {
+  const once = await probe({
+    "GET /": [500, ""],
+    "GET /api/directory/tenants": (nth) =>
+      nth === 1 ? [200, "[]"] : [401, ""],
+  });
+  assert.equal(once.status, 3, once.stderr);
+  const suspected = await probe({
+    "GET /": [500, ""],
+    "POST /api/auth/signup": (nth) => (nth === 1 ? [200, "{}"] : [401, ""]),
+  });
+  assert.equal(suspected.status, 2, suspected.stderr);
 });
 
 test("a host that is down or hangs is an application fault", async () => {

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { productionDocker } from "./production-docker.mjs";
+import { breaches, faults } from "./release-brief.mjs";
 import { migrate, pinned } from "./staging-rehearsal.mjs";
 
 const required = ["https", "ready", "access", "registration", "invariants"];
@@ -42,7 +43,7 @@ export function schemaReview(before, after) {
 }
 
 // Runs the real deployment script with each fault an application can have by
-// itself, then with one of them beside broken books. `accepted` is what the books
+// itself, then with each breach beside such a fault. `accepted` is what the books
 // held before any of it.
 async function rehearseRecovery(target, current, accepted) {
   const unchanged = async (books) => {
@@ -61,18 +62,24 @@ async function rehearseRecovery(target, current, accepted) {
         "Recovery from " + name + " ended as: " + JSON.stringify(report),
       );
   };
-  const faults = ["startup", "readiness", "smoke"];
   for (const fault of faults) {
     await expect(fault, fault, /^returned to the previous/, current.runtime);
     await unchanged(accepted);
   }
-  await target.breach();
-  const broken = await target.books();
-  await expect("integrity", "startup", /^production is stopped/, null);
-  await unchanged(broken);
-  // Another release must not resume it.
-  await expect("integrity", "startup", /^production was not changed/, null);
-  return [...faults, "integrity"];
+  // Another release must not resume a stopped production. Only an operator can.
+  const stopped = async (breach) => {
+    await expect(breach, breach, /^production is stopped/, null);
+    const books = await target.books();
+    await expect(breach, "startup", /^production was not changed/, null);
+    await unchanged(books);
+    return books;
+  };
+  await stopped("isolation");
+  await unchanged(accepted);
+  await target.resume();
+  if (isDeepStrictEqual(await stopped("integrity"), accepted))
+    throw new Error("The books were never broken");
+  return [...faults, ...breaches];
 }
 
 // Promotes one release over another on a disposable target. The order is the

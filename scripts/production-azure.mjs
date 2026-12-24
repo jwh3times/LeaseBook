@@ -1,7 +1,7 @@
 // Runs the real scripts/deploy-prod.sh against disposable containers, so the
 // rehearsal exercises the decisions production will make and not a copy of them.
-// It stands in for exactly the commands that script uses. It cannot prove how
-// Azure answers them.
+// It stands in for exactly the `az`, `docker` and `node` commands that script uses.
+// It cannot prove how Azure answers them.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
@@ -18,8 +18,8 @@ const bash =
 
 const option = (args, name) => args[args.indexOf(name) + 1];
 
-// host: start(image, serving), stop(id), state(id), ready(id), migrate(image),
-// sweep(image), probe(id) and revision(image). Every call names one container.
+// host: start(image, fault), migrate(image) and sweep(image) each answer with a new
+// container's id. stop(id), state(id), ready(id) and probe(id) act on one.
 export function productionAzure(host, { current, candidate, commits }) {
   // Local images have only an ID. The script requires GHCR references, so each
   // gets the reference with the same digest.
@@ -135,7 +135,7 @@ export function productionAzure(host, { current, candidate, commits }) {
   }
 
   return {
-    // The release already in production.
+    // The release already in production, or an operator starting it again.
     async install() {
       deploy(names.serving);
       const deadline = Date.now() + 60000;

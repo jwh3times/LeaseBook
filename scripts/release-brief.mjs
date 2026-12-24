@@ -49,14 +49,18 @@ export function migrationRisk(changes, source) {
     });
 }
 
+// What the rehearsal must have shown: a return from each fault an application can
+// have by itself, then a stop for each breach that overrides one.
+export const faults = ["startup", "readiness", "smoke"];
+export const breaches = ["isolation", "integrity"];
+
 // May a broken app return to the serving release without a person? Only when no
-// schema change needs one to read it, and the rehearsal returned from every fault
-// and stopped on broken books.
+// schema change needs one to read it, and the rehearsal showed all of the above.
 export function returnable(migrations, rehearsal) {
   return (
     !migrations.some((migration) => migration.review) &&
     rehearsal.review.length === 0 &&
-    ["startup", "readiness", "smoke", "integrity"].every((fault) =>
+    [...faults, ...breaches].every((fault) =>
       rehearsal.recovery?.includes(fault),
     )
   );
@@ -127,10 +131,10 @@ export function brief({
     "",
     `- The serving runtime passed ${own ? "its own" : "today's (it shipped none)"} journeys on the new schema: sign-in, permissions, isolation, posting, statements and onboarding import. Other write paths were not exercised.`,
     returnable(migrations, rehearsal)
-      ? "- If the new app does not start, become ready or pass its checks, and the books are clean, production returns to it automatically. The rehearsal did this for each fault."
+      ? "- If the new app does not start, become ready or pass its checks, and the books are clean, production returns to it automatically. The rehearsal did this for each fault. Records the new app accepted before that stay, and the rehearsal did not cover the serving release reading them."
       : "- Production will not return to it automatically. An application fault halts for you. Before returning by hand, check that every item above leaves its other writes working.",
-    "- An uncertain migration, or any failure that cannot be explained, halts for you.",
-    "- A violated invariant or an exposed private endpoint stops production, whatever else failed. Resuming needs reconciliation and your authorization.",
+    "- An uncertain migration, or any failure that cannot be explained, halts for you. What serves then keeps serving, and its books may not have been checked.",
+    "- A confirmed violation of an invariant, or a private endpoint that answers a visitor, stops production. That includes one found in the serving release before the migration. Resuming needs reconciliation and your authorization.",
     "- The migration is never reversed automatically.",
     "",
   ].join("\n");

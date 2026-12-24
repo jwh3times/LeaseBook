@@ -192,7 +192,7 @@ const rehearsal = {
   checks: ["https", "invariants"],
   review: [],
   journeys: current.commit,
-  recovery: ["startup", "readiness", "smoke", "integrity"],
+  recovery: ["startup", "readiness", "smoke", "isolation", "integrity"],
 };
 const folder = "src/LeaseBook.Web/Migrations/";
 const added = (name) => ({ status: "A", path: folder + name });
@@ -324,7 +324,9 @@ test("the brief claims no more compatibility than the rehearsal showed", () => {
   assert.match(text(), /passed its own journeys/);
   assert.match(text(), /Other write paths were not exercised/);
   assert.match(text(), /returns to it automatically/);
-  assert.match(text(), /violated invariant .* stops production/);
+  assert.match(text(), /confirmed violation .* stops production/);
+  // What the approver cannot assume from the rehearsal.
+  assert.match(text(), /did not cover the serving release reading them/);
   assert.match(text({ recovery: [] }), /will not return to it automatically/);
   const reviewed = text({ review: ["removed properties.name"] });
   assert.match(reviewed, /Read before approving/);
@@ -716,18 +718,14 @@ if [[ $1 == image ]]; then [[ $SCENARIO == unlabelled ]] || echo "$SCHEMA_COMMIT
         scenario === "schema-ahead" ? history.abandoned : history.serving,
       LAST_MIGRATOR: current.migrator,
       // The verification job shares this limit with the migration before it.
-      MIGRATION_WAIT_SECONDS: waits("slow-migrate")
-        ? "1"
-        : waits("slow-verify")
-          ? "5"
-          : "30",
+      MIGRATION_WAIT_SECONDS: waits("slow-migrate", "slow-verify") ? "6" : "30",
       // Stopping shares this limit, and a loaded machine needs time for it.
       REVISION_WAIT_SECONDS: waits("slow-read")
         ? "3"
         : waits("stuck", "lingering")
           ? "2"
           : waits("unready")
-            ? waits("violated", ":3")
+            ? waits("violated", ":3", "stopped")
               ? "10"
               : "2"
             : "30",
@@ -797,6 +795,7 @@ describe("the production deployment script", { concurrency: 6 }, () => {
     assert.equal(result.serving, candidate.runtime);
     assert.deepEqual(result.steps, [
       "probe",
+      "sweep current",
       "migrate",
       "serve candidate",
       "probe",
@@ -881,16 +880,16 @@ describe("the production deployment script", { concurrency: 6 }, () => {
         assert.equal(result.status, 1, result.stderr);
         assert.match(result.stderr, error);
         assert.match(result.stdout, halted);
-        assert.deepEqual(result.steps, ["probe", "migrate"]);
+        assert.deepEqual(result.steps, ["probe", "sweep current", "migrate"]);
         assert.equal(result.serving, current.runtime);
       },
     );
 
-  for (const [scenario, tried] of [
-    ["unready-1", []],
+  for (const scenario of [
+    "unready-1",
     // Azure takes longer to answer than the time left at the last read.
-    ["unready-1 slow-read", []],
-    ["probe-2:1", ["probe"]],
+    "unready-1 slow-read",
+    "probe-2:1",
   ])
     test(
       "an application fault returns to the previous release and verifies it: " +
@@ -903,9 +902,11 @@ describe("the production deployment script", { concurrency: 6 }, () => {
         assert.doesNotMatch(result.stdout, accepted);
         assert.deepEqual(result.steps, [
           "probe",
+          "sweep current",
           "migrate",
           "serve candidate",
-          ...tried,
+          // Isolation and the books, before anything returns.
+          "probe",
           "sweep current",
           "serve current",
           "probe",
@@ -920,6 +921,7 @@ describe("the production deployment script", { concurrency: 6 }, () => {
           revision("r2"),
           "lb-prod-verify-1",
           "lb-prod-verify-2",
+          "lb-prod-verify-3",
         ])
           assert.ok(result.stdout.includes(evidence), evidence);
       },
@@ -932,21 +934,24 @@ describe("the production deployment script", { concurrency: 6 }, () => {
     ["probe-1:1 unready-1", /was not healthy before/],
     ["probe-1:2 probe-2:1", /was not healthy before/],
     // The books could not be checked.
-    ["unready-1 failed-verify-1", /ended as Failed/],
-    ["unready-1 crashed-verify-1", /ended as Failed/],
-    ["unready-1 unexplained-verify-1", /ended as Failed/],
-    ["unready-1 cancelled-verify-1", /ended as Cancelled/],
-    ["unready-1 slow-verify-1", /timed out waiting for verification/],
-    ["probe-2:1 unnamed-verify-1", /no unambiguous execution name/],
+    ["unready-1 failed-verify-2", /ended as Failed/],
+    ["unready-1 crashed-verify-2", /ended as Failed/],
+    ["unready-1 unexplained-verify-2", /ended as Failed/],
+    ["unready-1 cancelled-verify-2", /ended as Cancelled/],
+    ["unready-1 slow-verify-2", /timed out waiting for verification/],
+    ["probe-2:1 unnamed-verify-2", /no unambiguous execution name/],
+    // The release still serving does not work on the new schema after all.
+    ["unready-1 probe-2:1", /no longer passes the production checks/],
+    ["unready-1 probe-2:2", /no longer passes the production checks/],
     // Not plainly the application's fault.
     ["probe-2:2", /could not be explained/],
     ["probe-2:127", /could not be explained/],
     ["wrong-image-r1", /does not report the selected runtime digest/],
     ["unconfirmed-1", /no confirmed revision/],
     ["lingering-1", /is not the only active one/],
-    ["failed-verify-1", /ended as Failed/],
-    ["crashed-verify-1", /ended as Failed/],
-    ["slow-verify-1", /timed out waiting for verification/],
+    ["failed-verify-2", /ended as Failed/],
+    ["crashed-verify-2", /ended as Failed/],
+    ["slow-verify-2", /timed out waiting for verification/],
   ])
     test(
       "a failure that is not provably safe halts instead: " +
@@ -963,15 +968,18 @@ describe("the production deployment script", { concurrency: 6 }, () => {
     );
 
   for (const [scenario, overrides] of [
-    ["violated-verify-1"],
+    ["violated-verify-2"],
     ["probe-2:3"],
     // Simultaneous faults: each would return to the previous release by itself.
-    ["unready-1 violated-verify-1"],
-    ["probe-2:1 violated-verify-1"],
+    ["unready-1 violated-verify-2"],
+    ["probe-2:1 violated-verify-2"],
+    // The release still serving is the one exposed.
+    ["unready-1 probe-2:3"],
     // Containment never waits on whether a return was possible.
-    ["unready-1 violated-verify-1", { ROLLBACK_PROVEN: "false" }],
-    ["probe-1:1 unready-1 violated-verify-1"],
-    ["violated-verify-1 unlisted"],
+    ["unready-1 violated-verify-2", { ROLLBACK_PROVEN: "false" }],
+    ["unready-1 probe-2:3", { ROLLBACK_PROVEN: "false" }],
+    ["probe-1:1 unready-1 violated-verify-2"],
+    ["violated-verify-2 unlisted"],
   ])
     test(
       "a confirmed integrity or isolation failure stops production: " +
@@ -990,22 +998,35 @@ describe("the production deployment script", { concurrency: 6 }, () => {
       },
     );
 
-  test("an exposure found before the release stops production without migrating", async (t) => {
-    const result = await deploy(t, "probe-1:3");
+  // Also what the next release meets when an earlier stop could not be confirmed.
+  test("a breach found before the release stops production without migrating", async (t) => {
+    const exposed = await deploy(t, "probe-1:3");
+    assert.deepEqual(exposed.steps, ["probe", "stop"]);
+    const broken = await deploy(t, "violated-verify-1");
+    assert.deepEqual(broken.steps, ["probe", "sweep current", "stop"]);
+    for (const result of [exposed, broken]) {
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, contained);
+      assert.deepEqual(result.active, []);
+    }
+  });
+
+  test("books that cannot be checked first refuse the release", async (t) => {
+    const result = await deploy(t, "failed-verify-1");
     assert.equal(result.status, 1);
-    assert.match(result.stdout, contained);
-    assert.deepEqual(result.steps, ["probe", "stop"]);
-    assert.deepEqual(result.active, []);
+    assert.match(result.stdout, unchanged);
+    assert.deepEqual(result.steps, ["probe", "sweep current"]);
+    assert.equal(result.serving, current.runtime);
   });
 
   for (const [scenario, expected, error] of [
     ["unready-1 unready-2", halted, /did not become ready either/],
     ["unready-1 lingering-2", halted, /is not the only active one/],
-    ["unready-1 probe-2:1", halted, /did not pass the production checks/],
-    ["unready-1 probe-2:2", halted, /did not pass the production checks/],
-    ["unready-1 failed-verify-2", halted, /ended as Failed/],
-    ["unready-1 probe-2:3", contained, /exposes private data/],
-    ["unready-1 violated-verify-2", contained, /invariant is violated/],
+    ["unready-1 probe-3:1", halted, /did not pass the production checks/],
+    ["unready-1 probe-3:2", halted, /did not pass the production checks/],
+    ["unready-1 failed-verify-3", halted, /ended as Failed/],
+    ["unready-1 probe-3:3", contained, /exposes private data/],
+    ["unready-1 violated-verify-3", contained, /invariant is violated/],
   ])
     test(
       "a return that cannot be verified is not a recovery: " + scenario,
@@ -1015,15 +1036,18 @@ describe("the production deployment script", { concurrency: 6 }, () => {
         assert.match(result.stdout, expected);
         assert.match(result.stderr, error);
         assert.doesNotMatch(result.stdout, returned);
+        // The app did change back, so the evidence must not deny it.
+        if (expected === halted)
+          assert.match(result.stdout, /Outcome: .*put back.*NOT verified/);
         // One attempt. A second failure never starts another change.
         assert.equal(result.steps.filter((s) => /^serve/.test(s)).length, 2);
       },
     );
 
   for (const scenario of [
-    "violated-verify-1 stuck",
+    "violated-verify-2 stuck",
     // An unanswered listing is not an empty one.
-    "violated-verify-1 stuck unlisted",
+    "violated-verify-2 stuck unlisted",
   ])
     test(
       "a stop that cannot be confirmed says production may still be serving: " +
@@ -1080,11 +1104,32 @@ describe("the production deployment script", { concurrency: 6 }, () => {
       assert.deepEqual(result.steps, ["sweep current"]);
       assert.deepEqual(result.active, []);
     }
-    // The stopped release is never what a failed resume returns to.
-    const failed = await deploy(t, "stopped unready-1", resume);
-    assert.match(failed.stdout, halted);
-    assert.ok(!failed.steps.includes("serve current"));
   });
+
+  // Left running, it would let the next release through without authorization.
+  for (const fault of [
+    "failed-migrate-1",
+    "unready-1",
+    "probe-1:1",
+    "probe-1:2",
+    "probe-1:3",
+    "wrong-image-r1",
+    "failed-verify-2",
+    "violated-verify-2",
+  ])
+    test(
+      "a resume that is not accepted is stopped again: " + fault,
+      async (t) => {
+        const result = await deploy(t, "stopped " + fault, {
+          RESUME_REVISION: revision("old"),
+        });
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stdout, contained);
+        assert.equal(result.stdout.match(/^Outcome: /gm).length, 1);
+        assert.deepEqual(result.active, []);
+        assert.ok(!result.steps.includes("serve current"));
+      },
+    );
 
   test("production refuses foreign targets and unpinned images before Azure access", async (t) => {
     for (const change of [

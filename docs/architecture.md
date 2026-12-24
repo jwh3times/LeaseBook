@@ -522,8 +522,8 @@ published pair by digest and never builds one. The pair must first replace the s
 disposable network, where that release has to keep working on the new schema. Each release then needs
 its own approval, and success is reported only after read-only checks and an in-network invariant
 sweep. A failed release returns to the previous one only when the books are clean and the return was
-rehearsed. A broken invariant or an exposed private endpoint stops production, and anything uncertain
-halts for an operator ([ADR-062](adr/ADR-062-failed-release-response.md)).
+rehearsed. A confirmed invariant violation or exposed private endpoint stops production, and anything
+uncertain halts for an operator ([ADR-062](adr/ADR-062-failed-release-response.md)).
 
 The full stack runs locally through Docker Compose — `./scripts/dev.ps1 app-up` brings up
 database → migrate → seed → app.

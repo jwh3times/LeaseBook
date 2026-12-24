@@ -154,14 +154,17 @@ release. Then [the script](../scripts/deploy-prod.sh):
 
 1. Confirms the revision taking traffic is the release the rehearsal started from, and that the last
    release to run the migration job is part of this one. The schema can be ahead of the app after a
-   failed rollout. It refuses a [stopped production](#resume-a-stopped-production), and records
-   whether the serving release passes the checks in step 4.
-2. Runs the migration job inside the network and waits for that exact execution to succeed.
-3. Updates the app, confirms the ready revision reports the approved digest, and waits until it is
+   failed rollout. It refuses a [stopped production](#resume-a-stopped-production).
+2. Runs the checks in steps 5 and 6 on the serving release. **Starting a release can therefore stop
+   production**, when they confirm a breach that is already there. An unhealthy serving release does
+   not block a fix, but is no longer something to return to.
+3. Runs the migration job inside the network and waits for that exact execution to succeed.
+4. Updates the app, confirms the ready revision reports the approved digest, and waits until it is
    the only active one.
-4. Checks HTTPS, health, readiness (which includes the database), private endpoints and closed
-   registration from outside. It never signs in or posts.
-5. Runs `check-invariants` for every organization inside the network as the read-only ops role.
+5. Checks HTTPS, health, readiness (which includes the database), private endpoints and closed
+   registration from outside. It never signs in or posts. A failure counts against the app only when
+   it lasts a minute.
+6. Runs `check-invariants` for every organization inside the network as the read-only ops role.
 
 Any failure or uncertainty leaves the release unaccepted, and a migration is never reversed.
 Execution logs stay in Azure because the workflow log is public. When public registration is built,
@@ -170,7 +173,7 @@ add its route to the probe's list.
 ### When a promotion fails
 
 The last line of the run summary starts with `Outcome:`. Above it are the executions and revisions to
-inspect. [ADR-062](../docs/adr/ADR-062-failed-release-response.md) holds the reasons.
+inspect. A run that was killed may have no such line: treat it as halted. [ADR-062](../docs/adr/ADR-062-failed-release-response.md) holds the reasons.
 
 | Outcome                            | What happened                                                                                                            | What to do                                                                                                                                  |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -181,8 +184,8 @@ inspect. [ADR-062](../docs/adr/ADR-062-failed-release-response.md) holds the rea
 | `PRODUCTION MAY STILL BE SERVING`  | The same, but Azure did not confirm the stop                                                                             | Stop it now: `az containerapp revision deactivate` for every active revision, then list them again. Disable ingress if one will not go away |
 
 The return is offered only when no migration in the release needs review and the rehearsal returned
-this exact pair from each kind of fault. The approval brief says which applies. The books are checked
-before a return and again after it. The return is tried once. Promoting the same images again does
+this exact pair from each kind of fault. The approval brief says which applies. Private endpoints and
+the books are checked before a return and again after it. The return is tried once. Promoting the same images again does
 not restart a revision that never became ready.
 
 ### Resume a stopped production
@@ -201,9 +204,9 @@ before that ends. Never delete a revision or correct posted rows in place.
 5. Resume in one of two ways:
    - **With a fixed release**, which an exposure always needs. Set variable `PROD_RESUME_REVISION` on
      the `prod` environment to the exact stopped revision, then promote the fix over the stopped
-     release. The script checks the books again before it migrates. A failure will not return to the
-     stopped release. Remove the variable afterwards: the next promotion refuses to run while it is
-     set.
+     release. The script checks the books again before it migrates. A release that is not accepted is
+     stopped again. Remove the variable after the run, whatever its outcome: it authorizes one resume,
+     and a promotion over a running production refuses to start while it is set.
    - **With the same release**, when the cause was not in it. An operator, not the release identity,
      runs `az containerapp revision activate` for that revision. Then run
      `node scripts/production-probe.mjs https://app.leasebook.io` and start `lb-prod-verify` again.
@@ -226,6 +229,8 @@ Set variables `RESOURCE_GROUP` and `PROD_RELEASE_CLIENT_ID` on the environment, 
 migration and verification jobs before it migrates, but not the capabilities job.
 The first installation has no serving release to promote over, so it is a separate operator procedure.
 It must run `lb-prod-migrate` with a published migrator digest, which the first promotion reads back.
+Install a release whose `check-invariants` exits 3 on a violation. The rehearsal refuses to promote
+over an older one.
 
 ### Promotion rehearsal
 
@@ -244,8 +249,9 @@ serving release in Production mode with synthetic books, and then:
 6. Runs [the deployment script](../scripts/deploy-prod.sh) itself against the same containers, with
    the candidate made to fail at startup, then at readiness, then with its web app missing. Each time
    the serving release must come back, pass the checks and leave the books unchanged.
-7. Breaks the books and fails startup together. Production must stop, stay as it was found, and refuse
-   the next release.
+7. Replaces the candidate with a host that answers private endpoints and is unhealthy too. Then breaks
+   the books during a migration whose app also fails to start. Each time production must stop, keep
+   its evidence and refuse the next release.
 
 Steps 6 and 7 are skipped when step 2 left something for the approver, because no automatic return is
 offered then. They take several minutes.

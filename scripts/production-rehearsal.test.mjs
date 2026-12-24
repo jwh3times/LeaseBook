@@ -77,12 +77,10 @@ function synthetic(overrides = {}) {
     async verify() {
       return { revision: revisions[this.serving], checks };
     },
-    broken: false,
     stopped: false,
     faults: [],
-    async breach() {
-      this.broken = true;
-      this.entries++;
+    async resume() {
+      this.stopped = false;
     },
     // What the real deployment script does, as an operator would observe it.
     async release(fault) {
@@ -94,9 +92,10 @@ function synthetic(overrides = {}) {
         kept: true,
       });
       if (this.stopped) return report("production was not changed.", null);
-      this.stopped = this.broken;
-      return this.broken
-        ? report("production is stopped. A trust invariant is violated.", null)
+      if (fault === "integrity") this.entries++;
+      this.stopped = fault === "integrity" || fault === "isolation";
+      return this.stopped
+        ? report("production is stopped. Something is wrong.", null)
         : report("returned to the previous release.", current.runtime);
     },
     async cleanup() {
@@ -119,15 +118,17 @@ test("the paired candidate replaces the serving release and leaves its books unt
     review: [],
     journeys: "f".repeat(40),
     checks,
-    recovery: ["startup", "readiness", "smoke", "integrity"],
+    recovery: ["startup", "readiness", "smoke", "isolation", "integrity"],
   });
   assert.equal(target.serving, candidate.runtime);
-  // The last one meets a production that is already stopped.
+  // The one after each stop meets a production that is already stopped.
   assert.deepEqual(target.faults, [
     "startup",
     "readiness",
     "smoke",
+    "isolation",
     "startup",
+    "integrity",
     "startup",
   ]);
   assert.deepEqual(target.schema, [current.migrator, candidate.migrator]);
@@ -331,7 +332,7 @@ test("a return that did not restore the previous release fails the rehearsal", a
 });
 
 test("a recovery that changes the books fails the rehearsal", async () => {
-  for (const when of [1, 4]) {
+  for (const when of [1, 4, 5, 7]) {
     const target = synthetic();
     const release = target.release;
     target.release = async function (fault) {
@@ -343,24 +344,44 @@ test("a recovery that changes the books fails the rehearsal", async () => {
   }
 });
 
-test("broken books must stop production even beside a fault that could be returned from", async () => {
-  for (const [nth, change] of [
-    [4, { outcome: "returned to the previous release." }],
-    [4, { outcome: "halted for an operator." }],
-    [4, { serving: current.runtime }],
-    [4, { kept: false }],
-    // Stopped, but the next release went ahead without authorization.
-    [5, { outcome: "accepted." }],
-    [5, { serving: current.runtime }],
-  ]) {
-    const target = synthetic();
-    const release = target.release;
-    target.release = async function (fault) {
-      const report = await release.call(this, fault);
-      return this.faults.length === nth ? { ...report, ...change } : report;
-    };
-    await assert.rejects(promote(target), /Recovery from integrity/);
-  }
+test("a breach must stop production even beside a fault that could be returned from", async () => {
+  for (const [nth, name] of [
+    [4, "isolation"],
+    [6, "integrity"],
+  ])
+    for (const [offset, change] of [
+      [0, { outcome: "returned to the previous release." }],
+      [0, { outcome: "halted for an operator." }],
+      [0, { serving: current.runtime }],
+      [0, { kept: false }],
+      // Stopped, but the next release went ahead without authorization.
+      [1, { outcome: "accepted." }],
+      [1, { serving: current.runtime }],
+    ]) {
+      const target = synthetic();
+      const release = target.release;
+      target.release = async function (fault) {
+        const report = await release.call(this, fault);
+        return this.faults.length === nth + offset
+          ? { ...report, ...change }
+          : report;
+      };
+      await assert.rejects(
+        promote(target),
+        new RegExp("Recovery from " + name),
+      );
+    }
+});
+
+test("a breach that was never planted proves nothing", async () => {
+  const target = synthetic();
+  const release = target.release;
+  target.release = async function (fault) {
+    const report = await release.call(this, fault);
+    if (fault === "integrity") this.entries--;
+    return report;
+  };
+  await assert.rejects(promote(target), /The books were never broken/);
 });
 
 test("a release that may not be returned from is never rehearsed as if it were", async () => {

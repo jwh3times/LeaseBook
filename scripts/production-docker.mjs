@@ -43,6 +43,15 @@ const faults = {
   // The host is ready but serves no web app.
   smoke: ["-e", "ASPNETCORE_WEBROOT=/usr"],
 };
+// The books break while the release migrates, and its app does not start either.
+faults.integrity = faults.startup;
+
+// No setting makes the application expose a private read, so this stands in for one
+// that does. It answers every visitor, and is unhealthy as well.
+const exposing = `require("node:https").createServer(
+  { key: require("node:fs").readFileSync("/key.pem"), cert: require("node:fs").readFileSync("/cert.pem") },
+  (request, response) => response.end("{}"),
+).listen(8443)`;
 
 // Starting a host may add a key to the ring. Nothing else may change.
 const ignored = ["__EFMigrationsHistory", "data_protection_keys"];
@@ -52,7 +61,7 @@ const ignored = ["__EFMigrationsHistory", "data_protection_keys"];
 export function productionDocker(pair) {
   const name = "lb-promotion-" + randomUUID();
   const containers = [];
-  let network, directory, volume, database, app, runtime, azure;
+  let network, directory, volume, database, app, runtime, azure, planted;
 
   function create(...args) {
     const id = docker("create", "--network", name, "--pull=never", ...args);
@@ -94,6 +103,19 @@ export function productionDocker(pair) {
     const output = status ? docker("logs", visitor) : "";
     remove(visitor);
     return { status, stdout: output };
+  }
+  function startExposed() {
+    const id = create(probeImage(), "node", "-e", exposing);
+    for (const file of ["key.pem", "cert.pem"])
+      docker("cp", join(directory, file), id + ":/" + file);
+    docker("start", id);
+    return id;
+  }
+  // One posted line without its counterpart, which no code path can write.
+  function breakBooks() {
+    sql(`INSERT INTO journal_lines
+      SELECT (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid()))).*
+      FROM journal_lines l ORDER BY l.id LIMIT 1;`);
   }
   function startSweep(image) {
     const id = create(...production("ops"), image, "check-invariants");
@@ -311,12 +333,6 @@ export function productionDocker(pair) {
         throw new Error("Unexpected runtime");
       return { revision: serving.Id, checks: [...checks, "invariants"] };
     },
-    // One posted line without its counterpart, which no code path can write.
-    breach() {
-      sql(`INSERT INTO journal_lines
-        SELECT (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid()))).*
-        FROM journal_lines l ORDER BY l.id LIMIT 1;`);
-    },
     async release(fault) {
       if (!azure) {
         // From here the deployment script decides what serves.
@@ -324,15 +340,17 @@ export function productionDocker(pair) {
         app = undefined;
         azure = productionAzure(
           {
-            start: (image, injected) =>
-              serveHttps(
+            start: (image, injected) => {
+              if (injected === "isolation") return startExposed();
+              return serveHttps(
                 create,
                 directory,
                 "revision-" + containers.length + ".test",
                 image,
                 ...production("app"),
                 ...(injected ? faults[injected] : []),
-              ),
+              );
+            },
             stop: (id) => docker("stop", id),
             state: (id) => inspect(id)?.State,
             ready: (id) =>
@@ -342,7 +360,14 @@ export function productionDocker(pair) {
                 "-e",
                 'fetch("https://app.test:8443/api/health/ready").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))',
               ).status === 0,
-            migrate: (image) => this.migrate(image),
+            migrate: (image) => {
+              const id = this.migrate(image);
+              if (planted === "integrity") {
+                docker("wait", id);
+                breakBooks();
+              }
+              return id;
+            },
             sweep: startSweep,
             probe: (id) => visit(id, "/probe.mjs", "https://app.test:8443"),
           },
@@ -356,7 +381,11 @@ export function productionDocker(pair) {
         );
         await azure.install();
       }
+      planted = fault;
       return azure.release(fault);
+    },
+    resume() {
+      return azure.install();
     },
     cleanup() {
       if (directory) rmSync(directory, { recursive: true, force: true });
