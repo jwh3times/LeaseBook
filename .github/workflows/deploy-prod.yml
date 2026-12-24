@@ -28,13 +28,14 @@ jobs:
     name: Rehearse and present the release
     if: github.repository == 'jwh3times/LeaseBook' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
       packages: read
     outputs:
       release: ${{ steps.candidate.outputs.release }}
+      rollback: ${{ steps.brief.outputs.rollback }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,6 +68,7 @@ jobs:
           docker pull --quiet "$(awk '/^FROM node:/ {print $2}' Dockerfile)"
           node scripts/production-rehearsal.mjs | tee "$RUNNER_TEMP/rehearsal.json"
       - name: Present the release for approval
+        id: brief
         env:
           RELEASE: ${{ steps.candidate.outputs.release }}
         run: node scripts/release-brief.mjs "$RUNNER_TEMP/rehearsal.json" >> "$GITHUB_STEP_SUMMARY"
@@ -76,10 +78,11 @@ jobs:
     needs: prepare
     name: Migrate, update and verify production
     runs-on: ubuntu-latest
-    # Two job executions can each poll for 35 minutes, just above the jobs' own 30-minute limit, so a
-    # platform timeout is reported as a failed execution. A shorter limit here would kill the runner
-    # while a migration may be in flight. The approval wait is not charged against it.
-    timeout-minutes: 90
+    # Three job executions can each poll for 35 minutes: the migration, then a check of the books before
+    # and after a return to the previous release. That is just above the jobs' own 30-minute limit, so
+    # a platform timeout is reported as a failed execution. A shorter limit here would kill the runner
+    # while a migration or a return may be in flight. The approval wait is not charged against it.
+    timeout-minutes: 150
     environment: prod # required reviewers gate this deployment
     permissions:
       actions: read
@@ -133,7 +136,8 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       # The database has no public endpoint (ADR-027), so migration and the invariant sweep run as
       # jobs inside its network. The app changes only after that exact migration succeeds, and the
-      # job passes only after read-only verification does.
+      # job passes only after read-only verification does. It fails even when production returned
+      # safely to the previous release (ADR-062).
       - name: Promote the approved pair and verify it
         shell: bash
         # The names and results it prints are the evidence to record for this release.
@@ -147,3 +151,6 @@ jobs:
           MIGRATOR_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).candidate.migrator }}
           CURRENT_RUNTIME_IMAGE: ${{ fromJSON(needs.prepare.outputs.release).current.runtime }}
           RELEASE_COMMIT: ${{ fromJSON(needs.prepare.outputs.release).candidate.commit }}
+          ROLLBACK_PROVEN: ${{ needs.prepare.outputs.rollback }}
+          # Set by hand, only to release over a production that was stopped (infra/README.md).
+          RESUME_REVISION: ${{ vars.PROD_RESUME_REVISION }}

@@ -1,6 +1,6 @@
 # ADR-061: Deploy two private images to staging
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by ADR-062)
 - **Date:** 2026-12-16
 - **Deciders:** Jerry Holland
 

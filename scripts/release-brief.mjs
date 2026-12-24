@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 
 const folder = "src/LeaseBook.Web/Migrations/";
 // Additive operations. Anything else, raw SQL included, needs a person to read it.
@@ -47,6 +47,19 @@ export function migrationRisk(changes, source) {
         /\bRls\.|[(,]\s*migrationBuilder\s*[,)]/.test(up);
       return { name, operations, review };
     });
+}
+
+// May a broken app return to the serving release without a person? Only when no
+// schema change needs one to read it, and the rehearsal returned from every fault
+// and stopped on broken books.
+export function returnable(migrations, rehearsal) {
+  return (
+    !migrations.some((migration) => migration.review) &&
+    rehearsal.review.length === 0 &&
+    ["startup", "readiness", "smoke", "integrity"].every((fault) =>
+      rehearsal.recovery?.includes(fault),
+    )
+  );
 }
 
 export function brief({
@@ -113,10 +126,11 @@ export function brief({
     "### Rollback",
     "",
     `- The serving runtime passed ${own ? "its own" : "today's (it shipped none)"} journeys on the new schema: sign-in, permissions, isolation, posting, statements and onboarding import. Other write paths were not exercised.`,
-    observed.length || flagged.length
-      ? "- Before relying on a return to it, check that every item above leaves its other writes working."
-      : "- An application-only fault can return to it.",
-    "- An uncertain migration, or a failed invariant or isolation check, rules that out. Stop and inspect.",
+    returnable(migrations, rehearsal)
+      ? "- If the new app does not start, become ready or pass its checks, and the books are clean, production returns to it automatically. The rehearsal did this for each fault."
+      : "- Production will not return to it automatically. An application fault halts for you. Before returning by hand, check that every item above leaves its other writes working.",
+    "- An uncertain migration, or any failure that cannot be explained, halts for you.",
+    "- A violated invariant or an exposed private endpoint stops production, whatever else failed. Resuming needs reconciliation and your authorization.",
     "- The migration is never reversed automatically.",
     "",
   ].join("\n");
@@ -133,6 +147,7 @@ if (import.meta.main) {
       throw new Error("The candidate does not contain the serving release.");
     }
     const range = [current.commit, candidate.commit];
+    const rehearsal = JSON.parse(readFileSync(process.argv[2], "utf8"));
     const changed = git(
       "diff",
       "--no-renames",
@@ -140,6 +155,16 @@ if (import.meta.main) {
       ...range,
       "--",
       folder,
+    );
+    const migrations = migrationRisk(
+      changed
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => {
+          const [status, path] = line.split("\t");
+          return { status, path };
+        }),
+      (path) => git("show", candidate.commit + ":" + path),
     );
     console.log(
       brief({
@@ -151,21 +176,18 @@ if (import.meta.main) {
           "--format=%h %s",
           range.join(".."),
         ).split("\n"),
-        migrations: migrationRisk(
-          changed
-            .split("\n")
-            .filter(Boolean)
-            .map((line) => {
-              const [status, path] = line.split("\t");
-              return { status, path };
-            }),
-          (path) => git("show", candidate.commit + ":" + path),
-        ),
-        rehearsal: JSON.parse(readFileSync(process.argv[2], "utf8")),
+        migrations,
+        rehearsal,
         server:
           process.env.GITHUB_SERVER_URL + "/" + process.env.GITHUB_REPOSITORY,
       }),
     );
+    // The deployment job acts on exactly what the approver read.
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        `rollback=${returnable(migrations, rehearsal)}\n`,
+      );
   } catch (error) {
     console.error("::error::" + error.message.split("\n")[0]);
     process.exitCode = 1;

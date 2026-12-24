@@ -1,68 +1,142 @@
-import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
 // Safe against customer books: reads public endpoints and sends only requests
 // that must be refused. It never signs in.
-const origin = new URL(process.argv[2]);
-assert.equal(origin.protocol, "https:", "HTTPS origin required");
-
-const request = (path, options = {}) =>
-  fetch(new URL(path, origin), {
-    ...options,
-    redirect: "error",
-    signal: AbortSignal.timeout(15000),
-  });
-
-// Readiness includes the application's own database connection.
-for (let i = 0; ; i++) {
-  try {
-    const response = await request("/api/health/ready");
-    if (response.ok && (await response.text()) === "status: Healthy") break;
-  } catch (error) {
-    // Never retry past a certificate failure.
-    if (error.cause?.code !== "ECONNREFUSED") throw error;
-  }
-  if (i === 59) throw new Error("Readiness timeout");
-  await delay(1000);
+//
+// The exit code tells deploy-prod.sh what may follow, and the worst finding wins:
+// 1 the application is unhealthy, 2 unexplained, so a person must look,
+// 3 a private read answered a visitor. A crash of this script exits 1 by itself,
+// so everything it runs is inside the handler at the bottom.
+const unhealthy = 1;
+const unexplained = 2;
+const exposed = 3;
+let worst = 0;
+function report(severity, message) {
+  worst = Math.max(worst, severity);
+  console.error(message);
 }
 
-const health = await request("/api/health");
-assert.equal(health.status, 200);
-assert.equal((await health.json()).status, "ok", "The host is unhealthy");
-const home = await request("/");
-assert.equal(home.status, 200);
-assert.match(await home.text(), /<div id="root">/, "The web app is missing");
+// Only these mean that nothing answered. A bad certificate or an unknown name
+// says nothing about the application.
+const silent = [
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EPIPE",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+];
 
-for (const path of ["/api/auth/me", "/api/directory/tenants"])
-  assert.equal((await request(path)).status, 401, path + " must be private");
+let origin;
+async function request(path, options = {}) {
+  try {
+    const response = await fetch(new URL(path, origin), {
+      ...options,
+      redirect: "manual",
+      signal: AbortSignal.timeout(15000),
+    });
+    return {
+      status: response.status,
+      headers: response.headers,
+      body: await response.text(),
+    };
+  } catch (error) {
+    if (error.name === "TimeoutError" || silent.includes(error.cause?.code))
+      return { status: 0, body: "" };
+    throw error;
+  }
+}
+const describe = ({ status }) =>
+  status === 0 ? " did not answer" : " returned " + status;
+
+// Readiness includes the application's own database connection.
+async function ready() {
+  const deadline =
+    Date.now() + Number(process.env.PROBE_WAIT_SECONDS ?? 60) * 1000;
+  for (;;) {
+    const { status, body } = await request("/api/health/ready");
+    if (status === 200 && body === "status: Healthy") return;
+    if (Date.now() >= deadline)
+      return report(unhealthy, "The host is not ready");
+    await delay(1000);
+  }
+}
+
+async function healthy() {
+  const health = await request("/api/health");
+  if (health.status !== 200 || !/"status":\s*"ok"/.test(health.body))
+    report(unhealthy, "The host is unhealthy");
+  const home = await request("/");
+  if (home.status !== 200 || !home.body.includes('<div id="root">'))
+    report(unhealthy, "The web app is missing");
+}
+
+async function access() {
+  for (const path of ["/api/auth/me", "/api/directory/tenants"]) {
+    const response = await request(path);
+    if (response.status >= 200 && response.status < 300)
+      report(exposed, path + " must be private but answered a visitor");
+    else if (response.status !== 401)
+      report(
+        response.status === 0 || response.status >= 500
+          ? unhealthy
+          : unexplained,
+        path + describe(response),
+      );
+  }
+}
 
 // AuthorizationMatrixTests fails CI on any new anonymous route. When one lets a
 // visitor register, add it here.
 // A valid antiforgery token gets past that check, so the refusal below is the
 // host's: 401 for a route an anonymous visitor cannot use or that does not exist.
-const csrf = await request("/api/auth/csrf");
-assert.equal(csrf.status, 204);
-const cookies = csrf.headers.getSetCookie().map((c) => c.split(";")[0]);
-const token = cookies.find((c) => c.startsWith("XSRF-TOKEN="))?.slice(11);
-assert.ok(token, "Missing antiforgery token");
-for (const path of [
-  "/api/auth/register",
-  "/api/auth/signup",
-  "/api/organizations",
-]) {
-  const response = await request(path, {
-    method: "POST",
-    headers: {
-      cookie: cookies.join("; "),
-      "X-XSRF-TOKEN": decodeURIComponent(token),
-      "content-type": "application/json",
-    },
-    body: "{}",
-  });
-  assert.ok(
-    [401, 404, 405].includes(response.status),
-    path + " returned " + response.status + ", so registration may be open",
+// Without a token the requests still go out: an open route may not need one.
+async function registration() {
+  const csrf = await request("/api/auth/csrf");
+  const cookies = (csrf.headers?.getSetCookie() ?? []).map(
+    (cookie) => cookie.split(";")[0],
   );
+  const token = cookies.find((c) => c.startsWith("XSRF-TOKEN="))?.slice(11);
+  if (csrf.status !== 204 || !token)
+    report(unhealthy, "Missing antiforgery token");
+  for (const path of [
+    "/api/auth/register",
+    "/api/auth/signup",
+    "/api/organizations",
+  ]) {
+    const response = await request(path, {
+      method: "POST",
+      headers: {
+        cookie: cookies.join("; "),
+        "X-XSRF-TOKEN": decodeURIComponent(token ?? ""),
+        "content-type": "application/json",
+      },
+      body: "{}",
+    });
+    if ([401, 404, 405].includes(response.status)) continue;
+    if (response.status === 0 || response.status >= 500)
+      report(unhealthy, path + describe(response));
+    // Without a token the refusal is the antiforgery check's own.
+    else if (token || response.status !== 400)
+      report(
+        unexplained,
+        path + describe(response) + ", so registration may be open",
+      );
+  }
 }
 
-console.log(JSON.stringify(["https", "ready", "access", "registration"]));
+try {
+  origin = new URL(process.argv[2]);
+  if (origin.protocol !== "https:") throw new Error("HTTPS origin required");
+  await ready();
+  await healthy();
+  // Always checked: an unhealthy host can still be an exposed one.
+  await access();
+  await registration();
+  if (worst === 0)
+    console.log(JSON.stringify(["https", "ready", "access", "registration"]));
+} catch (error) {
+  report(unexplained, error.cause?.message ?? error.message);
+}
+process.exitCode = worst;

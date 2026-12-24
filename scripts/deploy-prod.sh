@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 # Promotes one approved pair over the release production serves now. Builds nothing.
-# A failure after the migration never reverses it: stop, keep the evidence, inspect.
+#
+# A failure after the migration never reverses it. What follows depends on what is proven (ADR-062):
+#   - The new app is unhealthy, the old one is proven to work on this schema and the books are
+#     clean: return to the old one and verify it.
+#   - The books are confirmed broken, or a private read answered a visitor: stop production.
+#   - Anything else, including any doubt about those two: halt for an operator.
+# The checks that can stop production run before a return is considered.
 set -euo pipefail
 source scripts/release-app.sh
+
+# Standard output is the release's evidence. Whatever ends this script, it says how.
+outcome="production was not changed."
+trap 'printf "Outcome: %s\n" "$outcome"' EXIT
 
 : "${PROD_RELEASE_CLIENT_ID:?Set the expected production release identity}"
 : "${RESOURCE_GROUP:?Set the production resource group}"
@@ -13,8 +23,11 @@ source scripts/release-app.sh
 : "${MIGRATOR_IMAGE:?Set the approved migrator image}"
 : "${CURRENT_RUNTIME_IMAGE:?Set the runtime image production serves now}"
 : "${RELEASE_COMMIT:?Set the approved release commit}"
+[[ "${ROLLBACK_PROVEN:-}" == true || "${ROLLBACK_PROVEN:-}" == false ]] ||
+  fail "State whether a return to the serving release was proven compatible."
 
 require_pair production
+RUNTIME_IMAGE=$CURRENT_RUNTIME_IMAGE require_pair "currently serving"
 require_identity "$PROD_RELEASE_CLIENT_ID" production
 require_waits
 
@@ -38,6 +51,21 @@ if ! revision=$(timeout 90s az containerapp show --name "$APP_NAME" --resource-g
   [[ "$serving" != "$CURRENT_RUNTIME_IMAGE" ]]; then
   fail "Production does not serve the release this promotion was rehearsed against."
 fi
+previous=$revision
+
+list_active() {
+  timeout 90s az containerapp revision list --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
+    --query '[?properties.active].name' -o tsv --only-show-errors
+}
+
+# A confirmed failure stopped it. Releasing over it would resume processing, so the operator
+# who reconciled the books names the exact stopped revision.
+active=$(list_active) || fail "Could not read which revisions are active."
+if [[ -z "$active" && "${RESUME_REVISION:-}" != "$previous" ]]; then
+  fail "Production is stopped at $previous. Reconcile it, then authorize resuming (infra/README.md)."
+elif [[ -n "$active" && -n "${RESUME_REVISION:-}" ]]; then
+  fail "Production is not stopped. Remove PROD_RESUME_REVISION so it cannot authorize a later resume."
+fi
 
 # Both jobs must be usable before the schema changes.
 require_job "$MIGRATOR_JOB_NAME" migration
@@ -59,25 +87,120 @@ fi
 git merge-base --is-ancestor "$schema_commit" "$RELEASE_COMMIT" ||
   fail "Production was last migrated by $schema_commit, which this release does not contain."
 
-run_migration
-roll_out production
-
-# Until the previous revision is gone, a check from outside could be answered by it.
-deadline=$((SECONDS + revision_wait))
-until active=$(timeout 90s az containerapp revision list --name "$APP_NAME" \
-    --resource-group "$RESOURCE_GROUP" --query '[?properties.active].name' -o tsv --only-show-errors) &&
-  [[ "$active" == "$revision" ]]; do
-  (( SECONDS < deadline )) ||
-    fail "Revision $revision is not the only active one. Inspect the app before retrying."
-  sleep 5
-done
-
-node scripts/production-probe.mjs https://app.leasebook.io ||
-  fail "Production verification failed. The release is NOT accepted. Preserve evidence and inspect before any retry or rollback."
-
 # Inside the network, as the read-only ops role. A bare verb sweeps every organization.
-run_job "$VERIFIER_JOB_NAME" verification --container-name verify --image "$RUNTIME_IMAGE" \
-  --args check-invariants \
-  --env-vars "ConnectionStrings__Default=secretref:connectionstrings-ops" \
-    "ASPNETCORE_ENVIRONMENT=Production" "AllowedHosts=app.leasebook.io"
-echo "Production release verified."
+sweep() {
+  run_job "$VERIFIER_JOB_NAME" verification --container-name verify --image "$1" \
+    --args check-invariants \
+    --env-vars "ConnectionStrings__Default=secretref:connectionstrings-ops" \
+      "ASPNETCORE_ENVIRONMENT=Production" "AllowedHosts=app.leasebook.io"
+}
+
+# Exits 0 healthy, 1 the application is unhealthy, 3 a private read answered a visitor.
+# Any other code is unexplained.
+probe() {
+  local found=0
+  node scripts/production-probe.mjs https://app.leasebook.io || found=$?
+  return "$found"
+}
+
+# Ends every replica, so nothing serves, posts or runs a scheduled job. A stopped revision
+# keeps its configuration and its logs. Nothing here deletes, restarts or reverses anything.
+stop_production() {
+  local deadline=$((SECONDS + revision_wait)) name
+  printf '::error::%s\n' "$1 Stopping production." >&2
+  outcome="PRODUCTION MAY STILL BE SERVING after a confirmed failure. Stop it by hand now."
+  while true; do
+    if active=$(list_active); then
+      if [[ -z "$active" ]]; then
+        outcome="production is stopped. $1 Reconcile and authorize before resuming."
+        exit 1
+      fi
+      for name in $active; do
+        printf 'Stopping revision: %s\n' "$name"
+        timeout 90s az containerapp revision deactivate --name "$APP_NAME" \
+          --resource-group "$RESOURCE_GROUP" --revision "$name" -o none --only-show-errors || true
+      done
+    fi
+    (( SECONDS < deadline )) ||
+      fail "Could not confirm that production stopped. It may still be serving. Stop it by hand now."
+    sleep "$poll"
+  done
+}
+
+require_clean_books() {
+  sweep "$1" || stop_production "A trust invariant is violated."
+}
+
+# Until the other revisions are gone, a check from outside could be answered by one of them.
+require_only_active() {
+  local deadline=$((SECONDS + revision_wait))
+  until active=$(list_active) && [[ "$active" == "$revision" ]]; do
+    (( SECONDS < deadline )) ||
+      fail "Revision $revision is not the only active one. Inspect the app before retrying."
+    sleep "$poll"
+  done
+}
+
+# Is there a healthy release to return to? An unhealthy one does not block an urgent fix.
+healthy_before=false
+if [[ -z "$active" ]]; then
+  sweep "$CURRENT_RUNTIME_IMAGE" ||
+    fail "A trust invariant is still violated. Production stays stopped."
+else
+  found=0
+  probe || found=$?
+  case "$found" in
+    0) healthy_before=true ;;
+    3) stop_production "The serving release exposes private data." ;;
+    *) printf 'The serving release was not healthy before this one.\n' ;;
+  esac
+fi
+
+printf 'Previous revision: %s\n' "$previous"
+outcome="halted for an operator. The release is NOT accepted and nothing was reversed. Preserve the evidence and inspect."
+run_migration
+
+fault=
+if ! roll_out production; then
+  fault="Revision $revision did not become ready."
+else
+  require_only_active
+  found=0
+  probe || found=$?
+  case "$found" in
+    0) ;;
+    1) fault="Revision $revision is unhealthy." ;;
+    3) stop_production "Revision $revision exposes private data." ;;
+    *) fail "The production checks failed in a way that could not be explained. Inspect before any retry or rollback." ;;
+  esac
+fi
+
+if [[ -z "$fault" ]]; then
+  require_clean_books "$RUNTIME_IMAGE"
+  outcome="accepted. Production serves $revision."
+  exit 0
+fi
+
+printf 'Failed revision: %s\n' "$revision"
+printf '::error::%s\n' "$fault" >&2
+# The old release checks the books: the new one may be too broken to run its own check.
+require_clean_books "$CURRENT_RUNTIME_IMAGE"
+[[ "$healthy_before" == true ]] ||
+  fail "The previous release was not healthy before this one, so production was not returned to it."
+[[ "$ROLLBACK_PROVEN" == true ]] ||
+  fail "The previous release was not proven compatible with the new schema, so production was not returned to it."
+
+# Only the image changes, as in the release itself. The schema stays where it is.
+RUNTIME_IMAGE=$CURRENT_RUNTIME_IMAGE
+roll_out returned || fail "The previous release did not become ready either."
+require_only_active
+found=0
+probe || found=$?
+case "$found" in
+  0) ;;
+  3) stop_production "Returned revision $revision exposes private data." ;;
+  *) fail "The previous release did not pass the production checks after the return." ;;
+esac
+require_clean_books "$CURRENT_RUNTIME_IMAGE"
+outcome="returned to the previous release. $fault Production serves $revision, verified. The migration stays applied."
+exit 1

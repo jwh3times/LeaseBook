@@ -27,12 +27,14 @@ require_identity() {
 require_waits() {
   job_wait=${MIGRATION_WAIT_SECONDS:-2100}
   revision_wait=${REVISION_WAIT_SECONDS:-300}
+  poll=${POLL_SECONDS:-15}
   if [[ ! "$job_wait" =~ ^[1-9][0-9]{0,3}$ ]] || (( job_wait > 2100 )); then
     fail "The migration polling limit must be between 1 and 2100 seconds."
   fi
   if [[ ! "$revision_wait" =~ ^[1-9][0-9]{0,2}$ ]] || (( revision_wait > 300 )); then
     fail "The revision polling limit must be between 1 and 300 seconds."
   fi
+  [[ "$poll" =~ ^([1-9]|1[0-5])$ ]] || fail "The polling interval must be between 1 and 15 seconds."
 }
 
 registry_query="length(properties.configuration.registries[?server == 'ghcr.io' && passwordSecretRef == 'ghcr-pull'] || \`[]\`) == \`1\`"
@@ -62,12 +64,18 @@ require_job() {
   fi
 }
 
-# run_job <job> <kind> <az start options...>: returns only after that execution succeeds.
+# The code check-invariants exits with after a complete sweep that found a breach
+# (CliExitCodes.InvariantViolated). A crash, a refused connection or a release older than
+# that code exits with something else, which proves nothing about the books.
+violated=3
+
+# run_job <job> <kind> <az start options...>: returns only after that execution succeeds,
+# or with $violated when a verification execution confirmed a breach. Anything else exits.
 # Supplying an image to job start replaces the execution container, so callers pass the full
 # container contract. Its credential is resolved by the job identity from a secret reference.
 # Execution output stays in the target: this log is public.
 run_job() {
-  local job=$1 kind=$2 execution deadline status= remaining
+  local job=$1 kind=$2 execution deadline status= remaining code
   shift 2
   if ! execution=$(timeout 90s az containerapp job start --name "$job" \
     --resource-group "$RESOURCE_GROUP" "$@" --cpu 0.5 --memory 1.0Gi \
@@ -91,11 +99,18 @@ run_job() {
       Succeeded)
         break ;;
       Failed|Cancelled|Stopped|Degraded)
+        if [[ "$kind" == verification && "$status" == Failed ]] &&
+          code=$(timeout 90s az containerapp job execution show --name "$job" \
+            --resource-group "$RESOURCE_GROUP" --job-execution-name "$execution" \
+            --query "properties.detailedStatus.replicas[].containers[] | [?name=='verify'].code | [0]" \
+            -o tsv --only-show-errors) && [[ "$code" == "$violated" ]]; then
+          return "$violated"
+        fi
         fail "${kind^} execution $execution ended as $status. Inspect it before retrying." ;;
       Processing|Running|Pending)
         remaining=$((deadline - SECONDS))
         if (( remaining > 0 )); then
-          sleep "$((remaining < 15 ? remaining : 15))"
+          sleep "$((remaining < poll ? remaining : poll))"
         fi ;;
       *)
         fail "${kind^} execution $execution has an unrecognized status. Inspect it before retrying." ;;
@@ -113,7 +128,8 @@ run_migration() {
       "LEASEBOOK_REQUIRE_VERIFIED_POSTGRES_TLS=true"
 }
 
-# Leaves the confirmed revision's name in $revision.
+# Leaves the confirmed revision's name in $revision. Returns 1 only when that exact revision
+# had its whole wait and never became ready. Every other doubt exits.
 roll_out() {
   local label=$1 deadline remaining ready image
   if ! revision=$(timeout 180s az containerapp update --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
@@ -124,8 +140,8 @@ roll_out() {
 
   deadline=$((SECONDS + revision_wait))
   while (( SECONDS < deadline )); do
-    remaining=$((deadline - SECONDS))
-    if ! ready=$(timeout "${remaining}s" az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
+    # Its own limit: a slow answer near the deadline is not a doubt about the revision.
+    if ! ready=$(timeout 90s az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
       --query properties.latestReadyRevisionName -o tsv --only-show-errors); then
       fail "Could not verify readiness for revision $revision. Inspect the app before retrying."
     fi
@@ -141,9 +157,10 @@ roll_out() {
     fi
     remaining=$((deadline - SECONDS))
     if (( remaining > 0 )); then
-      sleep "$((remaining < 15 ? remaining : 15))"
+      sleep "$((remaining < poll ? remaining : poll))"
     fi
   done
 
-  fail "The $label revision $revision did not become ready. Inspect the app before retrying."
+  printf '::error::%s\n' "The $label revision $revision did not become ready. Inspect the app before retrying." >&2
+  return 1
 }

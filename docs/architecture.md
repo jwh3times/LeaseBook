@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living architecture guide
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-23
+- **Last reviewed:** 2026-12-24
 
 This is the canonical public map of the system **as implemented**. It explains how the pieces fit
 together and links the decisions that shaped them without reproducing every invariant. Accepted
@@ -521,7 +521,9 @@ job. Its [admission policy](../infra/README.md#release-boundaries) excludes manu
 published pair by digest and never builds one. The pair must first replace the serving release on a
 disposable network, where that release has to keep working on the new schema. Each release then needs
 its own approval, and success is reported only after read-only checks and an in-network invariant
-sweep.
+sweep. A failed release returns to the previous one only when the books are clean and the return was
+rehearsed. A broken invariant or an exposed private endpoint stops production, and anything uncertain
+halts for an operator ([ADR-062](adr/ADR-062-failed-release-response.md)).
 
 The full stack runs locally through Docker Compose — `./scripts/dev.ps1 app-up` brings up
 database → migrate → seed → app.

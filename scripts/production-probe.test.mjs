@@ -23,9 +23,13 @@ const healthy = {
 
 // Runs the real probe against a local HTTPS host. Unlisted routes answer 401,
 // as the application's deny-by-default policy does.
-async function probe(changes = {}, { trusted = true, scheme = "https" } = {}) {
+async function probe(
+  changes = {},
+  { trusted = true, scheme = "https", wait = "2", closed = false } = {},
+) {
   const routes = { ...healthy, ...changes };
   const seen = [];
+  const raw = [];
   const server = createServer(
     {
       key: readFileSync(path.join(directory, "key.pem")),
@@ -34,22 +38,27 @@ async function probe(changes = {}, { trusted = true, scheme = "https" } = {}) {
     (request, response) => {
       const route = request.method + " " + request.url;
       seen.push({ route, token: request.headers["x-xsrf-token"] });
-      const [status, body, cookie] = routes[route] ?? [401, ""];
+      const [status, body, cookie, location] = routes[route] ?? [401, ""];
+      if (status === "hang") return;
+      if (status === "drop") return request.socket.destroy();
+      if (status === "reset") return raw.at(-1).resetAndDestroy();
       if (cookie) response.setHeader("set-cookie", cookie);
+      if (location) response.setHeader("location", location);
       response.writeHead(status).end(body);
     },
   );
+  // A TLS socket cannot reset its own connection.
+  server.on("connection", (socket) => raw.push(socket));
   await new Promise((resolve) => server.listen(0, "localhost", resolve));
-  const env = { ...process.env };
+  const { port } = server.address();
+  if (closed) await new Promise((resolve) => server.close(resolve));
+  const env = { ...process.env, PROBE_WAIT_SECONDS: wait };
   delete env.NODE_EXTRA_CA_CERTS;
   if (trusted) env.NODE_EXTRA_CA_CERTS = path.join(directory, "cert.pem");
   const result = await new Promise((resolve) =>
     execFile(
       process.execPath,
-      [
-        "scripts/production-probe.mjs",
-        scheme + "://localhost:" + server.address().port,
-      ],
+      ["scripts/production-probe.mjs", scheme + "://localhost:" + port],
       {
         cwd: path.resolve(import.meta.dirname, ".."),
         encoding: "utf8",
@@ -61,7 +70,7 @@ async function probe(changes = {}, { trusted = true, scheme = "https" } = {}) {
     ),
   );
   server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
+  if (!closed) await new Promise((resolve) => server.close(resolve));
   return { ...result, seen };
 }
 
@@ -87,42 +96,117 @@ test("a healthy, closed host passes and is only ever read or refused", async () 
   assert.ok(posts.every(({ token }) => token === "a+b"));
 });
 
-test("a registration route that answers a visitor fails the release", async () => {
+// The exit code is the contract with deploy-prod.sh: 1 may return to the previous
+// release, 2 needs a person, 3 stops production.
+test("a registration route that answers a visitor needs a person", async () => {
   for (const status of [200, 400, 422])
     for (const route of ["/api/auth/register", "/api/organizations"]) {
       const result = await probe({ ["POST " + route]: [status, "{}"] });
-      assert.equal(result.status, 1, route + " " + status);
+      assert.equal(result.status, 2, route + " " + status);
       assert.match(result.stderr, /registration may be open/);
       assert.equal(result.stdout, "");
     }
 });
 
-test("an exposed private read, wrong page or unhealthy host fails the release", async () => {
+test("an unhealthy host is an application fault", async () => {
   for (const [change, reason] of [
-    [{ "GET /api/auth/me": [200, "{}"] }, /auth\/me must be private/],
-    [
-      { "GET /api/directory/tenants": [200, "[]"] },
-      /directory\/tenants must be private/,
-    ],
     [{ "GET /": [200, "maintenance"] }, /The web app is missing/],
+    [{ "GET /": [404, ""] }, /The web app is missing/],
     [
       { "GET /api/health": [200, '{"status":"down"}'] },
       /The host is unhealthy/,
     ],
+    [{ "GET /api/health": [500, ""] }, /The host is unhealthy/],
+    [{ "GET /api/health/ready": [503, "status: Healthy"] }, /not ready/],
+    [{ "GET /api/health/ready": [200, "status: Degraded"] }, /not ready/],
     [{ "GET /api/auth/csrf": [204, ""] }, /Missing antiforgery token/],
+    [{ "GET /api/auth/csrf": [503, ""] }, /Missing antiforgery token/],
+    [
+      { "GET /api/auth/csrf": [500, "", "XSRF-TOKEN=a; path=/"] },
+      /Missing antiforgery token/,
+    ],
+    // Without a token, the antiforgery check refuses the request by itself.
+    [
+      {
+        "GET /api/auth/csrf": [204, ""],
+        "POST /api/auth/register": [400, ""],
+      },
+      /Missing antiforgery token/,
+    ],
+    [{ "GET /api/directory/tenants": [500, ""] }, /tenants returned 500/],
+    [{ "GET /api/auth/me": ["drop"] }, /auth\/me did not answer/],
+    [{ "GET /api/auth/me": ["reset"] }, /auth\/me did not answer/],
+    [{ "POST /api/organizations": [503, ""] }, /organizations returned 503/],
   ]) {
     const result = await probe(change);
-    assert.equal(result.status, 1, JSON.stringify(change));
+    assert.equal(result.status, 1, JSON.stringify(change) + result.stderr);
     assert.match(result.stderr, reason);
     assert.equal(result.stdout, "");
   }
 });
 
+test("a host that is down or hangs is an application fault", async () => {
+  const [down, hung] = await Promise.all([
+    probe({}, { closed: true }),
+    probe({ "GET /api/auth/me": ["hang"] }),
+  ]);
+  assert.equal(down.status, 1, down.stderr);
+  assert.match(down.stderr, /not ready/);
+  assert.equal(hung.status, 1, hung.stderr);
+  assert.match(hung.stderr, /auth\/me did not answer/);
+});
+
+test("a private read answered to a visitor is a confirmed exposure", async () => {
+  for (const [route, body] of [
+    ["GET /api/auth/me", "{}"],
+    ["GET /api/directory/tenants", "[]"],
+  ]) {
+    const result = await probe({ [route]: [200, body] });
+    assert.equal(result.status, 3, result.stderr);
+    assert.match(result.stderr, /answered a visitor/);
+    assert.equal(result.stdout, "");
+  }
+});
+
+test("an unexplained answer from a private route needs a person", async () => {
+  for (const status of [302, 400, 403, 404]) {
+    const result = await probe({
+      "GET /api/directory/tenants": [status, "", "a=b"],
+    });
+    assert.equal(result.status, 2, status + result.stderr);
+  }
+  // Sent elsewhere is not the same as being shown the records.
+  const moved = await probe({
+    "GET /api/directory/tenants": [302, "", "a=b", "/"],
+  });
+  assert.equal(moved.status, 2, moved.stderr);
+});
+
+test("an exposure is never hidden by an unhealthy host", async () => {
+  const exposed = { "GET /api/directory/tenants": [200, "[]"] };
+  for (const fault of [
+    { "GET /api/health/ready": [503, ""] },
+    { "GET /api/health": [500, ""] },
+    { "GET /": [500, ""] },
+    { "GET /api/auth/csrf": [500, ""] },
+    { "GET /api/auth/me": [403, ""] },
+    { "POST /api/organizations": [200, "{}"] },
+  ]) {
+    const result = await probe({ ...exposed, ...fault });
+    assert.equal(result.status, 3, JSON.stringify(fault) + result.stderr);
+  }
+  const suspected = await probe({
+    "GET /api/health/ready": [503, ""],
+    "POST /api/auth/signup": [200, "{}"],
+  });
+  assert.equal(suspected.status, 2, suspected.stderr);
+});
+
 test("an untrusted certificate or plain HTTP origin is never accepted", async () => {
   const untrusted = await probe({}, { trusted: false });
-  assert.equal(untrusted.status, 1);
+  assert.equal(untrusted.status, 2, untrusted.stderr);
   assert.deepEqual(untrusted.seen, []);
   const plain = await probe({}, { scheme: "http" });
-  assert.equal(plain.status, 1);
+  assert.equal(plain.status, 2);
   assert.match(plain.stderr, /HTTPS origin required/);
 });

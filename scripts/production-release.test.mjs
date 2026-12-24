@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,7 +11,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import test, { after, before, describe } from "node:test";
-import { brief, migrationRisk } from "./release-brief.mjs";
+import { brief, migrationRisk, returnable } from "./release-brief.mjs";
 import {
   admit,
   promotion,
@@ -191,6 +192,7 @@ const rehearsal = {
   checks: ["https", "invariants"],
   review: [],
   journeys: current.commit,
+  recovery: ["startup", "readiness", "smoke", "integrity"],
 };
 const folder = "src/LeaseBook.Web/Migrations/";
 const added = (name) => ({ status: "A", path: folder + name });
@@ -279,8 +281,33 @@ test("the approver sees the pair, changes, evidence, risk and rollback choice", 
   ])
     assert.ok(text.includes(value), value);
   assert.equal(text.match(/```/g).length, 2);
-  // A flagged migration alone rules out the plain rollback claim.
-  assert.doesNotMatch(text, /application-only fault can return to it/);
+  // A flagged migration alone rules out an automatic return.
+  assert.match(text, /will not return to it automatically/);
+  assert.doesNotMatch(text, /returns to it automatically/);
+});
+
+test("an automatic return is offered only when every part of it was proven", () => {
+  const additive = { name: "x", operations: ["AddColumn"], review: false };
+  assert.equal(returnable([], rehearsal), true);
+  assert.equal(returnable([additive], rehearsal), true);
+  assert.equal(
+    returnable([additive, { ...additive, review: true }], rehearsal),
+    false,
+  );
+  for (const change of [
+    { review: ["new rule on properties: UNIQUE (name)"] },
+    { recovery: [] },
+    { recovery: undefined },
+    // Each fault, and the broken books that must override them, was rehearsed.
+    ...rehearsal.recovery.map((missing) => ({
+      recovery: rehearsal.recovery.filter((fault) => fault !== missing),
+    })),
+  ])
+    assert.equal(
+      returnable([], { ...rehearsal, ...change }),
+      false,
+      JSON.stringify(change),
+    );
 });
 
 test("the brief claims no more compatibility than the rehearsal showed", () => {
@@ -296,11 +323,14 @@ test("the brief claims no more compatibility than the rehearsal showed", () => {
   assert.match(text(), /None\. No new migrations/);
   assert.match(text(), /passed its own journeys/);
   assert.match(text(), /Other write paths were not exercised/);
-  assert.match(text(), /application-only fault can return to it/);
+  assert.match(text(), /returns to it automatically/);
+  assert.match(text(), /violated invariant .* stops production/);
+  assert.match(text({ recovery: [] }), /will not return to it automatically/);
   const reviewed = text({ review: ["removed properties.name"] });
   assert.match(reviewed, /Read before approving/);
   assert.match(reviewed, /- `removed properties\.name`/);
-  assert.doesNotMatch(reviewed, /application-only fault can return to it/);
+  assert.match(reviewed, /will not return to it automatically/);
+  assert.doesNotMatch(reviewed, /returns to it automatically/);
   assert.match(
     text({ journeys: "d".repeat(40) }),
     /passed today's \(it shipped none\) journeys/,
@@ -423,6 +453,71 @@ test("an approval counts only while nobody can bypass the gate", () => {
     );
 });
 
+test("the deployment is told exactly what the approver read", (t) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "prod-brief-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const git = (...args) => {
+    const result = spawnSync(
+      "git",
+      ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args],
+      { cwd: directory, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const commit = (name, body) => {
+    mkdirSync(path.join(directory, folder), { recursive: true });
+    writeFileSync(path.join(directory, folder, name + ".cs"), up(body));
+    git("add", ".");
+    git("commit", "--quiet", "-m", name);
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "--quiet");
+  const serving = commit("1_Old", "");
+  const additive = commit("2_Add", "migrationBuilder.AddColumn<int>();");
+  const contracting = commit("3_Drop", 'migrationBuilder.DropColumn("x");');
+  const present = (from, to, change = {}) => {
+    const output = path.join(directory, "output");
+    writeFileSync(output, "");
+    const report = path.join(directory, "rehearsal.json");
+    writeFileSync(report, JSON.stringify({ ...rehearsal, ...change }));
+    const result = spawnSync(
+      process.execPath,
+      [path.join(root, "scripts/release-brief.mjs"), report],
+      {
+        cwd: directory,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: output,
+          RELEASE: JSON.stringify({
+            candidate: { ...candidate, commit: to },
+            current: { ...current, commit: from },
+          }),
+        },
+      },
+    );
+    return { ...result, output: readFileSync(output, "utf8") };
+  };
+  const offered = present(serving, additive);
+  assert.equal(offered.status, 0, offered.stderr);
+  assert.equal(offered.output, "rollback=true\n");
+  assert.match(offered.stdout, /returns to it automatically/);
+  for (const [to, change] of [
+    [contracting, {}],
+    [additive, { recovery: [] }],
+  ]) {
+    const refused = present(serving, to, change);
+    assert.equal(refused.status, 0, refused.stderr);
+    assert.equal(refused.output, "rollback=false\n");
+    assert.match(refused.stdout, /will not return to it automatically/);
+  }
+  // Nothing was presented, so nothing is offered.
+  const foreign = present(additive, serving);
+  assert.equal(foreign.status, 1);
+  assert.equal(foreign.output, "");
+});
+
 test("the workflow presents before it asks and never builds or skips the gate", () => {
   const workflow = read(".github/workflows/deploy-prod.yml");
   const [head, deploy] = workflow.split("\n  deploy:\n");
@@ -434,6 +529,17 @@ test("the workflow presents before it asks and never builds or skips the gate", 
   assert.doesNotMatch(
     workflow.replace(/^\s*#.*$/gm, ""),
     /docker (build|push|tag)|buildx|imagetools create|always\(\)|continue-on-error/,
+  );
+  // What the approver read is what the script is told.
+  assert.match(head, /rollback: \$\{\{ steps\.brief\.outputs\.rollback \}\}/);
+  assert.match(head, / id: brief\n(?!      - )[\s\S]*?release-brief\.mjs/);
+  assert.match(
+    deploy,
+    /ROLLBACK_PROVEN: \$\{\{ needs\.prepare\.outputs\.rollback \}\}/,
+  );
+  assert.match(
+    deploy,
+    /RESUME_REVISION: \$\{\{ vars\.PROD_RESUME_REVISION \}\}/,
   );
   // Two inputs, both digests. There is no emergency or skip option to choose.
   assert.deepEqual(
@@ -474,49 +580,93 @@ before(() => {
 });
 after(() => rmSync(history.directory, { recursive: true, force: true }));
 
-async function deploy(t, scenario = "success", overrides = {}) {
+// Runs the real script against an Azure stand-in that keeps the app's state. A
+// scenario is a list of faults. A trailing number says which occurrence fails:
+// the first update is the candidate, the second a return to the serving release.
+const revision = (name) => "lb-prod-app--" + name;
+async function deploy(t, scenario = "", overrides = {}) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "prod-release-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const shell = directory
     .replaceAll("\\", "/")
     .replace(/^([A-Z]):/i, (_, drive) => "/" + drive.toLowerCase());
+  const stopped = scenario.split(" ").includes("stopped");
+  writeFileSync(
+    path.join(directory, "active"),
+    stopped ? "" : revision("old") + "\n",
+  );
+  writeFileSync(path.join(directory, "ready"), revision("old") + "\n");
+  writeFileSync(
+    path.join(directory, "images"),
+    `${revision("old")} ${scenario === "drifted" ? candidate.runtime : current.runtime}\n`,
+  );
   writeFileSync(
     path.join(directory, "az"),
     String.raw`#!/usr/bin/env bash
-echo "$*" >> "$CALLS"
+cd "$STATE"
+echo "$*" >> calls
+has() { [[ " $SCENARIO " == *" $1 "* ]]; }
+nth() { grep -c -- "$1" calls; }
+after() { local flag=$1; shift; while [[ $1 != "$flag" ]]; do shift; done; echo "$2"; }
 kind=migrate
 if [[ "$*" == *lb-prod-verify* ]]; then kind=verify; fi
 case "$1 $2 $3" in
   "account show --query")
-    if [[ $SCENARIO == wrong-login ]]; then echo demo-client; else echo prod-client; fi ;;
+    if has wrong-login; then echo demo-client; else echo prod-client; fi ;;
   "containerapp show --name")
     case "$*" in
       *latestReadyRevisionName*)
-        if [[ $SCENARIO != unready ]] && grep -q '^containerapp update' "$CALLS"; then echo lb-prod-app--new
-        else echo lb-prod-app--old; fi ;;
-      *) if [[ $SCENARIO == unguarded ]]; then echo false; else echo true; fi ;;
+        if has slow-read && [[ $(nth latestReadyRevisionName) == 3 ]]; then sleep 3; fi
+        cat ready ;;
+      *) if has unguarded; then echo false; else echo true; fi ;;
     esac ;;
-  "containerapp job show") if [[ $SCENARIO == "no-$kind" ]]; then exit 1; else echo true; fi ;;
+  "containerapp job show") if has "no-$kind"; then exit 1; else echo true; fi ;;
   "containerapp job execution")
     if [[ $4 == list && "$*" == *startTime* ]]; then
-      if [[ $SCENARIO == never-migrated ]]; then exit 0; fi
-      if [[ $SCENARIO == tag-migrated ]]; then echo ghcr.io/jwh3times/leasebook-migrator:latest; else echo "$LAST_MIGRATOR"; fi
+      if has never-migrated; then exit 0; fi
+      if has tag-migrated; then echo ghcr.io/jwh3times/leasebook-migrator:latest; else echo "$LAST_MIGRATOR"; fi
     elif [[ $4 == list ]]; then
-      if [[ $SCENARIO == "busy-$kind" ]]; then echo running; fi
-    elif [[ $SCENARIO == "failed-$kind" ]]; then echo Failed
-    elif [[ $SCENARIO == "slow-$kind" ]]; then echo Running
-    else echo Succeeded; fi ;;
+      if has "busy-$kind"; then echo running; fi
+    else
+      execution=$(after --job-execution-name "$@")
+      execution=${"$"}{execution#lb-prod-}
+      if [[ "$*" == *detailedStatus* ]]; then
+        if [[ "$*" != *"[?name=='verify'].code"* ]]; then exit 0; fi
+        if has "violated-$execution" || has "cancelled-$execution"; then echo 3
+        elif has "crashed-$execution"; then echo 134
+        elif has "failed-$execution"; then echo 1; fi
+      elif has "failed-$execution" || has "violated-$execution" || has "crashed-$execution" || has "unexplained-$execution"; then echo Failed
+      elif has "cancelled-$execution"; then echo Cancelled
+      elif has "slow-$execution"; then echo Running
+      else echo Succeeded; fi
+    fi ;;
   "containerapp job start")
-    if [[ $SCENARIO == "unnamed-$kind" ]]; then exit 0; fi
-    echo "lb-prod-$kind-abcd" ;;
-  "containerapp update --name") echo lb-prod-app--new ;;
+    n=$(nth "^containerapp job start --name lb-prod-$kind ")
+    if has "unnamed-$kind-$n"; then exit 0; fi
+    echo "lb-prod-$kind-$n" ;;
+  "containerapp update --name")
+    n=$(nth "^containerapp update ")
+    if has "unconfirmed-$n"; then exit 1; fi
+    echo "lb-prod-app--r$n $(after --image "$@")" >> images
+    if has "unready-$n"; then echo "lb-prod-app--r$n" >> active
+    else
+      if ! has "lingering-$n"; then : > active; fi
+      echo "lb-prod-app--r$n" >> active
+      echo "lb-prod-app--r$n" > ready
+    fi
+    echo "lb-prod-app--r$n" ;;
   "containerapp revision show")
-    if [[ "$*" == *"--revision lb-prod-app--old "* ]]; then
-      if [[ $SCENARIO == drifted ]]; then echo "$RUNTIME_IMAGE"; else echo "$CURRENT_RUNTIME_IMAGE"; fi
-    elif [[ $SCENARIO == wrong-image ]]; then echo "$MIGRATOR_IMAGE"; else echo "$RUNTIME_IMAGE"; fi ;;
+    name=$(after --revision "$@")
+    if has "wrong-image-${"$"}{name#lb-prod-app--}"; then echo "$MIGRATOR_IMAGE"
+    else sed -n "s/^$name //p" images; fi ;;
   "containerapp revision list")
-    echo lb-prod-app--new
-    if [[ $SCENARIO == lingering ]]; then echo lb-prod-app--old; fi ;;
+    if has unlistable; then exit 1; fi
+    if has unlisted && [[ -f deactivated ]]; then rm deactivated; exit 1; fi
+    cat active ;;
+  "containerapp revision deactivate")
+    touch deactivated
+    if has stuck; then exit 1; fi
+    grep -vx -- "$(after --revision "$@")" active > rest; mv rest active ;;
   *) exit 2 ;;
 esac
 `,
@@ -524,9 +674,12 @@ esac
   );
   writeFileSync(
     path.join(directory, "node"),
-    `#!/usr/bin/env bash
-echo "probe $*" >> "$CALLS"
-[[ $SCENARIO != probe-failed ]]
+    String.raw`#!/usr/bin/env bash
+echo "probe $*" >> "$STATE/calls"
+n=$(grep -c ^probe "$STATE/calls")
+for fault in $SCENARIO; do
+  if [[ $fault == "probe-$n:"* ]]; then exit "${"$"}{fault#*:}"; fi
+done
 `,
     { mode: 0o700 },
   );
@@ -537,6 +690,7 @@ if [[ $1 == image ]]; then [[ $SCENARIO == unlabelled ]] || echo "$SCHEMA_COMMIT
 `,
     { mode: 0o700 },
   );
+  const waits = (...faults) => faults.some((fault) => scenario.includes(fault));
   const options = {
     cwd: root,
     encoding: "utf8",
@@ -544,7 +698,7 @@ if [[ $1 == image ]]; then [[ $SCENARIO == unlabelled ]] || echo "$SCHEMA_COMMIT
     env: {
       ...process.env,
       PATH: directory + path.delimiter + process.env.PATH,
-      CALLS: shell + "/calls",
+      STATE: shell,
       SCENARIO: scenario,
       PROD_RELEASE_CLIENT_ID: "prod-client",
       RESOURCE_GROUP: "lb-prod-rg",
@@ -554,16 +708,30 @@ if [[ $1 == image ]]; then [[ $SCENARIO == unlabelled ]] || echo "$SCHEMA_COMMIT
       RUNTIME_IMAGE: candidate.runtime,
       MIGRATOR_IMAGE: candidate.migrator,
       CURRENT_RUNTIME_IMAGE: current.runtime,
+      ROLLBACK_PROVEN: "true",
+      RESUME_REVISION: "",
       GIT_DIR: history.directory,
       RELEASE_COMMIT: history.release,
       SCHEMA_COMMIT:
         scenario === "schema-ahead" ? history.abandoned : history.serving,
       LAST_MIGRATOR: current.migrator,
       // The verification job shares this limit with the migration before it.
-      MIGRATION_WAIT_SECONDS: scenario === "slow-migrate" ? "1" : "5",
-      REVISION_WAIT_SECONDS: ["unready", "lingering"].includes(scenario)
+      MIGRATION_WAIT_SECONDS: waits("slow-migrate")
         ? "1"
-        : "5",
+        : waits("slow-verify")
+          ? "5"
+          : "30",
+      // Stopping shares this limit, and a loaded machine needs time for it.
+      REVISION_WAIT_SECONDS: waits("slow-read")
+        ? "3"
+        : waits("stuck", "lingering")
+          ? "2"
+          : waits("unready")
+            ? waits("violated", ":3")
+              ? "10"
+              : "2"
+            : "30",
+      POLL_SECONDS: "1",
       ...overrides,
     },
   };
@@ -576,39 +744,78 @@ if [[ $1 == image ]]; then [[ $SCENARIO == unlabelled ]] || echo "$SCHEMA_COMMIT
         resolve({ status: error ? error.code : 0, stdout, stderr }),
     ),
   );
-  const log = path.join(directory, "calls");
-  const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
-  return { ...result, calls };
+  const state = (file) => {
+    const at = path.join(directory, file);
+    return existsSync(at) ? readFileSync(at, "utf8").trim() : "";
+  };
+  const images = Object.fromEntries(
+    state("images")
+      .split("\n")
+      .map((line) => line.split(" ")),
+  );
+  const calls = state("calls");
+  return {
+    ...result,
+    calls,
+    active: state("active").split("\n").filter(Boolean),
+    serving: state("active") === state("ready") ? images[state("ready")] : null,
+    // What changed or checked production, in order.
+    steps: calls
+      .split("\n")
+      .filter((line) =>
+        /job start|^containerapp (update|revision deactivate)|^probe/.test(
+          line,
+        ),
+      )
+      .map((line) => {
+        const release = line.includes(current.runtime)
+          ? " current"
+          : line.includes(candidate.runtime)
+            ? " candidate"
+            : "";
+        if (line.startsWith("probe")) return "probe";
+        if (line.includes("lb-prod-migrate")) return "migrate";
+        if (line.includes("lb-prod-verify")) return "sweep" + release;
+        return line.includes("deactivate") ? "stop" : "serve" + release;
+      }),
+  };
 }
 
-const migrated = /^containerapp job start --name lb-prod-migrate /m;
-const updated = /^containerapp update /m;
-const verified = /Production release verified/;
+const outcome = (text) => new RegExp("^Outcome: " + text, "m");
+const unchanged = outcome("production was not changed");
+const accepted = outcome("accepted");
+const returned = outcome("returned to the previous release");
+const halted = outcome("halted for an operator");
+const contained = outcome("production is stopped");
 
 // Each case waits on its own shell, so a few run at once.
 describe("the production deployment script", { concurrency: 6 }, () => {
   test("production migrates, rolls out and verifies the approved digests in that order", async (t) => {
     const result = await deploy(t);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, verified);
-    const steps = result.calls
-      .split("\n")
-      .filter((line) => /job start|^containerapp update|^probe/.test(line));
-    assert.equal(steps.length, 4, result.calls);
-    assert.match(steps[0], migrated);
-    assert.ok(steps[0].includes("--image " + candidate.migrator));
-    assert.match(steps[1], updated);
-    assert.ok(steps[1].includes("--image " + candidate.runtime));
+    assert.match(result.stdout, accepted);
+    assert.equal(result.serving, candidate.runtime);
+    assert.deepEqual(result.steps, [
+      "probe",
+      "migrate",
+      "serve candidate",
+      "probe",
+      "sweep candidate",
+    ]);
+    const lines = result.calls.split("\n");
+    const asked = (start) => lines.find((line) => line.startsWith(start));
+    assert.ok(
+      asked("containerapp job start --name lb-prod-migrate ").includes(
+        "--image " + candidate.migrator,
+      ),
+    );
     assert.equal(
-      steps[2],
+      asked("probe"),
       "probe scripts/production-probe.mjs https://app.leasebook.io",
     );
-    assert.match(steps[3], /job start --name lb-prod-verify /);
-    assert.ok(steps[3].includes("--image " + candidate.runtime));
-    assert.match(steps[3], /--args check-invariants /);
-    assert.match(steps[3], /=secretref:connectionstrings-ops /);
-    const asked = (start) =>
-      result.calls.split("\n").find((line) => line.startsWith(start));
+    const sweep = asked("containerapp job start --name lb-prod-verify ");
+    assert.match(sweep, /--args check-invariants /);
+    assert.match(sweep, /=secretref:connectionstrings-ops /);
     const app = asked("containerapp show");
     assert.match(
       result.calls,
@@ -645,6 +852,7 @@ describe("the production deployment script", { concurrency: 6 }, () => {
     ["tag-migrated", /which release last migrated/],
     ["unlabelled", /which release last migrated/],
     ["schema-ahead", /which this release does not contain/],
+    ["unlistable", /Could not read which revisions are active/],
   ])
     test(
       "production is untouched when preflight finds " + scenario,
@@ -652,38 +860,231 @@ describe("the production deployment script", { concurrency: 6 }, () => {
         const result = await deploy(t, scenario);
         assert.equal(result.status, 1, result.stderr);
         assert.match(result.stderr, error);
-        assert.doesNotMatch(result.calls, /job start|^containerapp update/m);
+        assert.match(result.stdout, unchanged);
+        assert.deepEqual(result.steps, []);
       },
     );
 
+  // The compatible fallback is available in every one of these. The migration
+  // alone rules it out.
   for (const [scenario, error] of [
-    ["unnamed-migrate", /no unambiguous execution name/],
-    ["failed-migrate", /ended as Failed/],
-    ["slow-migrate", /timed out waiting for migration/],
+    ["unnamed-migrate-1", /no unambiguous execution name/],
+    ["failed-migrate-1", /ended as Failed/],
+    // Only a sweep of the books can report them broken.
+    ["violated-migrate-1", /ended as Failed/],
+    ["slow-migrate-1", /timed out waiting for migration/],
   ])
-    test("the app never changes after " + scenario, async (t) => {
-      const result = await deploy(t, scenario);
-      assert.equal(result.status, 1, result.stderr);
-      assert.match(result.stderr, error);
-      assert.match(result.calls, migrated);
-      assert.doesNotMatch(result.calls, updated);
-    });
+    test(
+      "an uncertain migration halts with nothing returned: " + scenario,
+      async (t) => {
+        const result = await deploy(t, scenario);
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, error);
+        assert.match(result.stdout, halted);
+        assert.deepEqual(result.steps, ["probe", "migrate"]);
+        assert.equal(result.serving, current.runtime);
+      },
+    );
 
-  for (const [scenario, error] of [
-    ["unready", /did not become ready/],
-    ["wrong-image", /does not report the selected runtime digest/],
-    ["lingering", /is not the only active one/],
-    ["probe-failed", /Production verification failed/],
-    ["unnamed-verify", /verification job returned no unambiguous/],
-    ["failed-verify", /Verification execution .* ended as Failed/],
-    ["slow-verify", /timed out waiting for verification/],
+  for (const [scenario, tried] of [
+    ["unready-1", []],
+    // Azure takes longer to answer than the time left at the last read.
+    ["unready-1 slow-read", []],
+    ["probe-2:1", ["probe"]],
   ])
-    test("a rollout is not accepted after " + scenario, async (t) => {
-      const result = await deploy(t, scenario);
-      assert.equal(result.status, 1, result.stderr);
-      assert.match(result.stderr, error);
-      assert.doesNotMatch(result.stdout, verified);
-    });
+    test(
+      "an application fault returns to the previous release and verifies it: " +
+        scenario,
+      async (t) => {
+        const result = await deploy(t, scenario);
+        // The release still failed, whatever serves now.
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stdout, returned);
+        assert.doesNotMatch(result.stdout, accepted);
+        assert.deepEqual(result.steps, [
+          "probe",
+          "migrate",
+          "serve candidate",
+          ...tried,
+          "sweep current",
+          "serve current",
+          "probe",
+          "sweep current",
+        ]);
+        assert.equal(result.serving, current.runtime);
+        assert.deepEqual(result.active, [revision("r2")]);
+        for (const evidence of [
+          "lb-prod-migrate-1",
+          revision("old"),
+          revision("r1"),
+          revision("r2"),
+          "lb-prod-verify-1",
+          "lb-prod-verify-2",
+        ])
+          assert.ok(result.stdout.includes(evidence), evidence);
+      },
+    );
+
+  for (const [scenario, error, overrides] of [
+    // Compatibility was not proven for this release.
+    ["unready-1", /not proven compatible/, { ROLLBACK_PROVEN: "false" }],
+    // The previous release was already unhealthy, so it is no place to return to.
+    ["probe-1:1 unready-1", /was not healthy before/],
+    ["probe-1:2 probe-2:1", /was not healthy before/],
+    // The books could not be checked.
+    ["unready-1 failed-verify-1", /ended as Failed/],
+    ["unready-1 crashed-verify-1", /ended as Failed/],
+    ["unready-1 unexplained-verify-1", /ended as Failed/],
+    ["unready-1 cancelled-verify-1", /ended as Cancelled/],
+    ["unready-1 slow-verify-1", /timed out waiting for verification/],
+    ["probe-2:1 unnamed-verify-1", /no unambiguous execution name/],
+    // Not plainly the application's fault.
+    ["probe-2:2", /could not be explained/],
+    ["probe-2:127", /could not be explained/],
+    ["wrong-image-r1", /does not report the selected runtime digest/],
+    ["unconfirmed-1", /no confirmed revision/],
+    ["lingering-1", /is not the only active one/],
+    ["failed-verify-1", /ended as Failed/],
+    ["crashed-verify-1", /ended as Failed/],
+    ["slow-verify-1", /timed out waiting for verification/],
+  ])
+    test(
+      "a failure that is not provably safe halts instead: " +
+        scenario +
+        JSON.stringify(overrides ?? ""),
+      async (t) => {
+        const result = await deploy(t, scenario, overrides);
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, error);
+        assert.match(result.stdout, halted);
+        assert.ok(!result.steps.includes("serve current"), result.calls);
+        assert.ok(!result.steps.includes("stop"), result.calls);
+      },
+    );
+
+  for (const [scenario, overrides] of [
+    ["violated-verify-1"],
+    ["probe-2:3"],
+    // Simultaneous faults: each would return to the previous release by itself.
+    ["unready-1 violated-verify-1"],
+    ["probe-2:1 violated-verify-1"],
+    // Containment never waits on whether a return was possible.
+    ["unready-1 violated-verify-1", { ROLLBACK_PROVEN: "false" }],
+    ["probe-1:1 unready-1 violated-verify-1"],
+    ["violated-verify-1 unlisted"],
+  ])
+    test(
+      "a confirmed integrity or isolation failure stops production: " +
+        scenario +
+        JSON.stringify(overrides ?? ""),
+      async (t) => {
+        const result = await deploy(t, scenario, overrides);
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stdout, contained);
+        assert.deepEqual(result.active, []);
+        assert.ok(!result.steps.includes("serve current"), result.calls);
+        // Stopped revisions keep their configuration and logs.
+        assert.ok(result.stdout.includes(revision("r1")));
+        assert.doesNotMatch(result.calls, /delete|restart| activate/);
+        assert.equal(result.steps.filter((s) => s === "migrate").length, 1);
+      },
+    );
+
+  test("an exposure found before the release stops production without migrating", async (t) => {
+    const result = await deploy(t, "probe-1:3");
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, contained);
+    assert.deepEqual(result.steps, ["probe", "stop"]);
+    assert.deepEqual(result.active, []);
+  });
+
+  for (const [scenario, expected, error] of [
+    ["unready-1 unready-2", halted, /did not become ready either/],
+    ["unready-1 lingering-2", halted, /is not the only active one/],
+    ["unready-1 probe-2:1", halted, /did not pass the production checks/],
+    ["unready-1 probe-2:2", halted, /did not pass the production checks/],
+    ["unready-1 failed-verify-2", halted, /ended as Failed/],
+    ["unready-1 probe-2:3", contained, /exposes private data/],
+    ["unready-1 violated-verify-2", contained, /invariant is violated/],
+  ])
+    test(
+      "a return that cannot be verified is not a recovery: " + scenario,
+      async (t) => {
+        const result = await deploy(t, scenario);
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stdout, expected);
+        assert.match(result.stderr, error);
+        assert.doesNotMatch(result.stdout, returned);
+        // One attempt. A second failure never starts another change.
+        assert.equal(result.steps.filter((s) => /^serve/.test(s)).length, 2);
+      },
+    );
+
+  for (const scenario of [
+    "violated-verify-1 stuck",
+    // An unanswered listing is not an empty one.
+    "violated-verify-1 stuck unlisted",
+  ])
+    test(
+      "a stop that cannot be confirmed says production may still be serving: " +
+        scenario,
+      async (t) => {
+        const result = await deploy(t, scenario);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /may still be serving/);
+        assert.match(result.stdout, outcome("PRODUCTION MAY STILL BE SERVING"));
+        assert.doesNotMatch(result.stdout, contained);
+      },
+    );
+
+  test("a polling interval that would hammer or outlast Azure is refused", async (t) => {
+    for (const POLL_SECONDS of ["0", "16", "x"]) {
+      const result = await deploy(t, "", { POLL_SECONDS });
+      assert.equal(result.status, 1, POLL_SECONDS);
+      assert.match(result.stderr, /polling interval/);
+      assert.deepEqual(result.steps, []);
+    }
+  });
+
+  test("a stopped production refuses every release until resuming it is authorized", async (t) => {
+    for (const RESUME_REVISION of ["", revision("other"), "yes"]) {
+      const result = await deploy(t, "stopped", { RESUME_REVISION });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Production is stopped/);
+      assert.match(result.stdout, unchanged);
+      assert.deepEqual(result.steps, []);
+    }
+    // Left in place, it would authorize resuming from the next stop as well.
+    const stale = await deploy(t, "", { RESUME_REVISION: revision("old") });
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /Remove PROD_RESUME_REVISION/);
+    assert.deepEqual(stale.steps, []);
+  });
+
+  test("an authorized resume needs clean books before anything changes", async (t) => {
+    const resume = { RESUME_REVISION: revision("old") };
+    const clean = await deploy(t, "stopped", resume);
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.match(clean.stdout, accepted);
+    assert.deepEqual(clean.steps, [
+      "sweep current",
+      "migrate",
+      "serve candidate",
+      "probe",
+      "sweep candidate",
+    ]);
+    for (const fault of ["violated-verify-1", "failed-verify-1"]) {
+      const result = await deploy(t, "stopped " + fault, resume);
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, unchanged);
+      assert.deepEqual(result.steps, ["sweep current"]);
+      assert.deepEqual(result.active, []);
+    }
+    // The stopped release is never what a failed resume returns to.
+    const failed = await deploy(t, "stopped unready-1", resume);
+    assert.match(failed.stdout, halted);
+    assert.ok(!failed.steps.includes("serve current"));
+  });
 
   test("production refuses foreign targets and unpinned images before Azure access", async (t) => {
     for (const change of [
@@ -694,8 +1095,11 @@ describe("the production deployment script", { concurrency: 6 }, () => {
       { MIGRATOR_IMAGE: candidate.runtime },
       { RUNTIME_IMAGE: candidate.runtime + "0" },
       { MIGRATOR_IMAGE: candidate.migrator + ":latest" },
+      { CURRENT_RUNTIME_IMAGE: "ghcr.io/jwh3times/leasebook:latest" },
+      { ROLLBACK_PROVEN: "" },
+      { ROLLBACK_PROVEN: "yes" },
     ]) {
-      const result = await deploy(t, "success", change);
+      const result = await deploy(t, "", change);
       assert.equal(result.status, 1, JSON.stringify(change));
       assert.equal(result.calls, "");
     }

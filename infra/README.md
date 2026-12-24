@@ -12,7 +12,8 @@ Run `node --test scripts/customer-environments.test.mjs` to check the dormant
 Each grant resolves only within its target. The plan separates runtime and migration secret
 references and limits runtime access to issued statements to read and create. A third reference
 holds the read-only ops credential for the verification job alone. The release identity may update
-its app and start its migration and verification jobs but has no grant to read secrets.
+or stop its app and start its migration and verification jobs, but cannot activate a stopped
+revision or read secrets.
 Keep forwarding off until the single trusted ingress peer is verified (ADR-041).
 
 This check neither applies Bicep nor inspects effective permissions. Before activation, compare
@@ -43,7 +44,7 @@ deployment switches unset until then. Use environment secrets only for Azure log
    and audience `api://AzureADTokenExchange`. Reject wildcard, shared or branch-only trust.
    Environment subjects alone do not restrict events. Protect workflow edits and review every
    job able to request these identities.
-3. Scope each release principal to app read/update and revision read on its own app, and job
+3. Scope each release principal to app read/update and revision read and deactivate on its own app, and job
    read/start and execution read on its own migration job, and its verification job where it has one. Exclude inherited cross-target writes,
    role assignment, vault access and provisioning. Use separate resource groups, workload
    identities, databases, vaults, wrapping keys, storage, sessions, queues, telemetry and mail.
@@ -153,7 +154,8 @@ release. Then [the script](../scripts/deploy-prod.sh):
 
 1. Confirms the revision taking traffic is the release the rehearsal started from, and that the last
    release to run the migration job is part of this one. The schema can be ahead of the app after a
-   failed rollout.
+   failed rollout. It refuses a [stopped production](#resume-a-stopped-production), and records
+   whether the serving release passes the checks in step 4.
 2. Runs the migration job inside the network and waits for that exact execution to succeed.
 3. Updates the app, confirms the ready revision reports the approved digest, and waits until it is
    the only active one.
@@ -161,11 +163,50 @@ release. Then [the script](../scripts/deploy-prod.sh):
    registration from outside. It never signs in or posts.
 5. Runs `check-invariants` for every organization inside the network as the read-only ops role.
 
-Any failure or uncertainty leaves the release unaccepted. Nothing is rolled back or retried
-automatically, and a migration is never reversed. Execution logs stay in Azure because the workflow
-log is public. Inspect the named execution before dispatching again. A revision that never became
-ready is not started again by promoting the same images, so fix forward with a new release. When
-public registration is built, add its route to the probe's list.
+Any failure or uncertainty leaves the release unaccepted, and a migration is never reversed.
+Execution logs stay in Azure because the workflow log is public. When public registration is built,
+add its route to the probe's list.
+
+### When a promotion fails
+
+The last line of the run summary starts with `Outcome:`. Above it are the executions and revisions to
+inspect. [ADR-062](../docs/adr/ADR-062-failed-release-response.md) holds the reasons.
+
+| Outcome                            | What happened                                                                                                            | What to do                                                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `production was not changed`       | A check before the migration refused the release                                                                         | Fix what the error names and dispatch again                                                                                                 |
+| `returned to the previous release` | The new app did not become ready or was unhealthy. The books were clean, and the previous release serves and is verified | Fix forward with a new release. The migration stays applied, so the new release must contain this one                                       |
+| `halted for an operator`           | Something was uncertain, or a return was not proven safe                                                                 | Inspect the named execution and revision. Find out what serves before changing anything                                                     |
+| `production is stopped`            | A trust invariant is violated, or a private endpoint answered a visitor                                                  | [Reconcile and authorize](#resume-a-stopped-production)                                                                                     |
+| `PRODUCTION MAY STILL BE SERVING`  | The same, but Azure did not confirm the stop                                                                             | Stop it now: `az containerapp revision deactivate` for every active revision, then list them again. Disable ingress if one will not go away |
+
+The return is offered only when no migration in the release needs review and the rehearsal returned
+this exact pair from each kind of fault. The approval brief says which applies. The books are checked
+before a return and again after it. The return is tried once. Promoting the same images again does
+not restart a revision that never became ready.
+
+### Resume a stopped production
+
+A stop ends every replica, so no one can sign in and no scheduled job runs. Stopped revisions keep
+their configuration, and their logs stay in the workspace for its retention period. Export the logs
+before that ends. Never delete a revision or correct posted rows in place.
+
+1. Read the failed verification execution's logs. Record each organization and invariant it names, or
+   the endpoint that was exposed.
+2. Establish the cause and what else it touched. For an exposure, establish which records were read.
+3. Reconcile every affected book to the cent. A bare start of `lb-prod-verify` must succeed. If the
+   books cannot be made clean without the app, use the
+   [restore procedure](../docs/runbooks/restore.md) and decide what happens to later activity.
+4. Record the evidence and the decision to resume in the deployment record.
+5. Resume in one of two ways:
+   - **With a fixed release**, which an exposure always needs. Set variable `PROD_RESUME_REVISION` on
+     the `prod` environment to the exact stopped revision, then promote the fix over the stopped
+     release. The script checks the books again before it migrates. A failure will not return to the
+     stopped release. Remove the variable afterwards: the next promotion refuses to run while it is
+     set.
+   - **With the same release**, when the cause was not in it. An operator, not the release identity,
+     runs `az containerapp revision activate` for that revision. Then run
+     `node scripts/production-probe.mjs https://app.leasebook.io` and start `lb-prod-verify` again.
 
 **Before setting `PROD_DEPLOYMENT_ENABLED`** the operator must also provide what the Bicep does not
 yet:
@@ -200,6 +241,14 @@ serving release in Production mode with synthetic books, and then:
    that shipped no journeys runs the current checkout's, and the brief says so.
 4. Starts the candidate and runs the production checks above against it.
 5. Requires every table to be unchanged by those checks, except the Data Protection keyring.
+6. Runs [the deployment script](../scripts/deploy-prod.sh) itself against the same containers, with
+   the candidate made to fail at startup, then at readiness, then with its web app missing. Each time
+   the serving release must come back, pass the checks and leave the books unchanged.
+7. Breaks the books and fails startup together. Production must stop, stay as it was found, and refuse
+   the next release.
+
+Steps 6 and 7 are skipped when step 2 left something for the approver, because no automatic return is
+offered then. They take several minutes.
 
 To run it locally, pull the PostgreSQL and Node images as for the
 [staging rehearsal](#synthetic-staging-rehearsal). Build each pair from a trusted checkout of its
@@ -218,7 +267,8 @@ CURRENT_RUNTIME_IMAGE=$(id current-runtime) CURRENT_MIGRATOR_IMAGE=$(id current-
 ```
 
 A failure names its phase. In `compatibility` the serving release was never replaced. Split the
-schema change: expand first, and remove the old structure in a later release. Local results carry
+schema change: expand first, and remove the old structure in a later release. In `recovery` the
+message shows how the deployment script ended. Local results carry
 `local: true` and never authorize a hosted release.
 
 ## Demo release
