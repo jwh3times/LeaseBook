@@ -61,9 +61,15 @@ A confirmed failure takes the whole app down for every organization, including t
 sound. A narrower stop would need proof of which paths and organizations are unaffected, and there is
 none yet.
 
-A serving release older than exit code 3 reports a violation as an unexplained failure, so the
-rehearsal cannot show the stop and refuses the pair. The first production installation must be a
-release that has the code.
+A promotion cannot deliver a fix for a violation that only new code clears, such as I8, an event
+type with no statement section. The serving release checks the books first, so production stops, and
+the same check then refuses to resume. Such a violation needs an operator to update production by
+hand.
+
+A serving release older than exit code 3 reports a violation as an unexplained failure. The rehearsal
+then cannot show the stop and refuses the pair. Where it skips recovery, because the schema change
+needs review, a violation halts instead of stopping production. The first production installation must
+be a release that has the code.
 
 Three limits remain. The outside check covers two private endpoints and closed registration, not
 isolation between organizations, which CI tests. The rehearsed candidate writes nothing, so records a

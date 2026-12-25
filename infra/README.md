@@ -44,11 +44,13 @@ deployment switches unset until then. Use environment secrets only for Azure log
    and audience `api://AzureADTokenExchange`. Reject wildcard, shared or branch-only trust.
    Environment subjects alone do not restrict events. Protect workflow edits and review every
    job able to request these identities.
-3. Scope each release principal to app read/update and revision read and deactivate on its own app, and job
-   read/start and execution read on its own migration job, and its verification job where it has one. Exclude inherited cross-target writes,
-   role assignment, vault access and provisioning. Use separate resource groups, workload
-   identities, databases, vaults, wrapping keys, storage, sessions, queues, telemetry and mail.
-   Restrict staging access by identity. Use only synthetic data and sandbox integrations.
+3. Scope each release principal to app read/update and revision read on its own app, and job
+   read/start and execution read on its own migration job, and its verification job where it has one.
+   The customer targets also grant revision deactivate, which a stop needs. Demo does not need it.
+   Exclude inherited cross-target writes, role assignment, vault access and provisioning.
+   Use separate resource groups, workload identities, databases, vaults, wrapping keys, storage,
+   sessions, queues, telemetry and mail. Restrict staging access by identity. Use only synthetic
+   data and sandbox integrations.
 4. Run `node --test scripts/deploy-demo.test.mjs` offline. With separate authorization, verify
    new logins, denied cross-target operations and reviewer enforcement before retiring the old
    login. Stop on any unexpected grant. Record the evidence before enabling releases.
@@ -173,20 +175,21 @@ add its route to the probe's list.
 ### When a promotion fails
 
 The last line of the run summary starts with `Outcome:`. Above it are the executions and revisions to
-inspect. A run that was killed may have no such line: treat it as halted. [ADR-062](../docs/adr/ADR-062-failed-release-response.md) holds the reasons.
+inspect. A run that was killed may have no such line: treat it as halted.
+[ADR-062](../docs/adr/ADR-062-failed-release-response.md) holds the reasons.
 
 | Outcome                            | What happened                                                                                                            | What to do                                                                                                                                  |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `production was not changed`       | A check before the migration refused the release                                                                         | Fix what the error names and dispatch again                                                                                                 |
 | `returned to the previous release` | The new app did not become ready or was unhealthy. The books were clean, and the previous release serves and is verified | Fix forward with a new release. The migration stays applied, so the new release must contain this one                                       |
 | `halted for an operator`           | Something was uncertain, or a return was not proven safe                                                                 | Inspect the named execution and revision. Find out what serves before changing anything                                                     |
-| `production is stopped`            | A trust invariant is violated, or a private endpoint answered a visitor                                                  | [Reconcile and authorize](#resume-a-stopped-production)                                                                                     |
+| `production is stopped`            | A trust invariant is violated, a private endpoint answered a visitor, or a resumed release was not accepted              | [Reconcile and authorize](#resume-a-stopped-production)                                                                                     |
 | `PRODUCTION MAY STILL BE SERVING`  | The same, but Azure did not confirm the stop                                                                             | Stop it now: `az containerapp revision deactivate` for every active revision, then list them again. Disable ingress if one will not go away |
 
 The return is offered only when no migration in the release needs review and the rehearsal returned
 this exact pair from each kind of fault. The approval brief says which applies. Private endpoints and
-the books are checked before a return and again after it. The return is tried once. Promoting the same images again does
-not restart a revision that never became ready.
+the books are checked before a return and again after it. The return is tried once. Promoting the
+same images again does not restart a revision that never became ready.
 
 ### Resume a stopped production
 
@@ -200,13 +203,17 @@ before that ends. Never delete a revision or correct posted rows in place.
 3. Reconcile every affected book to the cent. A bare start of `lb-prod-verify` must succeed. If the
    books cannot be made clean without the app, use the
    [restore procedure](../docs/runbooks/restore.md) and decide what happens to later activity.
+   The script checks with the stopped release's own image. It therefore cannot resume from a
+   violation only new code clears, such as
+   [I8](../docs/runbooks/diagnostics.md#diagnosing-a-nightly-sweep-event-1200--1201).
 4. Record the evidence and the decision to resume in the deployment record.
 5. Resume in one of two ways:
    - **With a fixed release**, which an exposure always needs. Set variable `PROD_RESUME_REVISION` on
-     the `prod` environment to the exact stopped revision, then promote the fix over the stopped
-     release. The script checks the books again before it migrates. A release that is not accepted is
-     stopped again. Remove the variable after the run, whatever its outcome: it authorizes one resume,
-     and a promotion over a running production refuses to start while it is set.
+     the `prod` environment to the app's latest ready revision, which a refused promotion names, then
+     promote the fix over the release that revision runs. The script checks the books again before it
+     migrates. A release that is not accepted is stopped again. Remove the variable after the run,
+     whatever its outcome: it authorizes one resume, and a promotion over a running production
+     refuses to start while it is set.
    - **With the same release**, when the cause was not in it. An operator, not the release identity,
      runs `az containerapp revision activate` for that revision. Then run
      `node scripts/production-probe.mjs https://app.leasebook.io` and start `lb-prod-verify` again.
@@ -220,7 +227,9 @@ yet:
 - Image parameters that accept a digest. `appImageTag` can only name an ACR tag, so applying the
   template after a promotion would replace the promoted image.
 - A manual, single-attempt `lb-prod-verify` job with its own identity, a timeout of at most 30
-  minutes and a `connectionstrings-ops` secret for `leasebook_ops`.
+  minutes and a `connectionstrings-ops` secret for `leasebook_ops`. Its template must run
+  `check-invariants`. A promotion sends its own image and arguments, but a bare start uses the
+  template's.
 - The `app.leasebook.io` hostname and certificate on the app, and that name in `AllowedHosts`. The
   probe reads that address.
 
@@ -229,8 +238,8 @@ Set variables `RESOURCE_GROUP` and `PROD_RELEASE_CLIENT_ID` on the environment, 
 migration and verification jobs before it migrates, but not the capabilities job.
 The first installation has no serving release to promote over, so it is a separate operator procedure.
 It must run `lb-prod-migrate` with a published migrator digest, which the first promotion reads back.
-Install a release whose `check-invariants` exits 3 on a violation. The rehearsal refuses to promote
-over an older one.
+Install a release whose `check-invariants` exits 3 on a violation. Over an older one the recovery
+rehearsal fails, and where that is skipped a violation halts instead of stopping production.
 
 ### Promotion rehearsal
 
@@ -259,7 +268,8 @@ offered then. They take several minutes.
 To run it locally, pull the PostgreSQL and Node images as for the
 [staging rehearsal](#synthetic-staging-rehearsal). Build each pair from a trusted checkout of its
 commit, label the runtime images, then pass image IDs. The serving runtime's label selects which
-journeys to run.
+journeys to run. The deployment script reads both labels, so the candidate's commit must contain the
+serving one and this checkout must have both.
 
 ```bash
 docker build --target runtime --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \

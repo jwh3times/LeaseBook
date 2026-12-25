@@ -23,10 +23,14 @@ const healthy = {
 
 // Runs the real probe against a local HTTPS host. Unlisted routes answer 401,
 // as the application's deny-by-default policy does.
-async function probe(
-  changes = {},
-  { trusted = true, scheme = "https", wait = "2", closed = false } = {},
-) {
+async function probe(changes = {}, options = {}) {
+  // An explicit `wait: undefined` leaves the probe its own default.
+  const {
+    trusted = true,
+    scheme = "https",
+    wait,
+    closed = false,
+  } = { wait: "2", ...options };
   const routes = { ...healthy, ...changes };
   const seen = [];
   const raw = [];
@@ -57,6 +61,7 @@ async function probe(
   const { port } = server.address();
   if (closed) await new Promise((resolve) => server.close(resolve));
   const env = { ...process.env, PROBE_WAIT_SECONDS: wait };
+  if (wait === undefined) delete env.PROBE_WAIT_SECONDS;
   delete env.NODE_EXTRA_CA_CERTS;
   if (trusted) env.NODE_EXTRA_CA_CERTS = path.join(directory, "cert.pem");
   const result = await new Promise((resolve) =>
@@ -164,6 +169,23 @@ test("one failed request does not make a healthy host a fault", async () => {
   }
 });
 
+// deploy-prod.sh sets no wait, so production always relies on the default.
+test("one failed request is retried without a configured wait", async () => {
+  const result = await probe(
+    { "GET /": (nth) => (nth === 1 ? [502, ""] : healthy["GET /"]) },
+    { wait: undefined },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.seen.filter(({ route }) => route === "GET /").length, 2);
+});
+
+test("a registration route that does not exist counts as closed", async () => {
+  for (const status of [404, 405]) {
+    const result = await probe({ "POST /api/auth/register": [status, ""] });
+    assert.equal(result.status, 0, status + result.stderr);
+  }
+});
+
 test("a breach seen once is never retried away", async () => {
   const once = await probe({
     "GET /": [500, ""],
@@ -190,12 +212,15 @@ test("a host that is down or hangs is an application fault", async () => {
 });
 
 test("a private read answered to a visitor is a confirmed exposure", async () => {
-  for (const [route, body] of [
-    ["GET /api/auth/me", "{}"],
-    ["GET /api/directory/tenants", "[]"],
+  for (const [route, status, body] of [
+    ["GET /api/auth/me", 200, "{}"],
+    ["GET /api/directory/tenants", 200, "[]"],
+    // Any success is an answer, whatever its code.
+    ["GET /api/directory/tenants", 204, ""],
+    ["GET /api/directory/tenants", 206, "["],
   ]) {
-    const result = await probe({ [route]: [200, body] });
-    assert.equal(result.status, 3, result.stderr);
+    const result = await probe({ [route]: [status, body] });
+    assert.equal(result.status, 3, status + result.stderr);
     assert.match(result.stderr, /answered a visitor/);
     assert.equal(result.stdout, "");
   }

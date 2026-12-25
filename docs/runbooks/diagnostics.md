@@ -3,7 +3,7 @@
 - **Audience:** Operators and maintainers
 - **Status:** Living runbook; canonical error-diagnosis reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-23
+- **Last reviewed:** 2026-12-24
 
 How to turn the reference an operator sees on screen into the full server-side detail in
 Application Insights. See [ADR-025](../adr/ADR-025-error-contract-and-observability.md) for the
@@ -233,6 +233,10 @@ checks (see the local-dev runbook). The sweep also emits a `jobs.invariant_sweep
 violation attached as a span event, so the run's own trace is the correlation handle a request id
 would otherwise be.
 
+The nightly sweep only reports. A [production promotion](../../infra/README.md#production-promotion)
+runs the same checks before it changes anything and **stops production** on any violation, so clear
+the violation before dispatching a release.
+
 **Two violations do not fit that shape: I8 and I12.** The other swept invariants report a balance
 that is wrong and are cleared by posting a correction. I8 reports that an `event_type` carrying
 owner-attributed `owner_equity` lines has no `StatementSectionMap` entry — a code condition. No
@@ -240,7 +244,8 @@ correction entry clears it, and until the map gains the entry, every owner state
 those entries fails to render (`UncategorizedEventException`) instead of dropping the line, so the
 figures were never wrong but the document cannot be produced. Triage it as a release defect: the
 message names the event type, how many lines carry it, and a sample entry id; the fix is a map entry
-and a deploy.
+and a deploy. A production promotion cannot deliver that fix: it checks the books with the serving
+release, which still lacks the entry, and stops production. Escalate it instead of dispatching.
 
 **I12** reports a finalized bank reconciliation that no longer reconciles to its own statement
 ([ADR-014](../adr/ADR-014-reconciliation-engine-and-lock.md), addendum of 2026-11-09). A correction

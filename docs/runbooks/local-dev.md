@@ -320,8 +320,8 @@ are hand-authored tripwires locked by `ScenarioGoldenTests` — treat them as sa
 
 ## Checking the accounting invariants
 
-The `check-invariants` verb sweeps the core correctness invariants. It exits 3 when a finished sweep
-found a violation, and with another non-zero code when it could not finish:
+The `check-invariants` verb exits 3 when a finished sweep found a violation, and with another
+non-zero code when it could not finish. It sweeps the core correctness invariants:
 
 | Id  | Assertion                                                                                     |
 | --- | --------------------------------------------------------------------------------------------- |

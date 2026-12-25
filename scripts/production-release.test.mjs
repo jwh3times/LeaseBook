@@ -543,6 +543,13 @@ test("the workflow presents before it asks and never builds or skips the gate", 
     deploy,
     /RESUME_REVISION: \$\{\{ vars\.PROD_RESUME_REVISION \}\}/,
   );
+  // A return waits for four job executions. GitHub must not end the run during one.
+  const jobWait = Number(
+    read("scripts/release-app.sh").match(/MIGRATION_WAIT_SECONDS:-(\d+)/)[1],
+  );
+  const limit = Number(deploy.match(/^    timeout-minutes: (\d+)$/m)[1]);
+  const rollouts = 45;
+  assert.ok(limit >= (4 * jobWait) / 60 + rollouts, String(limit));
   // Two inputs, both digests. There is no emergency or skip option to choose.
   assert.deepEqual(
     [...head.matchAll(/^      (\w+):\n        description/gm)].map((m) => m[1]),
@@ -1107,15 +1114,16 @@ describe("the production deployment script", { concurrency: 6 }, () => {
   });
 
   // Left running, it would let the next release through without authorization.
-  for (const fault of [
-    "failed-migrate-1",
-    "unready-1",
-    "probe-1:1",
-    "probe-1:2",
-    "probe-1:3",
-    "wrong-image-r1",
-    "failed-verify-2",
-    "violated-verify-2",
+  const notAccepted = "The resumed release was not accepted.";
+  for (const [fault, reason] of [
+    ["failed-migrate-1", notAccepted],
+    ["unready-1", notAccepted],
+    ["probe-1:1", notAccepted],
+    ["probe-1:2", notAccepted],
+    ["probe-1:3", "exposes private data."],
+    ["wrong-image-r1", notAccepted],
+    ["failed-verify-2", notAccepted],
+    ["violated-verify-2", "A trust invariant is violated."],
   ])
     test(
       "a resume that is not accepted is stopped again: " + fault,
@@ -1126,6 +1134,8 @@ describe("the production deployment script", { concurrency: 6 }, () => {
         assert.equal(result.status, 1, result.stderr);
         assert.match(result.stdout, contained);
         assert.equal(result.stdout.match(/^Outcome: /gm).length, 1);
+        // A confirmed breach is named, so the operator knows what to reconcile.
+        assert.ok(result.stdout.includes(reason), result.stdout);
         assert.deepEqual(result.active, []);
         assert.ok(!result.steps.includes("serve current"));
       },
