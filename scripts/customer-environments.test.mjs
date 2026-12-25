@@ -41,6 +41,13 @@ test("dormant customer topology rejects exposure and lost availability", () => {
   }
 });
 
+test("the release identity can stop the app but never restart a stopped one", () => {
+  for (const { grants } of Object.values(plan)) {
+    assert.ok(grants.release.includes("deactivate-revisions:app"));
+    assert.ok(!grants.release.some((grant) => /^activate/.test(grant)));
+  }
+});
+
 test("every resource and identity is local and grants are exact", () => {
   for (const target of Object.values(plan)) {
     assert.ok(target.grants.runtime.includes("read-create:statements"));
