@@ -31,7 +31,7 @@ async function probe(changes = {}, options = {}) {
     wait,
     closed = false,
   } = { wait: "2", ...options };
-  const routes = { ...healthy, ...changes };
+  const routes = new Map(Object.entries({ ...healthy, ...changes }));
   const seen = [];
   const raw = [];
   const server = createServer(
@@ -42,7 +42,7 @@ async function probe(changes = {}, options = {}) {
     (request, response) => {
       const route = request.method + " " + request.url;
       seen.push({ route, token: request.headers["x-xsrf-token"] });
-      const answer = routes[route] ?? [401, ""];
+      const answer = routes.get(route) ?? [401, ""];
       const [status, body, cookie, location] =
         typeof answer === "function"
           ? answer(seen.filter((request) => request.route === route).length)
