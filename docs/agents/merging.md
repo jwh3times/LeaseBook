@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-14
+- **Last reviewed:** 2026-12-26
 
 Everything from an open pull request to a finished merge. `/open-pr` stops when the PR opens, and the
 maintainer merges by saying so. Each rule here comes from a merge that went wrong.
@@ -98,6 +98,15 @@ maintainer merges by saying so. Each rule here comes from a merge that went wron
     or file (#951, 2026-12-14).
   - **Remedy:** re-run the failed job once; on #951 the re-run passed. A red that names a finding is
     a real one.
+- **`Migrations apply to a blank DB` can go red because a registry refuses its test image** (#1015).
+  - **Signature:** the step
+    `Replay the restricted demo bootstrap on disposable Supabase PostgreSQL 17` fails with
+    `Unable to find image 'public.ecr.aws/supabase/postgres@sha256:…' locally`, then
+    `docker: Error response from daemon: error from registry: Data limit exceeded`. No container
+    started, so nothing was tested. `main` can show it too (#1008 and `43ed5670`, 2026-12-26).
+  - **Remedy:** re-run the failed job once. If it fails the same way again, stop and try later: on
+    #1008 a re-run 13 minutes after the first failure failed too, and one an hour after that passed.
+    Any other error in that step is a real one.
 
 ## Merging several PRs
 
