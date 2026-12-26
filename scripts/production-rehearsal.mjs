@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { productionDocker } from "./production-docker.mjs";
+import { breaches, faults } from "./release-brief.mjs";
 import { migrate, pinned } from "./staging-rehearsal.mjs";
 
 const required = ["https", "ready", "access", "registration", "invariants"];
@@ -39,6 +40,46 @@ export function schemaReview(before, after) {
         review.push("new rule on " + table + ": " + rule);
   }
   return review;
+}
+
+// Runs the real deployment script with each fault an application can have by
+// itself, then with each breach beside such a fault. `accepted` is what the books
+// held before any of it.
+async function rehearseRecovery(target, current, accepted) {
+  const unchanged = async (books) => {
+    if (!isDeepStrictEqual(await target.books(), books))
+      throw new Error("Recovery changed the books");
+  };
+  const expect = async (name, fault, outcome, serving) => {
+    const report = await target.release(fault);
+    if (
+      report.status !== 1 ||
+      !outcome.test(report.outcome) ||
+      report.serving !== serving ||
+      report.kept !== true
+    )
+      throw new Error(
+        "Recovery from " + name + " ended as: " + JSON.stringify(report),
+      );
+  };
+  for (const fault of faults) {
+    await expect(fault, fault, /^returned to the previous/, current.runtime);
+    await unchanged(accepted);
+  }
+  // Another release must not resume a stopped production. Only an operator can.
+  const stopped = async (breach) => {
+    await expect(breach, breach, /^production is stopped/, null);
+    const books = await target.books();
+    await expect(breach, "startup", /^production was not changed/, null);
+    await unchanged(books);
+    return books;
+  };
+  await stopped("isolation");
+  await unchanged(accepted);
+  await target.resume();
+  if (isDeepStrictEqual(await stopped("integrity"), accepted))
+    throw new Error("The books were never broken");
+  return [...faults, ...breaches];
 }
 
 // Promotes one release over another on a disposable target. The order is the
@@ -84,6 +125,13 @@ export async function rehearsePromotion({ current, candidate }, target) {
     if (!isDeepStrictEqual(await target.books(), accepted))
       throw new Error("Verification changed the books");
 
+    // A schema change someone must read first rules out an automatic return, so
+    // there is none to rehearse.
+    progress.phase = "recovery";
+    const recovery = review.length
+      ? []
+      : await rehearseRecovery(target, current, accepted);
+
     return {
       status: "passed",
       current,
@@ -93,6 +141,7 @@ export async function rehearsePromotion({ current, candidate }, target) {
       review,
       journeys,
       checks: required,
+      recovery,
     };
   } catch (error) {
     failed = true;
@@ -126,7 +175,7 @@ if (import.meta.main) {
       current: release(env.CURRENT_RUNTIME_IMAGE, env.CURRENT_MIGRATOR_IMAGE),
       candidate: release(env.RUNTIME_IMAGE, env.MIGRATOR_IMAGE),
     };
-    const result = await rehearsePromotion(pair, productionDocker());
+    const result = await rehearsePromotion(pair, productionDocker(pair));
     console.log(JSON.stringify(hosted ? result : { ...result, local: true }));
   } catch (error) {
     console.log(

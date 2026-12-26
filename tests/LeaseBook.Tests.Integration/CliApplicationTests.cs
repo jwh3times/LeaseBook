@@ -1,5 +1,7 @@
 using LeaseBook.Web.Cli;
+using LeaseBook.Web.Jobs;
 using LeaseBook.Web.Seeding;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace LeaseBook.Tests.Integration;
@@ -16,6 +18,7 @@ public sealed class CliApplicationTests
         CliExitCodes.Success.ShouldBe(0);
         CliExitCodes.Failure.ShouldBe(1);
         CliExitCodes.Unavailable.ShouldBe(2);
+        CliExitCodes.InvariantViolated.ShouldBe(3);
     }
 
     [Theory]
@@ -88,6 +91,35 @@ public sealed class CliApplicationTests
             out var allOrgs,
             out _).ShouldBeTrue();
         allOrgs.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A production release stops the app on a confirmed violation and only halts on anything else
+    /// (scripts/deploy-prod.sh), so a violation must not share the code any other failure exits with.
+    /// </summary>
+    [Fact]
+    public async Task Check_invariants_reports_a_violation_under_its_own_exit_code()
+    {
+        var orgId = Guid.NewGuid();
+
+        (await SweepAsync(new SweepResult(1, []))).ShouldBe(0);
+        (await SweepAsync(new SweepResult(0, []))).ShouldBe(0);
+        (await SweepAsync(new SweepResult(1, [new SweepViolation(orgId, "I1", "unbalanced")]))).ShouldBe(3);
+        await Should.ThrowAsync<TimeoutException>(() => SweepAsync(null));
+    }
+
+    private static async Task<int> SweepAsync(SweepResult? result)
+    {
+        await using var services = new ServiceCollection()
+            .AddSingleton<ISweepRunner>(new FixedSweep(result))
+            .BuildServiceProvider();
+        return await InvariantSweep.RunAsync(services, null, TestContext.Current.CancellationToken);
+    }
+
+    private sealed class FixedSweep(SweepResult? result) : ISweepRunner
+    {
+        public Task<SweepResult> RunAsync(IReadOnlyList<Guid>? orgIds = null, CancellationToken ct = default) =>
+            result is null ? throw new TimeoutException() : Task.FromResult(result);
     }
 
     [Fact]

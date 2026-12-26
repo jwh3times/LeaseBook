@@ -35,7 +35,7 @@ public static class InvariantSweep
                 Console.Error.WriteLine($"  [{violation.OrgId:N}] {violation.Invariant}: {violation.Detail}");
             }
 
-            return CliExitCodes.Failure;
+            return CliExitCodes.InvariantViolated;
         }
 
         Console.WriteLine($"check-invariants: all clean across {result.OrgsChecked} org(s).");

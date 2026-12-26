@@ -58,6 +58,12 @@ internal static class CliExitCodes
     public const int Success = 0;
     public const int Failure = 1;
     public const int Unavailable = 2;
+
+    /// <summary>
+    /// The sweep ran to the end and found a breach. Only <c>check-invariants</c> returns it, and
+    /// scripts/release-app.sh reads it to tell a confirmed breach from a check that could not run.
+    /// </summary>
+    public const int InvariantViolated = 3;
 }
 
 /// <summary>A successfully parsed foreground command, ready to execute after the host is composed.</summary>

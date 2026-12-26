@@ -78,6 +78,7 @@ export function validate(plan) {
         release: [
           "read-update:app",
           "read-revisions:app",
+          "deactivate-revisions:app",
           "read-start:job",
           "read-executions:job",
           "read-start:verification",
