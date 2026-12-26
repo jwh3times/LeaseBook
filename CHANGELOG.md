@@ -19,6 +19,13 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.18] - 2026-12-26
+
+### Changed
+
+- The merge guide covers a red `Migrations apply to a blank DB` caused by a registry refusing its
+  test image, and the Dependabot review facts say the public demo is deployed.
+
 ## [0.52.17] - 2026-12-25
 
 ### Changed
@@ -3797,7 +3804,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.17...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.18...HEAD
+[0.52.18]: https://github.com/jwh3times/LeaseBook/compare/v0.52.17...v0.52.18
 [0.52.17]: https://github.com/jwh3times/LeaseBook/compare/v0.52.16...v0.52.17
 [0.52.16]: https://github.com/jwh3times/LeaseBook/compare/v0.52.15...v0.52.16
 [0.52.15]: https://github.com/jwh3times/LeaseBook/compare/v0.52.14...v0.52.15
