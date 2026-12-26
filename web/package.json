@@ -60,14 +60,14 @@
     "cspell": "10.7.0",
     "jsdom": "^31.3.0",
     "markdownlint-cli2": "0.25.0",
-    "miniflare": "^5.20261216.0",
+    "miniflare": "^5.20261217.1",
     "monocart-coverage-reports": "3.3.2",
-    "msw": "^3.0.12",
-    "oxlint": "^1.98.0",
+    "msw": "^3.0.13",
+    "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
     "prettier": "^3.10.3",
     "typescript": "~7.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vitest": "^5.0.3"
   },
   "overrides": {
