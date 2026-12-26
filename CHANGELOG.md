@@ -19,6 +19,18 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.15] - 2026-12-25
+
+### Changed
+
+- ci(deps): Bump `azure/login` from `3.1.0` to `3.1.1` in the actions-minor-and-patch group across 1 directory (#1009)
+
+## [0.52.14] - 2026-12-25
+
+### Changed
+
+- build(deps): Bump `dotnet/aspnet` from `48d9985` to `e83845d` (#1007)
+
 ## [0.52.13] - 2026-12-24
 
 ### Added
@@ -3773,7 +3785,9 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.13...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.15...HEAD
+[0.52.15]: https://github.com/jwh3times/LeaseBook/compare/v0.52.14...v0.52.15
+[0.52.14]: https://github.com/jwh3times/LeaseBook/compare/v0.52.13...v0.52.14
 [0.52.13]: https://github.com/jwh3times/LeaseBook/compare/v0.52.12...v0.52.13
 [0.52.12]: https://github.com/jwh3times/LeaseBook/compare/v0.52.11...v0.52.12
 [0.52.11]: https://github.com/jwh3times/LeaseBook/compare/v0.52.10...v0.52.11
