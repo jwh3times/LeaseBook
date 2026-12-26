@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers
 - **Status:** Living policy
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-23
+- **Last reviewed:** 2026-12-26
 
 What reviewing a Dependabot pull request takes here, read by the `dependabot` skill in a session
 and in the scheduled review. These facts apply to this repository only. How a dependency PR merges
@@ -22,8 +22,11 @@ is in [`merging.md`](merging.md#dependency-pull-requests).
   `mcr.microsoft.com/dotnet/aspnet:10.0` and `aspnet:10.0-noble-chiseled`, each pinned by digest.
   `docker-compose.yml` runs `postgres:18` and `dpage/pgadmin4`.
 - Production is Azure Database for PostgreSQL Flexible Server, `version: '18'` in
-  `infra/modules/database.bicep`. Nothing is deployed: `deploy-dev.yml` runs only once
-  `vars.ACR_NAME` is set, and enabling the deploys is operator-gated work (`AGENTS.md`).
+  `infra/modules/database.bicep`. Dev and production are not deployed: `deploy-dev.yml` runs only
+  once `vars.ACR_NAME` is set, and enabling the deploys is operator-gated work (`AGENTS.md`).
+- The public demo, with synthetic data, is deployed: Azure Container Apps with a Supabase PostgreSQL
+  database (ADR-060). It changes only when an operator dispatches `deploy-demo.yml` and approves it.
+  That run builds the `Dockerfile` from a commit whose CI passed on `main`.
 - Workflows: `.github/workflows/` holds `ci.yml`, `coverage.yml`, `mutation.yml`, `docs-links.yml`,
   `changelog.yml`, `version.yml`, `codegen-unblock-watch.yml`, `update-visual-baselines.yml`,
   `deploy-dev.yml`, `deploy-prod.yml` and `deploy-demo.yml`.
@@ -113,7 +116,10 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
   [`merging.md`](merging.md#dependency-pull-requests).
 - `web/codegen/` stays on TypeScript 5 on purpose, and its TypeScript major is ignored (ADR-030);
   the SPA's own `typescript` is `~7.0`.
-- No bump reaches a deployed environment: nothing is deployed yet (`Stack`).
+- No merge deploys a bump by itself. A merged bump reaches the public demo at its next
+  `deploy-demo.yml` release, and dev and production are not deployed (`Stack`). Pull request CI never
+  runs the deploy workflows, so a bump of an action only they use, such as `azure/login`, first runs
+  in that release.
 
 ## Playbook
 
