@@ -3,7 +3,7 @@
 - **Audience:** Deployment operators and maintainers
 - **Status:** Draft runbook; blocked on the first live restore drill
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-23
+- **Last reviewed:** 2026-12-24
 
 Skeleton procedure for a future deployment. LeaseBook is not publicly deployed; the first restore
 drill is deferred to public distribution under the consolidated deployment handoff. Record real
@@ -66,7 +66,8 @@ firewall-gated:
    calculate the trust equation: the separate invariant suite remains required before cutover.
 4. Cut over: update the `ConnectionStrings__Default` / `__Migrations` Key Vault secrets, and
    `connectionstrings-ops` where it exists, to point at the restored server, restart
-   the Container App revision, confirm `/api/health`.
+   the Container App revision, confirm `/api/health`. If a failed release stopped production, do not
+   restart it here: [resume it](../../infra/README.md#resume-a-stopped-production) after the checks.
 5. Decommission the old server once the restored one is confirmed healthy and reconciled.
 
 ## Alongside the drill: back up the Data Protection wrapping key

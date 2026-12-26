@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { productionAzure } from "./production-azure.mjs";
 import {
   appEnv,
   certificate,
@@ -28,15 +29,39 @@ const production = (role) => [
   "ConnectionStrings__Default=" + connection(role),
 ];
 
+// One misconfiguration each, so the candidate's own image fails the way a broken
+// release would and the database stays out of it.
+const faults = {
+  // The host refuses to start.
+  startup: ["-e", "Reporting__RequireBlobStorage=true"],
+  // The host runs but its database never answers.
+  readiness: [
+    "-e",
+    "ConnectionStrings__Default=" +
+      connection("app").replace("Host=db", "Host=db;Port=1"),
+  ],
+  // The host is ready but serves no web app.
+  smoke: ["-e", "ASPNETCORE_WEBROOT=/usr"],
+};
+// The books break while the release migrates, and its app does not start either.
+faults.integrity = faults.startup;
+
+// No setting makes the application expose a private read, so this stands in for one
+// that does. It answers every visitor, and is unhealthy as well.
+const exposing = `require("node:https").createServer(
+  { key: require("node:fs").readFileSync("/key.pem"), cert: require("node:fs").readFileSync("/cert.pem") },
+  (request, response) => response.end("{}"),
+).listen(8443)`;
+
 // Starting a host may add a key to the ring. Nothing else may change.
 const ignored = ["__EFMigrationsHistory", "data_protection_keys"];
 
 // Same isolation as staging-docker.mjs: a new internal bridge, no host ports,
 // no external connection strings and no inherited application settings.
-export function productionDocker() {
+export function productionDocker(pair) {
   const name = "lb-promotion-" + randomUUID();
   const containers = [];
-  let network, directory, volume, database, app, runtime;
+  let network, directory, volume, database, app, runtime, azure, planted;
 
   function create(...args) {
     const id = docker("create", "--network", name, "--pull=never", ...args);
@@ -53,6 +78,49 @@ export function productionDocker() {
     docker("cp", join(directory, "cert.pem"), id + ":/cert.pem");
     docker("start", id);
     if (!succeeded(id)) throw new Error("Synthetic job failed: " + id);
+    return id;
+  }
+  // Runs a script beside the release at this container, or beside none.
+  function visit(id, ...command) {
+    const address = id
+      ? inspect(id).NetworkSettings.Networks[name].IPAddress
+      : "127.0.0.1";
+    const visitor = create(
+      "--add-host",
+      "app.test:" + (address || "127.0.0.1"),
+      "-e",
+      "NODE_EXTRA_CA_CERTS=/cert.pem",
+      "-e",
+      "PROBE_WAIT_SECONDS=5",
+      probeImage(),
+      "node",
+      ...command,
+    );
+    docker("cp", join(directory, "cert.pem"), visitor + ":/cert.pem");
+    docker("cp", "scripts/production-probe.mjs", visitor + ":/probe.mjs");
+    docker("start", visitor);
+    const status = Number(docker("wait", visitor));
+    const output = status ? docker("logs", visitor) : "";
+    remove(visitor);
+    return { status, stdout: output };
+  }
+  function startExposed() {
+    const id = create(probeImage(), "node", "-e", exposing);
+    for (const file of ["key.pem", "cert.pem"])
+      docker("cp", join(directory, file), id + ":/" + file);
+    docker("start", id);
+    return id;
+  }
+  // One posted line without its counterpart, which no code path can write.
+  function breakBooks() {
+    sql(`INSERT INTO journal_lines
+      SELECT (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid()))).*
+      FROM journal_lines l ORDER BY l.id LIMIT 1;`);
+  }
+  function startSweep(image) {
+    const id = create(...production("ops"), image, "check-invariants");
+    docker("cp", join(directory, "cert.pem"), id + ":/cert.pem");
+    docker("start", id);
     return id;
   }
   function remove(id) {
@@ -243,14 +311,7 @@ export function productionDocker() {
         "-c",
         "ln -s /seed/cutover-fixture /fixtures && node /scripts/staging-smoke.mjs",
       );
-      const commit = docker(
-        "image",
-        "inspect",
-        "--format",
-        '{{index .Config.Labels "org.opencontainers.image.revision"}}',
-        image,
-      );
-      const source = journeySource(commit);
+      const source = journeySource(sourceRevision(image));
       execFileSync("docker", ["cp", "-", probe + ":/"], {
         input: source.archive,
         stdio: "pipe",
@@ -272,6 +333,60 @@ export function productionDocker() {
         throw new Error("Unexpected runtime");
       return { revision: serving.Id, checks: [...checks, "invariants"] };
     },
+    async release(fault) {
+      if (!azure) {
+        // From here the deployment script decides what serves.
+        remove(app);
+        app = undefined;
+        azure = productionAzure(
+          {
+            start: (image, injected) => {
+              if (injected === "isolation") return startExposed();
+              return serveHttps(
+                create,
+                directory,
+                "revision-" + containers.length + ".test",
+                image,
+                ...production("app"),
+                ...(injected ? faults[injected] : []),
+              );
+            },
+            stop: (id) => docker("stop", id),
+            state: (id) => inspect(id)?.State,
+            ready: (id) =>
+              inspect(id).State.Running &&
+              visit(
+                id,
+                "-e",
+                'fetch("https://app.test:8443/api/health/ready").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))',
+              ).status === 0,
+            migrate: (image) => {
+              const id = this.migrate(image);
+              if (planted === "integrity") {
+                docker("wait", id);
+                breakBooks();
+              }
+              return id;
+            },
+            sweep: startSweep,
+            probe: (id) => visit(id, "/probe.mjs", "https://app.test:8443"),
+          },
+          {
+            ...pair,
+            commits: {
+              current: sourceRevision(pair.current.runtime),
+              candidate: sourceRevision(pair.candidate.runtime),
+            },
+          },
+        );
+        await azure.install();
+      }
+      planted = fault;
+      return azure.release(fault);
+    },
+    resume() {
+      return azure.install();
+    },
     cleanup() {
       if (directory) rmSync(directory, { recursive: true, force: true });
       if (containers.length) docker("rm", "-fv", ...containers);
@@ -279,6 +394,16 @@ export function productionDocker() {
       if (network) docker("network", "rm", network);
     },
   };
+}
+
+function sourceRevision(image) {
+  return docker(
+    "image",
+    "inspect",
+    "--format",
+    '{{index .Config.Labels "org.opencontainers.image.revision"}}',
+    image,
+  );
 }
 
 // Releases before v0.52.7 shipped no journeys of their own, so they run today's.

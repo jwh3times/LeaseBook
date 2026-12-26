@@ -77,6 +77,27 @@ function synthetic(overrides = {}) {
     async verify() {
       return { revision: revisions[this.serving], checks };
     },
+    stopped: false,
+    faults: [],
+    async resume() {
+      this.stopped = false;
+    },
+    // What the real deployment script does, as an operator would observe it.
+    async release(fault) {
+      this.faults.push(fault);
+      const report = (outcome, serving) => ({
+        status: 1,
+        outcome,
+        serving,
+        kept: true,
+      });
+      if (this.stopped) return report("production was not changed.", null);
+      if (fault === "integrity") this.entries++;
+      this.stopped = fault === "integrity" || fault === "isolation";
+      return this.stopped
+        ? report("production is stopped. Something is wrong.", null)
+        : report("returned to the previous release.", current.runtime);
+    },
     async cleanup() {
       this.disposed = true;
     },
@@ -97,8 +118,19 @@ test("the paired candidate replaces the serving release and leaves its books unt
     review: [],
     journeys: "f".repeat(40),
     checks,
+    recovery: ["startup", "readiness", "smoke", "isolation", "integrity"],
   });
   assert.equal(target.serving, candidate.runtime);
+  // The one after each stop meets a production that is already stopped.
+  assert.deepEqual(target.faults, [
+    "startup",
+    "readiness",
+    "smoke",
+    "isolation",
+    "startup",
+    "integrity",
+    "startup",
+  ]);
   assert.deepEqual(target.schema, [current.migrator, candidate.migrator]);
   assert.equal(target.disposed, true);
 });
@@ -274,4 +306,95 @@ test("a cleanup failure withholds success but never hides an earlier failure", a
     message: "Isolation unconfirmed",
     progress: { phase: "isolation", cleanupFailed: true },
   });
+});
+
+test("a return that did not restore the previous release fails the rehearsal", async () => {
+  for (const [fault, change] of [
+    ["startup", { outcome: "halted for an operator." }],
+    ["startup", { status: 0 }],
+    ["readiness", { serving: candidate.runtime }],
+    ["smoke", { serving: null }],
+    ["smoke", { kept: false }],
+  ]) {
+    const target = synthetic();
+    const release = target.release;
+    target.release = async function (injected) {
+      const report = await release.call(this, injected);
+      return injected === fault ? { ...report, ...change } : report;
+    };
+    await assert.rejects(promote(target), (error) => {
+      assert.match(error.message, new RegExp("Recovery from " + fault));
+      assert.equal(error.progress.phase, "recovery");
+      return true;
+    });
+    assert.equal(target.disposed, true);
+  }
+});
+
+test("a recovery that changes the books fails the rehearsal", async () => {
+  for (const when of [1, 4, 5, 7]) {
+    const target = synthetic();
+    const release = target.release;
+    target.release = async function (fault) {
+      const report = await release.call(this, fault);
+      if (this.faults.length === when) this.entries++;
+      return report;
+    };
+    await assert.rejects(promote(target), /changed the books/);
+  }
+});
+
+test("a breach must stop production even beside a fault that could be returned from", async () => {
+  for (const [nth, name] of [
+    [4, "isolation"],
+    [6, "integrity"],
+  ])
+    for (const [offset, change] of [
+      [0, { outcome: "returned to the previous release." }],
+      [0, { outcome: "halted for an operator." }],
+      [0, { serving: current.runtime }],
+      [0, { kept: false }],
+      // Stopped, but the next release went ahead without authorization.
+      [1, { outcome: "accepted." }],
+      [1, { serving: current.runtime }],
+    ]) {
+      const target = synthetic();
+      const release = target.release;
+      target.release = async function (fault) {
+        const report = await release.call(this, fault);
+        return this.faults.length === nth + offset
+          ? { ...report, ...change }
+          : report;
+      };
+      await assert.rejects(
+        promote(target),
+        new RegExp("Recovery from " + name),
+      );
+    }
+});
+
+test("a breach that was never planted proves nothing", async () => {
+  const target = synthetic();
+  const release = target.release;
+  target.release = async function (fault) {
+    const report = await release.call(this, fault);
+    if (fault === "integrity") this.entries--;
+    return report;
+  };
+  await assert.rejects(promote(target), /The books were never broken/);
+});
+
+test("a release that may not be returned from is never rehearsed as if it were", async () => {
+  const target = synthetic();
+  const books = target.books;
+  target.books = async function () {
+    const now = await books.call(this);
+    return this.schema.length === 2
+      ? { ...now, properties: { ...now.properties, columns: { id: "1" } } }
+      : now;
+  };
+  const result = await promote(target);
+  assert.deepEqual(result.review, ["removed properties.name"]);
+  assert.deepEqual(result.recovery, []);
+  assert.deepEqual(target.faults, []);
 });

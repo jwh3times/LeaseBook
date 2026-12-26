@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-20
+- **Last reviewed:** 2026-12-24
 
 ## Prerequisites
 
@@ -320,8 +320,8 @@ are hand-authored tripwires locked by `ScenarioGoldenTests` — treat them as sa
 
 ## Checking the accounting invariants
 
-The `check-invariants` verb sweeps the core correctness invariants and exits non-zero on any
-violation:
+The `check-invariants` verb exits 3 when a finished sweep found a violation, and with another
+non-zero code when it could not finish. It sweeps the core correctness invariants:
 
 | Id  | Assertion                                                                                     |
 | --- | --------------------------------------------------------------------------------------------- |
