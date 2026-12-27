@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.19] - 2026-12-27
+
+### Fixed
+
+- `Migrations apply to a blank DB` no longer goes red at random when Amazon's public registry refuses
+  its test image: the replay test pulls the same Supabase image, at the same digest, from GHCR. The
+  merge guide drops the matching known red (#1015).
+
 ## [0.52.18] - 2026-12-26
 
 ### Changed
@@ -3804,7 +3812,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.18...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.19...HEAD
+[0.52.19]: https://github.com/jwh3times/LeaseBook/compare/v0.52.18...v0.52.19
 [0.52.18]: https://github.com/jwh3times/LeaseBook/compare/v0.52.17...v0.52.18
 [0.52.17]: https://github.com/jwh3times/LeaseBook/compare/v0.52.16...v0.52.17
 [0.52.16]: https://github.com/jwh3times/LeaseBook/compare/v0.52.15...v0.52.16
