@@ -8,7 +8,8 @@ subagent or a scheduled run, so a rule written here holds whether or not the age
 setting below is a `##` heading in that file; other headings and prose outside them are ignored.
 
 Everywhere, the guard denies force-pushes, `gh pr merge` with `--admin`, `--squash`, `--rebase` or
-`--auto`, and edits to generated files. It asks only when something could be lost, or when it cannot
+`--auto`, edits to generated files, and the `deliver` skill's `prove-guard` command, which exists to be
+denied. It asks only when something could be lost, or when it cannot
 tell: a push that lands on this project's own `main` (not a wiki's or a companion's), a delete on a
 remote, a `git branch -D` of commits no remote has or of a remote-tracking ref, and a command that
 discards uncommitted work or, as `git clean -x` does, ignored files. A Bash variable set to plain
@@ -27,6 +28,23 @@ instead. A malformed bullet or regex fails `node scripts/guard.mjs --check` and
 `node scripts/sync-agents.mjs --check`, naming the line; until it is fixed, the guard applies only
 its universal rules and says why in a warning on every call. The guard is accident prevention, not
 a sandbox: a rule catches a command as written, never every way to reach the same effect.
+
+**During a delivery run** (the `deliver` skill), nobody is there to answer, so whatever the guard would
+have asked is denied, for the session that owns the run and its subagents. The reason still says
+what it would have asked, and tells the agent to park the ticket if it cannot go on without it.
+Other sessions in the clone keep their prompts, and no denial changes. A run record the guard
+cannot read counts as a run in every session; the denial says how to clear it.
+
+A repository's own hook that asks gets the same answer from the guard, and should deny instead of
+asking when `active` is `true`. Pass the `session_id` from the hook's input, and give the script's full
+path, since a hook can run from any folder (`repository` here is the root of the checkout):
+
+```bash
+node "$repository/scripts/guard.mjs" --delivery-run "$session_id"   # {"active":false,"problem":null}
+```
+
+`problem` holds the text to show when the record cannot be read. A hook that gets no answer should
+take `active` as `true`: a wrong denial parks a ticket, and a wrong prompt stalls the run.
 
 ## Deny commands
 
