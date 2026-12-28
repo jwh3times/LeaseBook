@@ -437,9 +437,10 @@ With Playwright Chromium installed, stop any preview on port `4373` before runni
 `npm run site:test`. The test command builds and serves the preview itself.
 It checks navigation at phone and desktop widths and rejects unexpected network requests.
 The static preview keeps inquiries closed. The same test command runs the website Worker in
-a local Cloudflare runtime. In email-only mode it checks the keyboard link and privacy notice
-on phone and desktop, then verifies that a valid submission reaches neither the queue nor a mail
-service. With the form enabled it verifies that the same request can be queued. The tests use
+a local Cloudflare runtime. The Worker tests verify that a valid submission reaches neither
+the queue nor a mail service in email-only mode and that the enabled form queues the same request.
+The browser tests check keyboard access to the email link and the adjacent privacy notice
+at phone and desktop widths. The tests use
 synthetic requests and simulated failures without publishing, sending mail or calling a live
 challenge service.
 
