@@ -99,6 +99,10 @@ export function repoRoot(start, ctx) {
 
 // --- Payload -------------------------------------------------------------------------------------
 
+function nonemptyString(value) {
+  return typeof value === "string" && value ? value : null;
+}
+
 export function parsePayload(text) {
   let data;
   try {
@@ -112,10 +116,10 @@ export function parsePayload(text) {
   return {
     tool: typeof data.tool_name === "string" ? data.tool_name : "",
     input: data.tool_input && typeof data.tool_input === "object" ? data.tool_input : {},
-    cwd: typeof data.cwd === "string" && data.cwd ? data.cwd : null,
+    cwd: nonemptyString(data.cwd),
     // A subagent's calls carry the main session's id, in Claude Code and in Codex.
-    session: typeof data.session_id === "string" && data.session_id ? data.session_id : null,
-    mode: typeof data.permission_mode === "string" && data.permission_mode ? data.permission_mode : null,
+    session: nonemptyString(data.session_id),
+    mode: nonemptyString(data.permission_mode),
   };
 }
 
@@ -1691,19 +1695,26 @@ export function render(result, event = "PreToolUse") {
 function sharedGitDir(ctx) {
   const dotGit = `${ctx.root.replace(/\/$/, "")}/.git`;
   const pointer = ctx.readFile(dotGit);
-  if (!pointer?.startsWith("gitdir:")) return dotGit;
+  if (!pointer?.startsWith("gitdir:")) return { dir: dotGit };
   // Git writes real paths here, so they are not read as a shell's words (`resolvePath`).
   const from = (base, file) => slashes(pathApi(ctx.platform).resolve(base, file.trim()));
   const own = from(ctx.root, pointer.slice("gitdir:".length));
-  const shared = ctx.readFile(`${own}/commondir`);
-  return shared === null ? own : from(own, shared);
+  const file = `${own}/commondir`;
+  const shared = ctx.readFile(file);
+  // A submodule can have no commondir. A linked worktree whose pointer is unreadable
+  // cannot safely conclude that its private directory holds the run record.
+  if (!shared?.trim()) {
+    if (ctx.missing(file)) return { dir: own };
+    return { problem: `Cannot locate the delivery run record. Check that ${file} is readable and names the shared Git directory.` };
+  }
+  return { dir: from(own, shared) };
 }
 
 // The session a run record names, or null when the record cannot be read.
 function runOwner(text) {
   try {
     const { session } = JSON.parse(text);
-    return typeof session === "string" && session ? session : null;
+    return nonemptyString(session);
   } catch {
     return null;
   }
@@ -1713,7 +1724,9 @@ function runOwner(text) {
 // every session, and so does a run when the session is unknown: a wrong denial costs a parked
 // ticket, a wrong prompt stalls a run nobody is watching.
 export function deliveryRun(ctx, session) {
-  const record = `${sharedGitDir(ctx)}/${RUN_RECORD}`;
+  const shared = sharedGitDir(ctx);
+  if (shared.problem) return { active: true, problem: shared.problem };
+  const record = `${shared.dir}/${RUN_RECORD}`;
   const text = ctx.readFile(record);
   if (text === null && ctx.missing(record)) return { active: false, problem: null };
   const owner = runOwner(text);
@@ -1735,8 +1748,10 @@ function denyDuringRun(result, session, ctx) {
 // The helper's command that only proves the guard is on: it does nothing, and running at all means
 // no guard stopped it.
 function provesGuard({ program, words }) {
-  const at = words.findIndex((word) => slashes(word).split("/").at(-1) === "deliver.mjs");
-  return program === "node" && words[at + 1] === "prove-guard";
+  // Match the documented command, never a script name passed to another program.
+  const script = words[1] === "--" ? 2 : 1;
+  if (program !== "node" || words[script + 1] !== "prove-guard") return false;
+  return slashes(words[script]).split("/").at(-1) === "deliver.mjs";
 }
 
 function gitState(ctx) {
@@ -2006,9 +2021,13 @@ function workingDirectory() {
 }
 
 export function defaultContext({ gitBudget = GIT_BUDGET_MS } = {}) {
+  let home;
   return {
     platform: process.platform,
-    home: os.homedir(),
+    // Run detection needs no home directory, even when a failed lookup broke the hook.
+    get home() {
+      return (home ??= os.homedir());
+    },
     root: slashes(defaultRoot),
     cwd: workingDirectory(),
     exists: (file) => existsSync(file),
