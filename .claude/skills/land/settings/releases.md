@@ -6,7 +6,7 @@ setting below is a `##` heading in that file.
 
 ## Scheme
 
-- **Read by:** land, records-audit, open-pr
+- **Read by:** deliver, land, records-audit, open-pr
 - **Value:** one of
   - `per-merge` — every merge to `main` is tagged with the next version, and the changelog gives
     each merge a dated section for the version it will mint. `Unreleased` stays as an empty

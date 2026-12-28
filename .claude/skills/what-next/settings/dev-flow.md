@@ -82,6 +82,12 @@ drafts), are already `ready-for-agent`: they go to `/implement`, not `/triage`.
 user-invoked: `disable-model-invocation: true` stays in their frontmatter, and the human starts every
 phase. At a phase boundary, name the next command, say in one line why, and wait.
 
+**A delivery run is the one exception**, where the `deliver` skill is installed. The user starts it, by
+typing `/deliver <spec or tickets>`, and that starts `/implement` (or `/diagnosing-bugs`), `/open-pr`
+and `/land` for the tickets on its list, one at a time, with no wait between them. It starts no other
+phase and takes no other ticket. The gate, the linking and the exemptions apply to it as written, and
+no agent starts or resumes one.
+
 Inside a phase, use `/tdd`, `/code-review`, `/diagnosing-bugs`, `/domain-modeling`,
 `/codebase-design`, `/prototype` and `/research` whenever they fit. `/prototype` and `/research` may
 run before any issue exists: neither is a change bound for `main`.

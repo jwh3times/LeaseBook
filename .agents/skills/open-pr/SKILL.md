@@ -21,6 +21,25 @@ criterion.
 `open-pr` stops at "PR open". It never merges, never pushes to `main`, never force-pushes, and never
 runs the full test suites: CI owns them, and running them here makes the skill slow.
 
+## In a delivery run
+
+This part applies only when the brief of a delivery run, which the installed `deliver` skill starts,
+sent you here. Nobody can answer a question then. The rest of this skill applies as written, with these
+differences:
+
+- **The delivery run's grant answers these in advance**, so do them without asking: a minor version bump
+  on the evidence, whatever `Ask before bumping`, the ticket or an earlier bump on the branch says;
+  committing and pushing the companion changes the work needs, once the workspace procedure's checks
+  pass; filing human follow-ups, their wiki pages included, and drift; merging `origin/main` into the
+  branch; and committing changes this work left in the tree.
+- **A major bump** needs the approval the brief gives. Without it, stop before making the bump.
+- **A setting the brief gives** stands in for a missing one, and is written to no file.
+- **What this work got wrong is fixed here**, when the ticket settles how: a red fast check, a conflict,
+  a test `test-prover` faults, an edit of the branch's own that a check rejects.
+- **Every other place that says to stop, ask, offer or wait for the user**, in this skill or in a shared
+  procedure it runs, returns its reason to the delivery run, which picks the outcome. Don't wait for an
+  answer, and don't choose one for the user. The report (step 10) goes to it too.
+
 ## 0. Settings
 
 This skill reads `docs/agents/workspace.md`, `docs/agents/issue-tracker.md`,

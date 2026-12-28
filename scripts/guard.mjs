@@ -1878,7 +1878,7 @@ function classifyShell({ tool, input, session, mode }, cwd, ctx, settings) {
     if (command.program === "gh") findings.push(...classifyGh(args));
     if (provesGuard(command)) {
       const options = `--session ${session ?? "unknown"} --permission-mode ${mode ?? "unknown"} --guarded "${ctx.root}"`;
-      findings.push(finding("deny", "D7", `The guard is on, and this denial is the proof. session id: ${session ?? "unknown"}. A delivery run's plan and start take: ${options}`));
+      findings.push(finding("deny", "D7", `The guard is on, and this denial is the proof. session id: ${session ?? "unknown"}. A delivery run's plan, start and resume take: ${options}`));
     }
     if (command.words.length > 0) {
       const line = [command.program, ...args].join(" ");
