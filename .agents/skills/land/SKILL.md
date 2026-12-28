@@ -1,6 +1,6 @@
 ---
 name: land
-description: Land a pull request the user has said to merge — catch it up with main, wait for its checks on the current head, work out why a green PR is blocked, merge it, then confirm its release tag, its deploys, the issues it closed and their board status. Use when the user says "merge it", "land #12", "merge when green" or "merge and complete the follow-ups". Never merges a PR the user's words did not name.
+description: Land a pull request the user has said to merge — catch it up with main, wait for its checks on the current head, work out why a green PR is blocked, merge it, then confirm its release tag, its deploys, the issues it closed and their board status. Use when the user says "merge it", "land #12", "merge when green" or "merge and complete the follow-ups". In a delivery run, also lands the pull requests that run opened, under its grant. Never merges a PR that neither the user's words nor such a grant covers.
 metadata:
   settings: merging releases issue-tracker
   helpers: end-session/board.mjs
@@ -8,7 +8,7 @@ metadata:
 
 # Land
 
-Take a pull request from "open and approved by the user" to "merged, released and recorded": its
+Take a pull request from "open and approved" to "merged, released and recorded": its
 checks green on the head that merges, its release tagged on the merge commit, its deploys watched,
 the issues it closed shut and Done on the board.
 
@@ -20,8 +20,8 @@ through `.agents/skills/land/board.mjs`, this skill's copy of the board script, 
 read by `ci-triage` (step 4), installed beside this skill.
 
 `land` never passes `--admin` or `--auto`, never changes a branch rule, never runs, re-runs or
-dispatches a deploy or a migration, and never merges without a user to answer it. A blocked merge
-is a finding to explain, never a rule to get past.
+dispatches a deploy or a migration, and, outside a delivery run (step 1), never merges without a
+user to answer it. A blocked merge is a finding to explain, never a rule to get past.
 
 ## 0. Settings
 
@@ -49,6 +49,42 @@ the approval in step 1, never widen it.
 - **The merge stays with the session the user spoke to.** Their word to merge is given to that
   session, and a subagent has none, so a merge handed to one is refused. That session runs step 5
   itself. It may hand a subagent the reading and the catch-up, never the merge.
+
+### In a delivery run
+
+This part applies only when the installed `deliver` skill is landing a pull request that its delivery
+run opened. The delivery run's **grant** then takes the place of the user's words above, with nobody
+there to give any. The rest of this skill applies as written, with these differences:
+
+- **The delivery run's helper confirms the grant** for `headSha`, once step 2 has read it and again
+  right before the merge (step 5). Use the copy kept beside its record, which no ticket's branch can
+  have changed:
+
+  ```bash
+  helper="$(git rev-parse --path-format=absolute --git-common-dir)/deliver/deliver.mjs"
+  node "$helper" grant --session <the delivery run's session id> --pr <n> --head <headSha>
+  ```
+
+  Only `"granted": true` allows the merge. On an `error`, don't merge: ask once more when a call to
+  GitHub failed, and otherwise return the error to the delivery run.
+- **`"granted": false` means the PR is held**, and `text` says why: it changes a path that waits for the
+  user, or its files could not all be read. Leave it open, and never merge it or catch it up. Once
+  its checks have passed (`ready`, or `behind`; step 4 waits for them), return the hold to the
+  delivery run. A PR that the `Guide` leaves to the user is held the same way, with the `Guide`'s
+  rule as the reason.
+- **The grant covers only the head last reported green.** When this skill's own catch-up or remedy
+  made a new one, report it once its checks have passed, before asking for the grant:
+  `node "$helper" event green --session <id> --ticket <its ticket> --head <headSha>`. Never report a
+  head someone else pushed: that one is returned to the delivery run.
+- **Every place that says to stop, to ask, or to report a failure or a finding, in this skill or the
+  `Guide`, returns its reason to the delivery run**, which picks the outcome. That includes a failed
+  release or deploy (steps 6 and 7). Don't wait for an answer, and don't choose one for the user.
+- **The grant already answers one of them:** a closing keyword the PR does not mean (step 5) is taken
+  out of its body without asking. Then read the PR again.
+- **A merge the harness refuses is never tried again**, in any form. Return what it said.
+- **The merge stays with the session that owns the delivery run**, never a subagent. The helper cannot
+  tell the two apart, because a subagent has the same session id.
+- **No grant covers a Dependabot PR**, or one opened while landing another.
 
 ## 2. Read the PR
 
@@ -113,7 +149,7 @@ finished: read the job, as the `Guide` says, before waiting longer.
   real failure or unknown. Then act only on what the `Guide` says:
   - **known red:** the `Guide`'s remedy that `ci-triage` quotes (re-run the failed jobs, an empty
     commit, a comment) is applied once; then wait again.
-  - **every other class** stops the run: report the check, the failed step, the class and the
+  - **every other class** stops the landing: report the check, the failed step, the class and the
     lines that say why, from its diagnosis. A runner/infra red or a likely flake is not a remedy
     by itself: it gets a re-run only when the `Guide` names one for it, which makes it a known red.
 
@@ -160,6 +196,8 @@ Right before merging:
   approves; then read the PR again.
 - **The verdict is `ready` for the head being landed**, from a `land.mjs pr --expect-head <head>`
   run just now.
+- **In a delivery run, the grant is confirmed for that head** (step 1). Add `--match-head-commit <head>` to a
+  `gh pr merge` command, so that nothing pushed since can merge.
 
 Run `Merge command` with the PR's number. With `Merge command: none`, the `Guide`'s procedure
 lands it, with the approvals it names; take that landing commit's sha as the merge for what

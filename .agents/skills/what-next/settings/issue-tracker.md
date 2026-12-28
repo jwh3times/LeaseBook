@@ -7,7 +7,7 @@
 
 ## Public repository
 
-- **Read by:** ci-triage, dependabot, end-session, land, open-pr, records-audit, what-next
+- **Read by:** ci-triage, deliver, dependabot, end-session, land, open-pr, records-audit, what-next
 - **Value:** `owner/name` exactly as GitHub spells it (casing can differ from the directory name).
 - **Discover:** `gh repo view --json nameWithOwner -q .nameWithOwner`.
 

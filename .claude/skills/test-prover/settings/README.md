@@ -43,7 +43,8 @@ hooks are never asked for.
      the settings; an existing file gets the new headings appended, with every other line
      unchanged. Then continue the skill.
    - **When no user can answer** (running as a subagent, or in a non-interactive run) — write
-     nothing. Stop, and report the missing settings to the caller.
+     nothing. Use a value the caller passes on from the user. If any is still missing, stop, and
+     report the missing settings to the caller.
 4. Settings files are as public as the repository. A locator the repository keeps out of its
    public files is written as a `discover:` value; ask when unsure.
 5. Name the settings files written in the skill's report. They are an ordinary uncommitted change,
