@@ -396,41 +396,19 @@ test('rejects unsafe or incomplete fields before queueing', async (t) => {
   );
 });
 test('email-only contact rejects the same valid request that an enabled form queues', async (t) => {
-  const queued = [];
-  const outbound = [];
-  function submit(queueProducers) {
-    return setup(t, {
-      ...fixture,
-      queueProducers,
-      queueConsumers: { INBOX: { maxBatchSize: 1, maxBatchTimeout: 1 } },
-      serviceBindings: {
-        SINK: async (request) => {
-          queued.push(...(await request.json()));
-          return new Response();
-        },
-      },
-      outboundService: async (request) => {
-        outbound.push(request.url);
-        return new Response(null, { status: 503 });
-      },
-    });
-  }
-
-  const direct = submit([]);
-  const refused = await direct();
+  const direct = observeInbox(t, { maxBatchSize: 1, queueProducers: [] });
+  const refused = await direct.post();
   assert.equal(refused.status, 503);
   assert.deepEqual(await refused.json(), {});
-  assert.deepEqual(queued, []);
-  assert.deepEqual(outbound, []);
 
-  const enabled = submit(['INBOX']);
-  const accepted = await enabled();
+  const enabled = observeInbox(t, { maxBatchSize: 1, queueProducers: ['INBOX'] });
+  const accepted = await enabled.post();
   assert.equal(accepted.status, 202);
   const { reference } = await accepted.json();
   assert.ok(reference);
-  for (let i = 0; i < 250 && !queued.length; i++)
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(queued, [{ ...sample, reference }]);
+  assert.deepEqual(await enabled.waitForBatch(), [{ ...sample, reference }]);
+  assert.deepEqual(direct.queued, []);
+  assert.deepEqual(direct.outbound, []);
 });
 
 test('never confirms when queue is unavailable or intake closed', async (t) => {
@@ -495,19 +473,35 @@ test('a later receipt survives expiry of the first mailbox slot', async (t) => {
   assert.deepEqual(await (await post(later)).json(), receipt);
 });
 
-test('simultaneous copies return one durable receipt across addresses', async (t) => {
-  const received = [];
+function observeInbox(t, { maxBatchSize, queueProducers }) {
+  const queued = [];
+  const outbound = [];
   const post = setup(t, {
     ...fixture,
-    // Deliver a duplicate pair together, or flush the single request after one second.
-    queueConsumers: { INBOX: { maxBatchSize: 2, maxBatchTimeout: 1 } },
+    queueProducers,
+    queueConsumers: { INBOX: { maxBatchSize, maxBatchTimeout: 1 } },
     serviceBindings: {
       SINK: async (request) => {
-        received.push(...(await request.json()));
+        queued.push(...(await request.json()));
         return new Response();
       },
     },
+    outboundService: async (request) => {
+      outbound.push(request.url);
+      return new Response(null, { status: 503 });
+    },
   });
+  async function waitForBatch() {
+    for (let i = 0; i < 250 && !queued.length; i++)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    return queued;
+  }
+  return { post, queued, outbound, waitForBatch };
+}
+
+test('simultaneous copies return one durable receipt across addresses', async (t) => {
+  // Deliver a duplicate pair together, or flush the single request after one second.
+  const { post, waitForBatch } = observeInbox(t, { maxBatchSize: 2, queueProducers: ['INBOX'] });
   const a = await Promise.all([post(), post({}, '192.0.2.2')]);
   assert.deepEqual(
     a.map((r) => r.status),
@@ -516,7 +510,5 @@ test('simultaneous copies return one durable receipt across addresses', async (t
   const { reference } = await a[0].json();
   assert.match(reference, /^[a-f0-9-]{36}$/);
   assert.deepEqual(await a[1].json(), { reference });
-  for (let i = 0; i < 250 && !received.length; i++)
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(received, [{ ...sample, reference }]);
+  assert.deepEqual(await waitForBatch(), [{ ...sample, reference }]);
 });
