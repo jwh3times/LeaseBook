@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.21] - 2026-12-27
+
+### Fixed
+
+- Visitors requesting a walkthrough by email now see what to leave out, how long inquiries are
+  kept and how to request deletion beside the email address. Only the enabled form mentions
+  Cloudflare Turnstile.
+
 ## [0.52.20] - 2026-12-27
 
 ### Changed
@@ -3818,7 +3826,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.20...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.21...HEAD
+[0.52.21]: https://github.com/jwh3times/LeaseBook/compare/v0.52.20...v0.52.21
 [0.52.20]: https://github.com/jwh3times/LeaseBook/compare/v0.52.19...v0.52.20
 [0.52.19]: https://github.com/jwh3times/LeaseBook/compare/v0.52.18...v0.52.19
 [0.52.18]: https://github.com/jwh3times/LeaseBook/compare/v0.52.17...v0.52.18

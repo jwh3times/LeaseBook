@@ -279,10 +279,9 @@
                 >Leave blank<input name="website" tabindex="-1" autocomplete="off"
               /></label>
               <p>
-                We'll use your information to respond to your inquiry and arrange a walkthrough.
-                Please don't include tenant records, banking information or other sensitive
-                financial details. See our <a href="#privacy">Privacy Policy</a> for more
-                information.
+                Leave out tenant records and financial details. We use Cloudflare Turnstile to check
+                suspicious requests. See our
+                <a href="#privacy">Privacy Policy</a> before submitting.
               </p>
               <div id="challenge"></div>
               <button>Send request</button>
@@ -290,17 +289,23 @@
             <p role="status" tabindex="-1"></p>
           </template>
           <p hidden id="direct"></p>
+          <div id="privacy">
+            <h3>Privacy</h3>
+            <p>
+              We use your information to reply and arrange a walkthrough. Please don't send tenant
+              records, banking information or other sensitive financial details.
+            </p>
+            <p>
+              If you don't become a customer, we keep your inquiry for 12 months after the last
+              meaningful contact. Email us to request deletion.
+            </p>
+            <p>
+              A walkthrough request creates no account, trial, beta enrollment or marketing
+              subscription. The screenshots use synthetic records. Demo sign-in takes you to a
+              separate site.
+            </p>
+          </div>
         </div>
-      </section>
-      <section id="privacy">
-        <h2>Privacy</h2>
-        <p>
-          A walkthrough request creates no account, trial, beta enrollment or marketing
-          subscription. We use Cloudflare Turnstile to check suspicious requests. We keep inquiries
-          that don't lead to a customer relationship for 12 months after the last meaningful
-          contact. Email us to request deletion. The screenshots use synthetic records. Demo sign-in
-          takes you to a separate site.
-        </p>
       </section>
       <section id="terms">
         <h2>Terms</h2>
