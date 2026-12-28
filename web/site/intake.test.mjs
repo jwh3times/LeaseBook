@@ -395,6 +395,44 @@ test('rejects unsafe or incomplete fields before queueing', async (t) => {
     202,
   );
 });
+test('email-only contact rejects the same valid request that an enabled form queues', async (t) => {
+  const queued = [];
+  const outbound = [];
+  function submit(queueProducers) {
+    return setup(t, {
+      ...fixture,
+      queueProducers,
+      queueConsumers: { INBOX: { maxBatchSize: 1, maxBatchTimeout: 1 } },
+      serviceBindings: {
+        SINK: async (request) => {
+          queued.push(...(await request.json()));
+          return new Response();
+        },
+      },
+      outboundService: async (request) => {
+        outbound.push(request.url);
+        return new Response(null, { status: 503 });
+      },
+    });
+  }
+
+  const direct = submit([]);
+  const refused = await direct();
+  assert.equal(refused.status, 503);
+  assert.deepEqual(await refused.json(), {});
+  assert.deepEqual(queued, []);
+  assert.deepEqual(outbound, []);
+
+  const enabled = submit(['INBOX']);
+  const accepted = await enabled();
+  assert.equal(accepted.status, 202);
+  const { reference } = await accepted.json();
+  assert.ok(reference);
+  for (let i = 0; i < 250 && !queued.length; i++)
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(queued, [{ ...sample, reference }]);
+});
+
 test('never confirms when queue is unavailable or intake closed', async (t) => {
   const unavailable = setup(t, {
     ...fixture,

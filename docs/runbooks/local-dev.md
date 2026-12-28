@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-24
+- **Last reviewed:** 2026-12-27
 
 ## Prerequisites
 
@@ -437,8 +437,11 @@ With Playwright Chromium installed, stop any preview on port `4373` before runni
 `npm run site:test`. The test command builds and serves the preview itself.
 It checks navigation at phone and desktop widths and rejects unexpected network requests.
 The static preview keeps inquiries closed. The same test command runs the website Worker in
-a local Cloudflare runtime with synthetic requests, a queue and simulated failures. It exercises the enabled
-form without publishing, sending mail or calling a live challenge service.
+a local Cloudflare runtime. In email-only mode it checks the keyboard link and privacy notice
+on phone and desktop, then verifies that a valid submission reaches neither the queue nor a mail
+service. With the form enabled it verifies that the same request can be queued. The tests use
+synthetic requests and simulated failures without publishing, sending mail or calling a live
+challenge service.
 
 The offline browser rehearsal switches the apex from a stand-in for the previous application
 to the Worker and back. It checks the two redirect hops, a failed inquiry and the restored route.
