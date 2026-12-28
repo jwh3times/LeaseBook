@@ -11,6 +11,7 @@ import {
   classifyGit,
   decide,
   defaultContext,
+  deliveryRun,
   emptySettings,
   evaluate,
   parseGuardSettings,
@@ -1109,6 +1110,24 @@ test("a worktree reads the run record of the clone it belongs to", () => {
   assert.equal(inWorktree("../repo/.git/worktrees/wt", "/repo/.git"), "deny");
 });
 
+test("an unreadable commondir cannot hide a delivery run from a linked worktree", () => {
+  const own = "/repo/.git/worktrees/wt";
+  const pointer = `${own}/commondir`;
+  const files = { "/wt/.git": `gitdir: ${own}\n`, ...RUN };
+  const check = (extra) => fakeCtx({ root: "/wt", files: { ...files, ...extra }, git: DIRTY });
+  assert.deepEqual(deliveryRun(check({ [pointer]: "../..\n" }), "runner"), { active: true, problem: null });
+  // A genuinely absent pointer is normal for a separate Git directory.
+  assert.deepEqual(deliveryRun(check({}), "runner"), { active: false, problem: null });
+  for (const value of [null, "  \n"]) {
+    const ctx = check({ [pointer]: value });
+    const result = deliveryRun(ctx, "someone-else");
+    assert.equal(result.active, true);
+    assert.ok(result.problem.includes(pointer));
+    const payload = { tool: "Bash", input: { command: "git reset --hard" }, session: "runner" };
+    assert.equal(outcome(evaluate(payload, ctx)), "deny");
+  }
+});
+
 test("a submodule reads the run record of its own Git directory, not its parent repository's", () => {
   const resetIn = (gitDir) => {
     const files = { "/repo/sub/.git": "gitdir: ../.git/modules/sub\n", [`${gitDir}/deliver/run.json`]: RUN[RECORD] };
@@ -1146,6 +1165,17 @@ test("a run record the guard cannot read counts as a run in every session, and s
 test("a call that names no session counts as the run's own", () => {
   assert.equal(outcome(duringRun("git reset --hard", null)), "deny");
   assert.equal(outcome(bash("git reset --hard", { git: DIRTY })), "ask");
+});
+
+test("only the helper as the Node entry script proves the guard and reports the permission mode", () => {
+  const input = { command: "node .agents/skills/deliver/deliver.mjs prove-guard" };
+  const payload = parsePayload(JSON.stringify({ tool_name: "Bash", tool_input: input, session_id: "runner", permission_mode: "auto" }));
+  const result = evaluate(payload, fakeCtx(repo()));
+  assert.equal(result.decision, "deny");
+  assert.ok(result.reason.includes('--session runner --permission-mode auto --guarded "/repo"'));
+  assert.equal(bash("node scripts/show.mjs deliver.mjs prove-guard"), null);
+  assert.equal(bash("node scripts/show.mjs .agents/skills/deliver/deliver.mjs prove-guard"), null);
+  assert.equal(outcome(bash("node -- deliver.mjs prove-guard")), "deny");
 });
 
 test("the command that proves the guard is on is always denied, with the session id", () => {
@@ -1210,16 +1240,24 @@ test("spawned: a guard that fails during a delivery run denies instead of asking
 
 test("spawned: a guard that cannot read its surroundings never lets the call through", () => {
   withRepo((root) => {
-    const judged = (broken, command) => {
-      const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: root });
-      const args = ["--import", `data:text/javascript,${broken}`, path.join(root, "scripts", "guard.mjs")];
-      return hookOutput(spawnSync(process.execPath, args, { input, encoding: "utf8" }))?.permissionDecision;
+    const run = (broken, input, ...args) =>
+      spawnSync(process.execPath, ["--import", `data:text/javascript,${broken}`, path.join(root, "scripts", "guard.mjs"), ...args], { input, encoding: "utf8" });
+    const judged = (broken, command, session) => {
+      const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: root, session_id: session });
+      return hookOutput(run(broken, input))?.permissionDecision;
     };
     const deletedFolder = "process.cwd=()=>{throw new Error('uv_cwd')}";
     assert.equal(judged(deletedFolder, "git push --force origin feat/x"), "deny");
     assert.equal(judged(deletedFolder, "git clean -xfd"), "ask");
     const noHome = "import os from 'node:os';os.homedir=()=>{throw new Error('no home')}";
     assert.equal(judged(noHome, "git push --force origin feat/x"), "ask");
+
+    mkdirSync(path.join(root, ".git", "deliver"));
+    writeFileSync(path.join(root, ".git", "deliver", "run.json"), '{"session":"runner"}');
+    assert.equal(judged(noHome, "git clean -xfd", "runner"), "deny");
+    assert.equal(judged(noHome, "git clean -xfd", "someone-else"), "ask");
+    const query = run(noHome, "", "--delivery-run", "runner");
+    assert.deepEqual(JSON.parse(query.stdout), { active: true, problem: null });
   });
 });
 
