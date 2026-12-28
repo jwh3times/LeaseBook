@@ -46,14 +46,15 @@ test('a visitor can explore the static preview with customer hosting offline', a
   await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
   expect(await page.content()).not.toContain('hello@leasebook.io');
   await expect(page.locator('#contact')).toContainText('Inquiries are closed');
+  await expect(page.locator('body')).not.toContainText('Turnstile');
   expect(unexpected).toEqual([]);
 });
 
-test('a failed request keeps the form accessible for retry and direct contact', async ({
-  page,
-  baseURL,
-}) => {
-  const mf = new Miniflare(
+const apex = 'https://leasebook.io';
+const demo = 'https://demo.leasebook.io';
+
+function website(baseURL: string | undefined, queueProducers: string[]) {
+  return new Miniflare(
     convertV4MiniflareOptions({
       modules: [
         { type: 'ESModule', path: 'site/worker.mjs' },
@@ -61,7 +62,7 @@ test('a failed request keeps the form accessible for retry and direct contact', 
       ],
       compatibilityDate: '2026-06-01',
       durableObjects: { Limit: 'Limit', Delivery: 'Delivery' },
-      queueProducers: ['INBOX'],
+      queueProducers,
       bindings: {
         OPEN: 'yes',
         SITE_KEY: 'test',
@@ -81,31 +82,76 @@ test('a failed request keeps the form accessible for retry and direct contact', 
       },
     }),
   );
+}
+
+async function serveWebsite(page: Page, mf: Miniflare, published = () => true) {
+  // Only the local Worker and the preview server handle these requests.
+  await page.context().setOffline(true);
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin === demo || (url.origin === apex && !published()))
+      return route.fulfill({ body: 'Previous application', contentType: 'text/plain' });
+    if (url.origin !== apex) return route.abort();
+    const response = await mf.dispatchFetch(url.href, {
+      method: request.method(),
+      headers: { ...request.headers(), 'cf-connecting-ip': '192.0.2.1' },
+      body: request.postData() ?? undefined,
+      redirect: 'manual',
+    });
+    await route.fulfill({
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()),
+    });
+  });
+}
+
+test('email-only contact offers a keyboard link and privacy guidance without a form', async ({
+  page,
+  baseURL,
+}) => {
+  const mf = website(baseURL, []);
+  try {
+    await serveWebsite(page, mf);
+    for (const width of [375, 1440]) {
+      await page.setViewportSize({ width, height: 820 });
+      await page.goto(apex);
+      await page.getByRole('link', { name: 'Request a walkthrough' }).click();
+      await page.keyboard.press('Tab');
+      const contact = page.locator('#contact');
+      const email = contact.getByRole('link', { name: 'hello@leasebook.io', exact: true });
+      await expect(email).toBeFocused();
+      await expect(email).toHaveAttribute('href', 'mailto:hello@leasebook.io');
+      await email.selectText();
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+        'hello@leasebook.io',
+      );
+      await expect(page.locator('form, input, iframe')).toHaveCount(0);
+      await expect(
+        page.getByRole('link', { name: /sign up|register|create account/i }),
+      ).toHaveCount(0);
+      await expect(contact).not.toContainText('Inquiries are closed');
+      await expect(contact.getByText('tenant records, banking information')).toBeVisible();
+      await expect(contact.getByText('12 months after the last meaningful contact')).toBeVisible();
+      await expect(contact.getByText('Email us to request deletion')).toBeVisible();
+      await expect(page.locator('body')).not.toContainText('Turnstile');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  } finally {
+    await mf.dispose();
+  }
+});
+
+test('a failed request keeps the form accessible for retry and direct contact', async ({
+  page,
+  baseURL,
+}) => {
+  const mf = website(baseURL, ['INBOX']);
   try {
     await page.setViewportSize({ width: 375, height: 820 });
-    // Only the local Worker and the preview server handle these requests.
-    const apex = 'https://leasebook.io';
-    const demo = 'https://demo.leasebook.io';
     let published = false;
-    await page.context().setOffline(true);
-    await page.route('**/*', async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (url.origin === demo || (url.origin === apex && !published))
-        return route.fulfill({ body: 'Previous application', contentType: 'text/plain' });
-      if (url.origin !== apex) return route.abort();
-      const response = await mf.dispatchFetch(url.href, {
-        method: request.method(),
-        headers: { ...request.headers(), 'cf-connecting-ip': '192.0.2.1' },
-        body: request.postData() ?? undefined,
-        redirect: 'manual',
-      });
-      await route.fulfill({
-        status: response.status,
-        headers: Object.fromEntries(response.headers),
-        body: Buffer.from(await response.arrayBuffer()),
-      });
-    });
+    await serveWebsite(page, mf, () => published);
     // The old www rule preserves a synthetic query. The candidate must reject it.
     const visitWww = async (path: string) =>
       published
@@ -130,6 +176,8 @@ test('a failed request keeps the form accessible for retry and direct contact', 
       0,
     );
     await expect(page.getByLabel('Business email')).toBeVisible();
+    await expect(page.getByRole('form').getByText('Cloudflare Turnstile')).toBeVisible();
+    await expect(page.locator('#contact').getByText('Email us to request deletion')).toBeVisible();
     await page.getByLabel('Name', { exact: true }).fill('Sam');
     await page.getByLabel('Business email').fill('sam@example.org');
     await page.getByLabel('Company').fill('Example');

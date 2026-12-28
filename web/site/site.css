@@ -239,11 +239,13 @@ details img {
   font-weight: 600;
   cursor: pointer;
 }
-#privacy h2,
+#privacy {
+  color: var(--text);
+}
+#privacy h3,
 #terms h2 {
   font-size: 1.45rem;
 }
-#privacy,
 #terms {
   padding-block: 2rem;
 }
