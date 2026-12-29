@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deliver"
+  short_description: "Land a planned batch of tickets, unattended"
+policy:
+  allow_implicit_invocation: false
