@@ -92,7 +92,9 @@ node scripts/sync-agents.mjs
 `stamp-changelog.mjs` where this repository carries them, are canonical in `jwh3times/skills` with
 their tests: fix them there, then copy them here.
 `sync-agents.mjs` also writes the marked blocks in this file: change them in `jwh3times/skills`, not
-here. It registers `guard.mjs` in `.claude/settings.json`, which stops the commands and edits these
-rules forbid; this repository's own additions go in `docs/agents/guard.md`.
+here. It registers `guard.mjs` in `.claude/settings.json` and `.codex/hooks.json` to stop commands and
+edits these rules forbid. In Codex, review and trust the entry in `/hooks` after installation and
+whenever the entry changes. Codex skips untrusted hooks and lets `ask` through. This repository's
+own additions go in `docs/agents/guard.md`.
 
 <!-- /shared:shared-skills -->
