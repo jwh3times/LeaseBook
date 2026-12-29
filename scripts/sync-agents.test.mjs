@@ -463,6 +463,52 @@ test("a missing settings file is reported, then created with both entries in exe
   });
 });
 
+test("Codex registration is checked, repaired beside other hooks and stable on the next sync", () => {
+  const file = ".codex/hooks.json";
+  withFixture((root) => {
+    syncMirrors(root);
+    assert.equal(existsSync(path.join(root, file)), false);
+  });
+  withGuard((root) => {
+    const check = () => syncMirrors(root, { check: true }).stale;
+    assert.ok(check().includes(`${file} (missing)`));
+    assert.equal(existsSync(path.join(root, file)), false);
+    syncMirrors(root);
+    const fresh = read(root, file);
+    const guard = {
+      matcher: "Bash|apply_patch",
+      hooks: [{ type: "command", command: 'node "$(git rev-parse --show-toplevel)/scripts/guard.mjs" --codex', timeout: 10 }],
+    };
+    assert.deepEqual(JSON.parse(fresh), { hooks: { PreToolUse: [guard] } });
+    assert.deepEqual(check(), []);
+    const own = { type: "command", command: "node .codex/scripts/guard.mjs" };
+    const other = { matcher: "Bash", hooks: [
+      { type: "command", command: "node scripts/guard.mjs.backup" },
+      { type: "command", command: "node my-scripts/guard.mjs" },
+      { type: "command", command: "echo node scripts/guard.mjs --codex" },
+      { type: "command", command: "node scripts/guard.mjs --check && node scripts/project-hook.mjs" },
+      { type: "command", command: guard.hooks[0].command + " || exit 1" },
+      { type: "command", command: "node scripts/guard.mjs --check" },
+    ] };
+    const stale = { matcher: "Bash", hooks: [{ type: "command", command: "node scripts/guard.mjs" }, own] };
+    const before = JSON.stringify({ hooks: { PreToolUse: [other, stale], PostToolUse: [other] } });
+    write(root, file, before);
+    assert.deepEqual(check(), [file]);
+    assert.equal(read(root, file), before);
+    syncMirrors(root);
+    const fixed = read(root, file);
+    const kept = { matcher: "Bash", hooks: [own] };
+    assert.deepEqual(JSON.parse(fixed), { hooks: { PreToolUse: [other, guard, kept], PostToolUse: [other] } });
+    write(root, file, fixed.replace("Bash|apply_patch", "Bash"));
+    assert.deepEqual(check(), [file]);
+    syncMirrors(root);
+    assert.equal(read(root, file), fixed);
+    assert.deepEqual(check(), []);
+    syncMirrors(root);
+    assert.equal(read(root, file), fixed);
+  });
+});
+
 test("an empty object or a permissions-only file keeps its keys and gains the hooks", () => {
   assert.deepEqual(JSON.parse(mergeClaudeSettings("{}")), { hooks: { PreToolUse: [managedHooks.PreToolUse], PostToolUse: [managedHooks.PostToolUse] } });
   const merged = JSON.parse(mergeClaudeSettings('{"permissions":{"allow":["Bash(ls:*)"]}}'));
