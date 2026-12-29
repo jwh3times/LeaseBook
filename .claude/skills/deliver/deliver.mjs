@@ -1403,6 +1403,7 @@ function nextAction(run) {
     ...(stage === "fixing" ? { problems: ticket.problems, round: fixes.length + 1 } : {}),
     // The names to use again if one of these comes back.
     ...(fixes.length > 0 ? { fixedBefore: [...new Set(fixes.flatMap((entry) => entry.problems))] } : {}),
+    // oxlint-disable-next-line unicorn/no-thenable -- The documented next.then array of event names is never callable.
     then: Object.keys(EVENTS).filter((name) => EVENTS[name].from?.includes(stage)),
   };
 }
@@ -1508,7 +1509,7 @@ function refuseMerge(context) {
 const toldBy = ({ text, problem }) => text ?? problem?.join("\n") ?? "nothing more was said";
 
 const MERGE_COMMAND =
-  /\bgh(?:\.exe)?\s+(?:-\S+(?:\s+[^-\s]\S*)?\s+)*pr\s+(?:-\S+(?:\s+[^-\s]\S*)?\s+)*merge\b|\/pulls\/[^\/\s]+\/merge\b|\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/;
+  /\bgh(?:\.exe)?\s+(?:-\S+(?:\s+[^-\s]\S*)?\s+)*pr\s+(?:-\S+(?:\s+[^-\s]\S*)?\s+)*merge\b|\/pulls\/[^/\s]+\/merge\b|\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/;
 
 // Whether an event tells of a refused merge under another name. The agent has to answer that, since
 // reading it out of a report's words missed some and saw others that were none. Only a denied command

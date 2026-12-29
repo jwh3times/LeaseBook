@@ -62,7 +62,10 @@ take `active` as `true`: a wrong denial parks a ticket, and a wrong prompt stall
   regex is matched against each simple command with its quotes removed, the prefixes that only
   run it (`VAR=x`, `env`, `sudo`) dropped, the program's path and `.exe` dropped, and its words
   joined by single spaces: `npx supabase db reset` is matched as written, so an unanchored
-  `supabase db reset` catches it. A match is denied, and the reason goes to the agent.
+  `supabase db reset` catches it. The guard also checks the commands that `xargs` and the `find`
+  actions `-exec`, `-execdir`, `-ok` and `-okdir` run. For example, `^git push\b` matches
+  `xargs git push origin` because the guard checks `git push origin` separately. A match is
+  denied, and the reason goes to the agent.
 - **Default:** none.
 - **Discover:** the **Never run** commands under `Dev stack` in `docs/agents/workspace.md`, and
   the destructive commands the README's local-development section warns about (volume deletes,

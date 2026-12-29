@@ -127,9 +127,9 @@ Write so the next reader trusts the docs:
   rule and may cite the issue that set it. In a document that mixes the two (a survey beside the
   design built from it), update the current-state claims and leave dated findings as written.
   Remove a known limitation only when the code shows it fixed.
-- **Decisions and vocabulary.** Never edit an accepted ADR to match the code; report the
-  contradiction. When a glossary (`CONTEXT.md`) defines a term, point at it rather than restating
-  the definition, and do not rename code to match new vocabulary.
+- **Decisions and vocabulary.** Never edit an accepted ADR to match the code. Report the
+  contradiction. When the glossary (`GLOSSARY.md` or `CONTEXT.md`) defines a term, point to
+  the definition without repeating it. Do not rename code to match new vocabulary.
 - **Keep private things private.** Nothing on the `Doc map` **Never in public docs** list, no
   secrets, credentials, account identifiers, live resource names, or links into the companion goes
   into a public document. A security weakness follows the `Security findings` route, never a public
