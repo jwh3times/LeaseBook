@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-27
+- **Last reviewed:** 2026-12-29
 
 ## Prerequisites
 
@@ -430,7 +430,7 @@ dotnet run --project src/LeaseBook.Web -- perf-probe                      # agai
 
 From `web/` with Node 26 and `npm ci`, run `npm run site:build` and then
 `npm run site:preview`. Open <http://127.0.0.1:4373>. Stop the SPA preview first because the two
-use the same port. Only `web/site/dist/` is the static website output for Cloudflare. The customer
+use the same port. The static preview serves `web/site/dist/`. The customer
 application, database, credentials and mail service are unnecessary. The build does not publish.
 
 With Playwright Chromium installed, stop any preview on port `4373` before running
@@ -456,6 +456,40 @@ Before any live change, separately approve the independent demo and the website 
 Save the previous routing and certificate bindings, check DNSSEC and mail records before and
 after, and verify both hosts externally. Restore the saved routing if those checks fail.
 Local results cannot establish hosted acceptance.
+
+### Preparing and checking a website package
+
+Run these commands from `web/` after `npm ci` and installing Playwright Chromium. Keep port
+`4373` free during the build. Use new output paths for every run.
+
+1. Run `npm run site:package -- build website.local`. This reads the website sources and tests
+   from the current Git commit, ignoring local edits. It builds once and runs the Worker and
+   browser suites on a separate copy of the packaged modules and static files. CI exercises
+   the same process in temporary storage. Keep the local package in restricted storage.
+2. Record the printed SHA-256 `id`, source revision and UTC build time separately in the trusted
+   review record. The digest identifies the whole file including its test evidence. A digest
+   supplied alongside an untrusted download cannot establish who tested it.
+3. Run `npm run site:package -- verify website.local ID review.local` using the recorded ID.
+   This verifies the evidence and extracts `worker.mjs`, `delivery.mjs` and `dist/` without
+   rebuilding. Use those bytes for review and verify the same ID again before publication.
+   Once 30 days have elapsed since build, rebuild, retest and repeat review and approval.
+   None of these commands host, approve or publish a site.
+
+### Keeping a recovery copy
+
+When recording a deployment, save its public settings in a separate JSON file such as
+`config.local`. For example, `{"contact":"email-only","compatibilityDate":"2026-06-01","workerFirst":true}`.
+Use the deployed compatibility date and contact mode (`closed` or `email-only`).
+Keep credentials and provider bindings outside the package and the recovery record.
+
+Run `npm run site:package -- retain website.local ID config.local deployed.local` while the
+package is eligible. Keep each archive separately from the candidates and record its printed
+`pin` with the deployment. To retrieve that version even after expiry, run
+`npm run site:package -- recover deployed.local PIN rollback.local`. Check the returned
+configuration and original ID against the deployment record. Recovery extracts files locally
+and leaves the original expiry intact.
+
+### Website runtime settings
 
 The Worker entry point is `web/site/worker.mjs`. It must run before static assets (`ASSETS`).
 Only after mailbox verification and separate approval, `OPEN=yes` exposes direct email and

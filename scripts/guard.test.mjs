@@ -581,6 +581,87 @@ test("a git state it cannot read asks (A5), and the dirty check runs where cd an
   assert.deepEqual(ctx.calls, ["/repo/sub/private: git status --porcelain --untracked-files=normal"]);
 });
 
+test("256 xargs and find apply the command rules to each invocation", () => {
+  for (const command of [
+    "xargs git push -f",
+    "echo x | xargs -0rn 1 -P 4 -- git push --force origin",
+    "xargs -a list --delimiter , --max-args=2 env git push -f",
+    "xargs -I{} git push origin +{}",
+    "find -exec git push -f \\;",
+    "find . -execdir git push --force {} +",
+    "find . -ok git push -f {} \\;",
+    "find . -okdir git push -f {} \\;",
+    "find . -exec echo {} \\; -exec git push -f {} \\;",
+    "find . -name '-exec' -exec git push -f {} \\;",
+    "xargs -n1 sh -c 'git push -f' sh",
+    "xargs --max-procs 2 xargs -0 git push -f",
+    "find . -exec sh -c 'git push -f' sh {} +",
+  ]) {
+    assert.deepEqual(rules(bash(command)), ["D5"], command);
+  }
+  assert.deepEqual(rules(bash("echo 1 | xargs gh pr merge --squash")), ["D6"]);
+  assert.deepEqual(rules(bash("xargs -n 1 git push -f 'open")), ["A5"]);
+  assert.deepEqual(rules(bash("find . -exec gh pr merge --admin 'open")), ["A5"]);
+  assert.deepEqual(rules(bash("find . -exec git status \\; -name x -exec gh pr merge --admin {} \\;")), ["D6"]);
+  const files = { "/repo/docs/agents/guard.md": WRAPPERS_MD };
+  assert.deepEqual(rules(bash("xargs cst git push -f", { files })), ["D5"]);
+  assert.deepEqual(rules(bash("xargs git push origin topic", { files })), ["R"]);
+  for (const command of [
+    "xargs echo git push --force",
+    "xargs -I X echo 'git push -f' X",
+    "find . -name '-exec' -print",
+    "find . -exec git status \\; -name --force",
+    "find . -exec git push origin topic \\; -name --force",
+    "find . -exec echo 'git push -f' {} +",
+  ]) {
+    assert.equal(bash(command, { git: CLEAN }), null, command);
+  }
+});
+
+test("256 names from stdin and find and directories chosen by find are unknown", () => {
+  const git = { ...CLEAN, ...BRANCHES };
+  for (const command of [
+    "git branch --merged | xargs git branch -D",
+    "xargs git branch -D merged",
+    "xargs -I merged git branch -D merged",
+    "xargs --replace=merged git branch -D merged",
+    "find . -exec git branch -D {} +",
+    "xargs git push origin",
+    "xargs -I BRANCH git push origin BRANCH",
+    "find . -exec git push origin {} \\;",
+    "find . -execdir git reset --hard \\;",
+    "find . -okdir git reset --hard \\;",
+  ]) {
+    assert.deepEqual(rules(bash(command, { git })), ["A5"], command);
+  }
+  assert.equal(bash("xargs git branch -d", { git }), null);
+  assert.equal(outcome(duringRun("xargs git branch -D", "runner")), "deny");
+  assert.equal(outcome(duringRun("xargs git branch -D", "someone-else")), "ask");
+  assert.equal(bash("xargs -IX git push origin topic", { git }), null);
+  assert.equal(bash("xargs -I X git branch -D merged", { git }), null);
+  assert.equal(bash("xargs --replace=xmerged git branch -D merged", { git }), null);
+  assert.equal(bash("find . -exec git reset --hard \\;", { git }), null);
+  assert.deepEqual(rules(bash("find . -exec git reset --hard \\;", { git: DIRTY })), ["A4"]);
+});
+
+test("256 a multiline here-string in a substitution leaves later commands intact", () => {
+  assert.equal(bash("$(<<<x\n)\ngit push", { git: CLEAN }), null);
+  assert.equal(bash("x=$(cat <<< hi\n)\ngit push origin feat"), null);
+  assert.deepEqual(rules(bash("x=$(cat <<< hi\n)\ngit push -f")), ["D5"]);
+  assert.deepEqual(rules(bash("x=$(cat << hi\n)\ngit push -f")), ["A5"]);
+});
+
+test("256 a push pointed at another repository cannot use the local branch", () => {
+  for (const command of ["git --git-dir=x push", "git --git-dir x push origin HEAD", "GIT_DIR=x git push"]) {
+    const ctx = fakeCtx(repo({ git: CLEAN }));
+    const result = evaluate({ tool: "Bash", input: { command }, cwd: "/repo" }, ctx);
+    assert.deepEqual(rules(result), ["A5"], command);
+    assert.deepEqual(ctx.calls, [], command);
+  }
+  assert.equal(bash("git push", { git: CLEAN }), null);
+  assert.equal(bash("GIT_DIR=x git push origin topic", { git: CLEAN }), null);
+});
+
 // --- Branch deletion ------------------------------------------------------------------------------
 
 // Local branches as git reports them: `merged` and `pushed` hold nothing a remote lacks, `one` and

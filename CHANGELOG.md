@@ -19,6 +19,32 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.32] - 2026-12-29
+
+### Changed
+
+- build(deps): Bump `@fontsource/plus-jakarta-sans` from `5.3.1` to `6.0.0` in `/web` (#1030)
+
+## [0.52.31] - 2026-12-29
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group across 1 directory with 2 updates (#1029)
+
+## [0.52.30] - 2026-12-29
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#1028)
+
+## [0.52.29] - 2026-12-29
+
+### Added
+
+- Reviewers can verify and unpack the exact website files and Worker modules that passed the
+  offline tests. Packages expire for new releases after 30 days. A separately saved deployment
+  copy keeps the files and their public settings available for recovery.
+
 ## [0.52.28] - 2026-12-29
 
 ### Changed
@@ -3868,7 +3894,11 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.28...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.32...HEAD
+[0.52.32]: https://github.com/jwh3times/LeaseBook/compare/v0.52.31...v0.52.32
+[0.52.31]: https://github.com/jwh3times/LeaseBook/compare/v0.52.30...v0.52.31
+[0.52.30]: https://github.com/jwh3times/LeaseBook/compare/v0.52.29...v0.52.30
+[0.52.29]: https://github.com/jwh3times/LeaseBook/compare/v0.52.28...v0.52.29
 [0.52.28]: https://github.com/jwh3times/LeaseBook/compare/v0.52.27...v0.52.28
 [0.52.27]: https://github.com/jwh3times/LeaseBook/compare/v0.52.26...v0.52.27
 [0.52.26]: https://github.com/jwh3times/LeaseBook/compare/v0.52.25...v0.52.26
