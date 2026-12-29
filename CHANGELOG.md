@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.29] - 2026-12-29
+
+### Added
+
+- Reviewers can verify and unpack the exact website files and Worker modules that passed the
+  offline tests. Packages expire for new releases after 30 days. A separately saved deployment
+  copy keeps the files and their public settings available for recovery.
+
 ## [0.52.28] - 2026-12-29
 
 ### Changed
@@ -3868,7 +3876,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.28...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.29...HEAD
+[0.52.29]: https://github.com/jwh3times/LeaseBook/compare/v0.52.28...v0.52.29
 [0.52.28]: https://github.com/jwh3times/LeaseBook/compare/v0.52.27...v0.52.28
 [0.52.27]: https://github.com/jwh3times/LeaseBook/compare/v0.52.26...v0.52.27
 [0.52.26]: https://github.com/jwh3times/LeaseBook/compare/v0.52.25...v0.52.26
