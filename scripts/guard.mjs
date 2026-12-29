@@ -183,7 +183,9 @@ function scanClose(text, start, open, close, shell) {
     } else if (c === "#" && /[\s(;&|]/.test(text[j - 1] ?? " ")) {
       const end = text.indexOf("\n", j);
       j = (end < 0 ? text.length : end) - 1;
-    } else if (!ps && c === "<" && text[j + 1] === "<" && text[j + 2] !== "<") {
+    } else if (!ps && text.startsWith("<<<", j)) {
+      j += 2; // Consume the whole here-string operator before looking for a heredoc.
+    } else if (!ps && text.startsWith("<<", j)) {
       const heredoc = execAt(HEREDOC_START, text, j);
       if (heredoc) {
         heredocs.push({ delimiter: heredoc[2] ?? heredoc[3] ?? heredoc[4], strip: heredoc[1] === "-" });
@@ -911,6 +913,57 @@ function wrappedScripts(program, args, raw) {
   return [];
 }
 
+// xargs stops reading options at the program. A short option taking a value can end
+// a cluster (-0rn 1) or carry it (-n1). With -I, stdin replaces a marker instead of
+// supplying extra arguments at the end.
+function xargsCommand(words) {
+  let i = 1;
+  let marker = null;
+  while (i < words.length && words[i].text.startsWith("-")) {
+    const option = words[i].text;
+    i += 1;
+    if (option === "--") break;
+    if (option.startsWith("--")) {
+      if (option === "--replace") marker = "{}";
+      else if (option.startsWith("--replace=")) marker = option.slice(10);
+      else if (/^--(arg-file|delimiter|max-args|max-chars|max-lines|max-procs|process-slot-var)$/.test(option)) i += 1;
+    } else {
+      const flag = /^-[0oprtx]*([aEdILnPsiel])(.*)$/.exec(option);
+      if (!flag) continue;
+      const [, name, attached] = flag;
+      if (name === "i") marker = attached || "{}";
+      else if (name === "I") {
+        marker = attached || words[i]?.text;
+        if (!attached) i += 1;
+      } else if (!attached && name !== "e" && name !== "l") i += 1;
+    }
+  }
+  return { words: words.slice(i), marker };
+}
+
+const FIND_ACTIONS = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
+const FIND_PATTERN = /^-(i?(name|path|wholename|regex|lname)|printf|fprintf|fprint0?)$/;
+
+// These programs pass an argument vector, not shell text. Keep quoted arguments
+// together and check each find action separately, including its own working directory.
+function* launchedCommands(program, words) {
+  if (program === "xargs") yield xargsCommand(words);
+  if (program !== "find") return;
+  for (let i = 1; i < words.length; i += 1) {
+    const action = words[i].text;
+    if (FIND_PATTERN.test(action)) {
+      i += action === "-fprintf" ? 2 : 1;
+      continue;
+    }
+    if (!FIND_ACTIONS.has(action)) continue;
+    const start = i + 1;
+    for (i = start; i < words.length; i += 1) {
+      if (words[i].text === ";" || (words[i].text === "+" && words[i - 1].text === "{}")) break;
+    }
+    yield { words: words.slice(start, i), marker: "{}", moved: action.endsWith("dir") };
+  }
+}
+
 // Every simple command in `text`, in order, with the scripts it runs through substitutions,
 // `bash -c`, `eval` or `pwsh -Command` alongside it. Throws a ParseError for text it cannot read
 // (an unterminated quote or heredoc), which the caller scans as raw text instead. In bash, a variable
@@ -939,16 +992,11 @@ function splitScript(text, shell, { depth, group, ids, variables }) {
     for (const command of found) emit(command);
     return found;
   };
-  for (const [index, raw] of commands.entries()) {
-    flow.enter(index);
-    for (const nested of raw.nested) inner({ text: nested }, shell, raw);
-    const expanded = bash ? raw.words.flatMap((word) => variables.expand(word, { split: !assignmentOf(word) })) : raw.words;
-    const writes = bash ? raw.writes.map((word) => variables.expand(word, { split: false })[0]) : raw.writes;
+  const visit = (expanded, raw, level, appendsInput = false) => {
+    if (level > 8) throw new ParseError("commands nested too deeply");
     const { words, moved } = stripPrefixes(expanded);
-    if (words.length === 0 && writes.length === 0) {
-      flow.leave(index);
-      continue;
-    }
+    if (words.length === 0 && raw.writes.length === 0) return;
+    const writes = bash ? raw.writes.map((word) => variables.expand(word, { split: false })[0]) : raw.writes;
     const program = words.length ? programName(words[0].text) : "";
     emit({
       shell,
@@ -956,10 +1004,12 @@ function splitScript(text, shell, { depth, group, ids, variables }) {
       words: words.map((w) => w.text),
       dynamic: words.map((w) => w.dynamic),
       writes: writes.map((w) => ({ text: w.text, dynamic: w.dynamic })),
-      raw: text.slice(raw.start, raw.end).trim(),
+      raw: level === 0 ? text.slice(raw.start, raw.end).trim() : words.map((w) => w.text).join(" "),
       group: raw.group,
       moved,
-      piped: flow.piped(raw),
+      appendsInput,
+      inputNames: words.filter((w) => w.fromInput).map((w) => w.text),
+      piped: level === 0 && flow.piped(raw),
       heredocs: raw.heredocs,
     });
     for (const script of wrappedScripts(program, words.slice(1).map((w) => w.text), raw)) {
@@ -970,6 +1020,20 @@ function splitScript(text, shell, { depth, group, ids, variables }) {
       // `eval` moves this shell, not one of its own.
       if (program === "eval" && found.some((command) => MOVERS.has(command.program))) flow.adrift.push(raw.group);
     }
+    for (const child of launchedCommands(program, words)) {
+      const group = [...raw.group, nextId(ids)];
+      if (moved || child.moved) flow.adrift.push(group);
+      const args = child.words.map((word) =>
+        child.marker && word.text.includes(child.marker) ? { ...word, dynamic: true, fromInput: true } : word,
+      );
+      visit(args, { group, heredocs: [], herestrings: [], writes: [] }, level + 1, !child.marker || appendsInput);
+    }
+  };
+  for (const [index, raw] of commands.entries()) {
+    flow.enter(index);
+    for (const nested of raw.nested) inner({ text: nested }, shell, raw);
+    const expanded = bash ? raw.words.flatMap((word) => variables.expand(word, { split: !assignmentOf(word) })) : raw.words;
+    visit(expanded, raw, 0);
     flow.leave(index);
   }
   return out;
@@ -1133,6 +1197,7 @@ function branchDeleteGate(names, state) {
   const list = (items) =>
     items.slice(0, LISTED_BRANCHES).join(", ") + (items.length > LISTED_BRANCHES ? ` and ${items.length - LISTED_BRANCHES} more` : "");
   if (state.elsewhere) return [unknown("the command points Git at another repository")];
+  if (state.appendsInput) return [unknown("xargs supplies branch names the guard cannot read")];
   if (state.committed) return [unknown("the same command first moves a branch, which may add commits to it")];
   const branches = state.branches?.() ?? null;
   if (names.length === 0) return [unknown("no branch name could be read")];
@@ -1219,9 +1284,13 @@ function classifyPush(args, state) {
   const remote = positional[0] ?? repo;
   if (all || mirror || targets.some((target) => MAIN_BRANCHES.has(target))) {
     findings.push(...mainPushGate(remote, state));
+  } else if (state.appendsInput || refspecs.some((ref) => state.inputNames?.has(ref))) {
+    if (state.destination?.(remote) !== "other") {
+      findings.push(finding("ask", "A5", "A ref supplied by xargs or find could land on `main`."));
+    }
   } else if (refspecs.some((ref) => state.unread?.has(ref)) || targets.some((t) => t === "HEAD" || t === "@") || (refspecs.length === 0 && !tags)) {
     // The current branch, or a name that cannot be read and most often is the current branch.
-    const branch = state.branch?.() ?? null;
+    const branch = state.elsewhere ? null : (state.branch?.() ?? null);
     if (branch === null && state.destination?.(remote) !== "other") {
       findings.push(finding("ask", "A5", `Could not tell which branch ${state.dir ?? "the target directory"} is on, so not whether this push lands on \`main\`.`));
     } else if (MAIN_BRANCHES.has(branch)) findings.push(...mainPushGate(remote, state));
@@ -2021,7 +2090,8 @@ function classifyShell({ tool, input, session, mode }, cwd, ctx, settings) {
       const git = state(dirs[i]);
       const unreadable = elsewhere || redirected || options.some((word) => REMOTE_CONFIG.test(word));
       const destination = (remote) => (unreadable ? null : git.destination(remote));
-      findings.push(...classifyGit(gitArgs, { ...git, destination, unread, elsewhere, committed }));
+      const inputNames = new Set(command.inputNames);
+      findings.push(...classifyGit(gitArgs, { ...git, destination, unread, elsewhere, committed, appendsInput: command.appendsInput, inputNames }));
       if (repointsBranch(sub, rest) || (moving && LEAVING.has(sub))) committed = true;
       if (MOVING.has(sub) && !rest.includes("--ff-only")) moving = true;
       if (sub === "remote" && REMOTE_CHANGES.has(rest.find((word) => !word.startsWith("-")))) redirected = true;
@@ -2059,11 +2129,16 @@ const RISKY_GIT = /^(push|checkout|restore|reset|clean|branch|switch|rm)(\W|$)/;
 // True when a statement (words joined by single spaces) starts with a risky git or gh subcommand,
 // past the prefixes that only run it. Walked word by word, never by one regex over the statement,
 // so an adversarial run of options costs linear time (CodeQL js/redos).
-function startsRisky(statement, wrappers = []) {
+function startsRisky(statement, wrappers = [], depth = 0) {
   const words = statement.split(" ");
   let i = 0;
   while (i < words.length && (ASSIGNMENT.test(words[i]) || STATEMENT_PREFIXES.has(words[i]))) i += 1;
   const program = programName(words[i] ?? "");
+  if (depth < 8 && (program === "xargs" || program === "find")) {
+    for (const child of launchedCommands(program, words.slice(i).map((text) => ({ text })))) {
+      if (startsRisky(child.words.map((word) => word.text).join(" "), wrappers, depth + 1)) return true;
+    }
+  }
   const wrapped = wrapperLength(words, i, wrappers);
   i += wrapped || 1;
   if (program === "git" || wrapped) {
