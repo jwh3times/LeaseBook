@@ -169,17 +169,13 @@ test("an expired deployment restores its own bytes and settings without renewing
       site.retain(file, id, { ...config, contact: "enabled" }, archive, built),
     /configuration/,
   );
-  assert.throws(
-    () =>
-      site.retain(
-        file,
-        id,
-        { ...config, compatibilityDate: "missing" },
-        archive,
-        built,
-      ),
-    /configuration/,
-  );
+  for (const compatibilityDate of ["missing", "2026-02-29", ["2026-06-01"]]) {
+    assert.throws(
+      () =>
+        site.retain(file, id, { ...config, compatibilityDate }, archive, built),
+      /configuration/,
+    );
+  }
   assert.throws(
     () => site.retain(file, id, { ...config, SECRET: "local" }, archive, built),
     /configuration/,
@@ -225,7 +221,9 @@ test("the offline CLI requires the separately recorded digest before extracting 
       { cwd: root, encoding: "utf8", stdio: "pipe" },
     );
   assert.throws(() => run("verify", file, out), /Usage/);
-  assert.throws(() => run("verify", file, "incorrect", out), /package/);
+  assert.throws(() => run("verify", file, "incorrect", out), {
+    stderr: /Error: Unexpected website package/,
+  });
   assert.equal(existsSync(out), false);
   const fresh = join(root, "fresh.json");
   const pin = site.pack(

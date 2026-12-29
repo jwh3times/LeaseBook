@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const modules = ["worker.mjs", "delivery.mjs"];
 
 function save(path, data) {
   const bytes = JSON.stringify(data);
@@ -37,13 +38,12 @@ function snapshot(source) {
       else add(name);
     }
   }
-  add("worker.mjs");
-  add("delivery.mjs");
+  modules.forEach(add);
   assets("dist");
   return files;
 }
 
-const required = ["worker.mjs", "delivery.mjs", "dist/index.html"];
+const required = [...modules, "dist/index.html"];
 const asset =
   /^dist\/(mark\.png|screens\/[\w-]+\.png|assets\/[\w-]+\.(js|css|woff2?))$/;
 
@@ -133,7 +133,8 @@ export function retain(file, id, configuration, archive, now = Date.now()) {
   const { contact, compatibilityDate } = configuration;
   if (
     !["closed", "email-only"].includes(contact) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(compatibilityDate) ||
+    typeof compatibilityDate !== "string" ||
+    new Date(compatibilityDate).toJSON()?.slice(0, 10) !== compatibilityDate ||
     !isDeepStrictEqual(configuration, {
       contact,
       compatibilityDate,
@@ -186,8 +187,7 @@ function build(file) {
       "site/site.css",
       "site/index.html",
       "site/contact.ts",
-      "site/worker.mjs",
-      "site/delivery.mjs",
+      ...modules.map((name) => "site/" + name),
       ...images,
     ]);
     const built = Date.now();
