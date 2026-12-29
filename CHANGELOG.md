@@ -19,6 +19,12 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.32] - 2026-12-29
+
+### Changed
+
+- build(deps): Bump `@fontsource/plus-jakarta-sans` from `5.3.1` to `6.0.0` in `/web` (#1030)
+
 ## [0.52.31] - 2026-12-29
 
 ### Changed
@@ -3888,7 +3894,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.31...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.32...HEAD
+[0.52.32]: https://github.com/jwh3times/LeaseBook/compare/v0.52.31...v0.52.32
 [0.52.31]: https://github.com/jwh3times/LeaseBook/compare/v0.52.30...v0.52.31
 [0.52.30]: https://github.com/jwh3times/LeaseBook/compare/v0.52.29...v0.52.30
 [0.52.29]: https://github.com/jwh3times/LeaseBook/compare/v0.52.28...v0.52.29
