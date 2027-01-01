@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.37] - 2027-01-01
+
+### Security
+
+- Pin two development-only npm packages to patched releases that their parent packages hold back:
+  `ws` to 8.23.4 under `miniflare`, and `js-yaml` to 4.3.3 in the API client generator. Both fix
+  high-severity denial-of-service advisories. Neither package ships in the application.
+
 ## [0.52.36] - 2027-01-01
 
 ### Changed
@@ -3927,7 +3935,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.36...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.37...HEAD
+[0.52.37]: https://github.com/jwh3times/LeaseBook/compare/v0.52.36...v0.52.37
 [0.52.36]: https://github.com/jwh3times/LeaseBook/compare/v0.52.35...v0.52.36
 [0.52.35]: https://github.com/jwh3times/LeaseBook/compare/v0.52.34...v0.52.35
 [0.52.34]: https://github.com/jwh3times/LeaseBook/compare/v0.52.33...v0.52.34
