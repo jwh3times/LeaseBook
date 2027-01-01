@@ -97,11 +97,20 @@ export function refreshTags(root = repositoryRoot) {
 export function releaseScope(root, argv) {
   const args = [...argv];
   const index = args.indexOf("--product");
-  if (index < 0) return { args, dir: root, prefix: "", namespace: "" };
+  const scheme = readSetting(root, "releases", "Scheme");
+  const products = /^stamp-on-tag products:\s*(.*)/.exec(scheme)?.[1].split(/\s*,\s*/);
+  if (index < 0) {
+    if (products) throw new Error("Select a --product for independent releases.");
+    return { args, dir: root, prefix: "", namespace: "" };
+  }
   const [, name] = args.splice(index, 2);
   if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("Invalid --product slug.");
-  const prefix = `products/${name}/`;
-  return { args, dir: path.join(root, prefix), prefix, namespace: `${name}/` };
+  if (products && !products.includes(name)) throw new Error(`Unknown product: ${name}`);
+  const configured = readSetting(root, "releases", "Product directory");
+  const directory = configured ?? "products";
+  if (!/^[a-zA-Z0-9][\w-]*$/.test(directory)) throw new Error("Invalid product directory.");
+  const prefix = `${directory}/${name}/`;
+  return { args, dir: path.join(root, prefix), prefix, namespace: `${name}/`, workspace: configured !== null };
 }
 
 export function localTag(tag, namespace) {

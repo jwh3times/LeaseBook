@@ -190,7 +190,7 @@ function scanClose(text, start, open, close, shell) {
       if (heredoc) {
         heredocs.push({ delimiter: heredoc[2] ?? heredoc[3] ?? heredoc[4], strip: heredoc[1] === "-" });
         j += heredoc[0].length - 1;
-      } else j += 1;
+      }
     } else if (c === "\n" && heredocs.length) {
       j = readHeredocBodies(text, j + 1, heredocs) - 1;
       heredocs.length = 0;
@@ -1344,7 +1344,8 @@ export function classifyGit(args, state = {}) {
   }
   if (sub === "checkout") {
     const positional = [];
-    let paths = false;
+    // A launcher may supply a path even when no literal argument names a file here.
+    let paths = state.appendsInput || rest.some((arg) => state.inputNames?.has(arg));
     for (let j = 0; j < rest.length; j += 1) {
       const arg = rest[j];
       if (arg === "--") {
@@ -1837,7 +1838,8 @@ export function parseGuardSettings(text, file = SETTINGS_FILE) {
       state.count += 1;
       return;
     }
-    if (last && /^\s+\S/.test(line)) {
+    // As in deliver's held paths, reject list items and patterns with a dash even when indented.
+    if (last && /^\s+(?![-*+]\s|\d+[.)]\s|`[^`]+`\s+(?:—|–|--?)\s)\S/.test(line)) {
       last.reason += ` ${line.trim()}`;
       return;
     }

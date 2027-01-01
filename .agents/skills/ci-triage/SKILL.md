@@ -1,6 +1,6 @@
 ---
 name: ci-triage
-description: Diagnose a red CI run, read-only — find the failed checks of a pull request, run or commit, read each failing step and its log and annotations, match the error against the repository's known reds, compare with the same check on main and on the PR's base, and classify each failure as known red, runner/infra, likely flake, real failure or unknown, with the evidence. Never re-runs, comments or pushes. Use when land or dependabot meets a red check, or when the user asks why CI failed.
+description: Diagnose a red CI run, read-only — find the failed checks of a pull request, run or commit, read each failing step and its log and annotations, match the error against the repository's known reds, compare with the same check on main and on the PR's base, and classify each failure as known red, runner/infra, likely flake, real failure or unknown, with the evidence. Never re-runs, comments or pushes. Use when land, dependabot or deliver meets a red check, or when the user asks why CI failed.
 argument-hint: "A PR number, a run id or URL, or a commit sha"
 context: fork
 model: inherit

@@ -22,8 +22,8 @@ show, it reports.
 **Where the harness cannot fork.** This skill is written to run in a subagent of its own (Claude
 Code reads `context: fork`, `model: inherit` and `background: false` above, and runs it on the
 caller's model). A harness that loads it as an ordinary skill (Codex), or a caller that follows it
-inline, runs every step below itself, unchanged: the only state it touches is a scratch worktree it
-removes at the end. A subagent starts without the caller's conversation, so everything it needs
+inline, runs every step below itself, unchanged. It removes its worktree and scratch folder at
+the end. A subagent starts without the caller's conversation, so everything it needs
 comes in the arguments: the base ref, the tests to prove when the caller knows them, and what the
 change is meant to fix.
 
@@ -68,17 +68,25 @@ No tests under proof: report that and stop.
 node .agents/skills/test-prover/mutate.mjs setup --repo . --link node_modules
 ```
 
-Pass one `--link` for each dependency folder `Test commands` names, and run each setup command it
-names inside the worktree. Keep `root` from the answer: every command below takes it as
-`--root "$root"`, and runs there. Step 7 removes it, whatever happens in between.
+Pass one `--link` for each dependency folder `Test commands` names. Keep both paths from the answer.
+
+- `root` is the worktree. Run the project's setup commands there and pass `--root "$root"` to
+  every command below.
+- `scratch` is an empty folder beside the worktree, private to this proof. Write **every file you
+  make for the proof** there, including helper scripts, edit JSON and captured output. Use the
+  full path each time. The caller shares the system temp folder and may already have files with
+  those names. A helper in the worktree would show up as an untracked edit.
+
+Wait for `setup` before writing any proof files. If it returns no `scratch` path, stop and report
+the missing path. Never fall back to a shared folder. Step 7 removes both folders even on failure.
 
 Each run below takes the test's single-test command from `Test commands` as `--command`, `--cwd`
 for its folder (`.` for one that runs from the repository's top), `--zero-match` for each
 `Zero-match signature` line, and `--port` for each of its suite's `ports`. The command runs in
 bash on every machine (Git Bash on Windows, which `mutate.mjs` finds from git's own install), so
 write it as any bash snippet: single quotes, `VAR=value command`, `&&`. A command that needs
-backslashes goes in a script file the command runs instead, since the shell that calls
-`mutate.mjs` mangles them. The `outcome` of a run is `red`,
+backslashes goes in a script under `"$scratch"`, since the shell that calls `mutate.mjs` mangles
+them. Pass the script's quoted absolute path in the command. The `outcome` of a run is `red`,
 `green`, `zero-match`, `timeout` or `error`; read `tail` for why. `error` means the command never
 ran or never finished on its own (it could not start, the shell did not find it, a signal ended
 it), or it failed and printed no test count, so its runner may never have started (a package
@@ -159,8 +167,8 @@ run every test under proof against it:
 node .agents/skills/test-prover/mutate.mjs edit --root "$root" --file <fix file> --search '<exact text>' --replace '<mutated text>' --cwd <folder> --command '<single-test command>'
 ```
 
-Text with quotes, backslashes or several lines goes in a JSON file (`{ "file", "search",
-"replace" }`), written as a file rather than on the command line, and passed as `--edit <file>`.
+For text with quotes, backslashes or several lines, write the JSON object with `file`, `search`
+and `replace` to `"$scratch/edit.json"` and pass `--edit "$scratch/edit.json"`.
 The search must occur exactly once (`--occurrence <n>` picks one). A mutation is **killed** when
 at least one test under proof goes `red` (a `timeout` counts, and is named); it **survives** when
 they all stay `green`. One whose run ends `error` or `zero-match` is neither: name it untried. A
@@ -183,7 +191,7 @@ test would need to catch it.
   by the same run; a `try` that swallows the assertion's failure; an assertion on a value that is
   always truthy (`toBeDefined` on a constructor's result).
 
-## 7. Remove the worktree
+## 7. Remove the worktree and scratch folder
 
 ```bash
 node .agents/skills/test-prover/mutate.mjs teardown --root "$root"

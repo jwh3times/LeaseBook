@@ -114,7 +114,16 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
    origin/main`) is a merge, not a `chore(release):` stamp, wait for its release:
    `land.mjs release --sha <that commit> --workflow <Release workflow> --wait 300`, until it is no
    longer `running`.
-2. **Run `Catch-up`**, or `Dependabot catch-up` while `maintainedByDependabot` is true, with the
+2. **During delivery**, for the default `gh pr update-branch <n>` catch-up, make the merge
+   locally so the run can verify its origin. Fetch without moving the local PR branch. Require a
+   clean checkout of that branch with both its tip and the remote PR head at the last green SHA.
+   Merge the fetched main SHA with `git merge --no-ff --no-edit <main-sha>`. On conflict stop
+   and report it. Record the resulting SHA before pushing that exact commit to the PR branch
+   without force. In step 3 require that exact SHA as well as the normal checks. Never pull an
+   outside change into the local branch. For a custom catch-up require equivalent local evidence
+   or return to the coordinator before running it. Respect `none`.
+
+   **Otherwise run `Catch-up`**, or `Dependabot catch-up` while `maintainedByDependabot` is true, with the
    PR's number. A Dependabot PR carrying someone else's commit (`othersCommitted`) takes
    `Catch-up`: Dependabot no longer rebases it, `@dependabot recreate` would drop that commit,
    and a `--rebase` update would replay the tested commit under a new sha.

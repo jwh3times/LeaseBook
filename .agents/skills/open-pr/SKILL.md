@@ -27,6 +27,9 @@ This part applies only when the brief of a delivery run, which the installed `de
 sent you here. Nobody can answer a question then. The rest of this skill applies as written, with these
 differences:
 
+- Keep the delivery brief's verified shell for every repository command, including the first
+  npm or npx check from settings. Pass the shell and refusals on to delegated checks. Stop and
+  return if the shell is unverified or a required command is refused.
 - **The delivery run's grant answers these in advance**, so do them without asking: a minor version bump
   on the evidence, whatever `Ask before bumping`, the ticket or an earlier bump on the branch says;
   committing and pushing the companion changes the work needs, once the workspace procedure's checks

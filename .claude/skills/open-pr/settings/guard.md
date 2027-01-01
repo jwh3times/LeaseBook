@@ -31,12 +31,18 @@ per bullet:
 - `<regex>` — <reason>, continued on indented lines when long.
 ```
 
-A bullet may start with `*`, and its dash may be an em dash, an en dash or a hyphen. The regex is
-JavaScript's, and holds no backtick; under `Git wrappers` the backticked text is a command prefix
-instead. A malformed bullet or regex fails `node scripts/guard.mjs --check` and
-`node scripts/sync-agents.mjs --check`, naming the line; until it is fixed, the guard applies only
-its universal rules and says why in a warning on every call. The guard is accident prevention, not
-a sandbox: a rule catches a command as written, never every way to reach the same effect.
+Start each rule at the left margin. A bullet may start with `-` or `*`, and its dash may be an
+em dash, an en dash, a hyphen or two hyphens. The regex uses JavaScript syntax and contains no
+backticks. Under `Git wrappers` the backticked text is a command prefix instead.
+
+Indent only the continuation of a reason. The guard rejects indented lines that start with a
+list marker (including numbered ones) or a backticked pattern or prefix followed by a dash.
+
+For a malformed rule or regex, `node scripts/guard.mjs --check` and
+`node scripts/sync-agents.mjs --check` fail and name the line. Until you fix it, the guard
+applies only its universal rules and says why in a warning on every call. The guard helps
+prevent accidents. It provides no sandbox. A rule catches a command as written, never every
+way to reach the same effect.
 
 **During a delivery run** (the `deliver` skill), nobody is there to answer, so whatever the guard would
 have asked is denied, for the session that owns the run and its subagents. The reason still says
