@@ -218,6 +218,26 @@ describe('StatementPage when another period is chosen', () => {
     expect(deliveries).toBe(2);
   });
 
+  it.each([
+    { part: 'year', choice: '2026' },
+    { part: 'month', choice: 'May' },
+  ])('offers delivery again once another $part is chosen', async ({ choice }) => {
+    const { release } = serveStatements();
+    release();
+    server.use(
+      http.post('/api/statements/:ownerId/deliver', () => new HttpResponse(null, { status: 200 })),
+    );
+    await openPicker();
+    await userEvent.click(screen.getByRole('button', { name: 'Deliver to owner' }));
+    expect(await screen.findByText('Queued for delivery')).toBeInTheDocument();
+
+    await choose(choice);
+
+    expect(await screen.findByText('$222.22')).toBeInTheDocument();
+    expect(screen.queryByText('Queued for delivery')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deliver to owner' })).toBeEnabled();
+  });
+
   it('keeps a failed export until another period is chosen', async () => {
     const { release } = serveStatements();
     release();
