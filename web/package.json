@@ -79,6 +79,9 @@
     },
     "micromark-extension-math": {
       "katex": "0.18.11"
+    },
+    "miniflare": {
+      "ws": "8.23.4"
     }
   },
   "allowScripts": {
