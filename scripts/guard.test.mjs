@@ -644,6 +644,31 @@ test("256 names from stdin and find and directories chosen by find are unknown",
   assert.deepEqual(rules(bash("find . -exec git reset --hard \\;", { git: DIRTY })), ["A4"]);
 });
 
+test("indirect checkout checks unknown file names against a dirty worktree", () => {
+  for (const command of ["xargs git checkout", "xargs -I X git checkout X", "find . -exec git checkout {} \\;"]) {
+    assert.deepEqual(rules(bash(command, { git: DIRTY })), ["A4"], command);
+    assert.equal(bash(command, { git: CLEAN }), null);
+  }
+  assert.equal(bash("find . -exec git checkout topic \\;", { git: DIRTY }), null);
+  assert.equal(bash("xargs -I X git -c user.name=X checkout topic", { git: DIRTY }), null);
+});
+
+// Existing behavior. Depth eight is allowed and depth nine is the first refusal.
+test("the guard visits exactly eight levels of launched commands", () => {
+  const at = (depth) => splitCommands("xargs ".repeat(depth) + "git status");
+  assert.equal(at(8).at(-1).program, "git");
+  assert.throws(() => at(9), /commands nested too deeply/);
+});
+
+// Coverage of mixed operators. Removing the extra increment for an unmatched <<
+// in scanClose was equivalent cleanup. The <<< branch already ran first, so the
+// second < cannot start another << and visiting it changes no scanner state.
+test("a substitution can mix a here-string and a quoted heredoc", () => {
+  const input = "x=$(cat <<<word; cat <<'END'\n)\nEND\n)";
+  assert.deepEqual(splitCommands(input).map((command) => command.program), ["cat", "cat"]);
+  assert.deepEqual(rules(bash(input + "\ngit push -f")), ["D5"]);
+});
+
 test("256 a multiline here-string in a substitution leaves later commands intact", () => {
   assert.equal(bash("$(<<<x\n)\ngit push", { git: CLEAN }), null);
   assert.equal(bash("x=$(cat <<< hi\n)\ngit push origin feat"), null);
@@ -1252,6 +1277,20 @@ test("a Git wrapper's first word is a program name: .exe and a path name the sam
   }
 });
 
+test("#281: an indented rule cannot become part of the preceding reason", () => {
+  for (const heading of ["Deny commands", "Ask commands", "Protected paths", "Git wrappers"]) {
+    const section = "## " + heading + "\n";
+    const first = section + "- `a` - b\n";
+    assert.throws(() => parseGuardSettings(section + "  orphan"), /guard\.md:2:/);
+    assert.throws(() => parseGuardSettings(first + "unindented prose"), /guard\.md:3:/);
+    for (const line of [" - `c` - d", "\t* item", "  + item", "  1. item", "  2) item", " `c` - d", " `c` -- d", " `c` – d", " `c` — d"]) {
+      assert.throws(() => parseGuardSettings(first + line), /guard\.md:3:/, heading + line);
+    }
+    const settings = parseGuardSettings(first + "  `c` --flag takes\n  -d or\n  --dry-run");
+    assert.equal(Object.values(settings).flat()[0].reason, "b `c` --flag takes -d or --dry-run");
+  }
+});
+
 test("a malformed guard.md throws, naming the line", () => {
   const bad = [
     ["## Deny commands\n\n- supabase db reset — no backticks\n", /guard\.md:3: expected `none` or a bullet/],
@@ -1725,6 +1764,17 @@ test("spawned: the guard applies the guard.md of the repository it sits in", () 
     const out = hookOutput(runGuard(root, payload));
     assert.equal(out?.permissionDecision, "deny");
     assert.match(out.permissionDecisionReason, /only this temporary repository/);
+  });
+});
+
+test("spawned: #281: --check names the line of a nested rule", () => {
+  withRepo((root) => {
+    mkdirSync(path.join(root, "docs", "agents"), { recursive: true });
+    const text = "## Deny commands\n\n- `tool one` — first\n  - `tool two` — second\n";
+    writeFileSync(path.join(root, "docs", "agents", "guard.md"), text);
+    const check = runGuard(root, "", ["--check"]);
+    assert.equal(check.status, 1);
+    assert.match(check.stderr, /guard\.md:4:/);
   });
 });
 

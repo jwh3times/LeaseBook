@@ -33,29 +33,50 @@ setting below is a `##` heading in that file.
 ### Product-scoped stamp-on-tag
 
 When the root Scheme names independently tagged products, apply the release instructions once
-per affected product. Read its settings under `products/<slug>/docs/agents/releases.md`. Resolve
+per affected product. Read its settings under `<directory>/<slug>/docs/agents/releases.md`. Resolve
 the version file, changelog, fragments and source paths relative to that product. Keep the
 repository root as the working directory. Single-product commands stay unchanged.
 For version baselines and audits, replace `v*` in tag queries with `<slug>/v*` and read
-`origin/main:products/<slug>/CHANGELOG.md`. Only sections above the first `## Before <name>`
+`origin/main:<directory>/<slug>/CHANGELOG.md`. Only sections above the first `## Before <name>`
 heading belong to this tag history.
 
 - For each affected product, write a distinct fragment and run the changelog check with
-  `--product <slug> --require-fragment` even for shared changes. Relative `--source` checks
-  can also run before product selection. Only use the fragment exemption for a
+  `--product <slug> --require-fragment` even for shared changes. To check relative paths
+  before deciding which products to release, run `--product <slug> --source <path>` for
+  each candidate. Only use the fragment exemption for a
   verified Dependabot PR affecting that product. Pass the same selector to next-version.
 - For stamping, supply `--product <slug> --baseline <full-commit-sha>`. The baseline is the
   last excluded first-parent commit before the first release. After that the product's own
   tags bound catch-up. An added fragment selects a release, including for shared changes.
   Pass repeated `--dependency-merge <full-commit-sha>` arguments only for merges the workflow
-  verified as Dependabot PRs for that product, including catch-up. The title fallback also
-  requires a change inside the product. Preserve imported history after a `## Before <name>`
+  verified as Dependabot PRs for that product, including catch-up. By default the title
+  fallback requires a change inside the product. Preserve imported history after a `## Before <name>`
   heading so historical versions do not collide with the new release line. Serialize writes
-  from clean checkouts and use the emitted tag and merge SHA for each release.
+  from clean checkouts and use the emitted tag and merge SHA for each release. Repeat
+  `--product <slug>` with its own baseline and dependency merges for each product to prepare
+  all sections and stamp once. Supply `--dry-run` and `--notes-dir` once for the whole batch.
 - For release verification, pass `--product <slug>` to the land helper's release command.
   Verify each expected tag separately. For audits use only `<slug>/vX.Y.Z` tags and that
   product's changelog and pending fragments. Expect no product tag for site-only, docs-only
   or tooling-only merges.
+
+## Product directory
+
+- **Read by:** open-pr, land, records-audit, deliver
+- **Value:** omit for the original `products` layout. For npm workspaces give the single
+  directory name as plain text, for example `apps`, in the root release settings.
+- **Default:** `products` with the original directory-based dependency check.
+- **Discover:** compare the root package workspaces with the product list and release workflow.
+  Confirm which products use each shared dependency. The trusted workflow supplies a
+  dependency merge only for affected products after verifying the PR author and production
+  impact. Require review when uncertain. A shared lockfile alone does not identify consumers.
+  With this setting, the title fallback checks root and selected workspace manifests and
+  npm v2/v3 locks for runtime changes. Development-only changes need no tag or fragment.
+  Ordinary production changes, including shared dependencies, still need one fragment for
+  each affected product. Record significant tooling, CI and infrastructure changes under
+  `## YYYY-MM-DD` with bullets in the root changelog. Run
+  `node scripts/check-changelog.mjs --repository-notes` to check the dates and entries.
+  Repository notes have no root version, tag or GitHub Release.
 
 ## Skipped tags
 
@@ -109,7 +130,8 @@ heading belong to this tag history.
 - **Read by:** open-pr
 - **Value:** `always` — confirm every major or minor bump with the user before editing the version
   file; or `when ambiguous` — state the decision and its evidence, and ask only when the evidence
-  supports two levels.
+  supports two levels. For the minor bump exception, see **In a delivery run** in the `open-pr`
+  skill.
 - **Default:** `none` with `Scheme: none`, where nothing is bumped. Otherwise there is none: the
   value records how closely the user reviews this repository's releases, so each repository
   writes its own.

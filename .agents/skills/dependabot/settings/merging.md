@@ -15,7 +15,8 @@ stale label, publishing an advisory's resolution), which `land` runs before the 
   of reading CI, its known false reds and their remedies, and what it adds around a merge.
   `dependabot` reads its parts about dependency pull requests. `ci-triage` matches each red
   against its known reds, so each one is written with what identifies it (the check, the failing
-  step, a line of its log) beside its remedy.
+  step, a line of its log) beside its remedy. `deliver` refuses to start unless the guide
+  contains the exact sentence in `.agents/skills/deliver/settings/delivery.md`.
 - **Default:** `docs/agents/merging.md`, the file these settings live in.
 - **Discover:** the document `AGENTS.md` points to for merging or landing. Write the heading only
   when that is another file.
@@ -42,7 +43,8 @@ stale label, publishing an advisory's resolution), which `land` runs before the 
   It merges `main` in, never rebases: after it, `land` accepts only a new head that merges the old
   head with a commit on `main`, and stops on any other as a push by someone else.
 - **Default:** `gh pr update-branch <n>`, which merges `main` into the branch on GitHub; `none` when
-  the branch rules are not strict.
+  the branch rules are not strict. During delivery, `land` makes the default merge locally
+  and verifies the exact commit it pushed. See the catch-up step in `land` for custom commands.
 - **Discover:** the `required_status_checks` rule's `strict_required_status_checks_policy`, and
   what the `Guide` says about catching up. Write the heading only when the default does not fit.
 

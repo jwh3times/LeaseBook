@@ -40,6 +40,7 @@
 // This repository holds the canonical copy (jwh3times/skills); every consumer carries it unchanged.
 
 import { spawnSync } from "node:child_process";
+import { isDeepStrictEqual } from "node:util";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -87,7 +88,7 @@ export function parseArgs(argv) {
   return options;
 }
 
-const STAMP_SUBJECT = /^chore\(release\): v\d+\.\d+\.\d+(?:, v\d+\.\d+\.\d+)* \[skip ci\]$/;
+const STAMP_SUBJECT = /^chore\(release\): (?:[a-z0-9-]+\/)?v\d+\.\d+\.\d+(?:, (?:[a-z0-9-]+\/)?v\d+\.\d+\.\d+)* \[skip ci\]$/;
 
 // A stamp commit has this script's subject and ends in its trailer. A squash commit that merely
 // quotes a stamp commit's message in its body is neither.
@@ -289,10 +290,31 @@ function fragmentsAdded(root, sha, prefix) {
     .sort();
 }
 
-// Works out each untagged merge's version, date and section without changing anything.
-function dependencyMerge(root, sha, dependencies, prefix) {
+// The caller verifies bot identity and affected products. For npm workspaces also
+// exclude development-only changes, even when npm rewrites the shared lock.
+function runtimeSnapshot(root, ref, file) {
+  if (!git(root, ["ls-tree", ref, "--", file])) return {};
+  const data = JSON.parse(git(root, ["show", `${ref}:${file}`]));
+  if (file.endsWith("package-lock.json")) {
+    if (!data.packages) throw new Error(`Review dependency impact: ${file} needs npm lockfile v2 or newer.`);
+    return Object.fromEntries(Object.entries(data.packages).filter(([key, entry]) =>
+      /(^|\/)node_modules\//.test(key) && !entry.dev && !entry.link
+    ));
+  }
+  const fields = ["dependencies", "optionalDependencies", "peerDependencies", "overrides"];
+  return Object.fromEntries(fields.filter((key) => data[key]).map((key) => [key, data[key]]));
+}
+
+function dependencyMerge(root, sha, dependencies, { prefix, workspace }) {
   if (!dependencies.has(sha)) return false;
-  return git(root, ["diff", "--name-only", `${sha}^1`, sha, "--", prefix]) !== "";
+  const parent = `${sha}^1`;
+  if (!workspace) {
+    return git(root, ["diff", "--name-only", parent, sha, "--", prefix]) !== "";
+  }
+  const files = ["package.json", "package-lock.json", prefix + "package.json", prefix + "package-lock.json"];
+  return files.some((file) =>
+    !isDeepStrictEqual(runtimeSnapshot(root, parent, file), runtimeSnapshot(root, sha, file))
+  );
 }
 
 export function plan(root, scope = releaseScope(root, []), { baseline, dependencies = new Set() } = {}) {
@@ -307,7 +329,7 @@ export function plan(root, scope = releaseScope(root, []), { baseline, dependenc
   const releases = [];
   for (const { sha, message } of untaggedMerges(root, tagged)) {
     const files = fragmentsAdded(root, sha, prefix);
-    if (prefix && !files.length && !dependencyMerge(root, sha, dependencies, prefix)) continue;
+    if (prefix && !files.length && !dependencyMerge(root, sha, dependencies, scope)) continue;
     const parsed = files.flatMap((file) => {
       const text = git(root, ["show", `${sha}:${file}`]);
       const { categories, errors } = parseFragment(text);
@@ -330,15 +352,9 @@ export function plan(root, scope = releaseScope(root, []), { baseline, dependenc
   return releases;
 }
 
-export function main(argv, root = repositoryRoot) {
-  const scope = releaseScope(root, argv);
-  const options = parseArgs(scope.args);
-  refreshTags(root);
+function prepare(root, scope, options) {
   const releases = plan(root, scope, options);
-  if (releases.length === 0) {
-    console.error("stamp-changelog: every merge on main is tagged; nothing to stamp.");
-    return 0;
-  }
+  if (!releases.length) return null;
 
   const changelogPath = scope.prefix + CHANGELOG;
   const file = path.join(root, changelogPath);
@@ -348,12 +364,6 @@ export function main(argv, root = repositoryRoot) {
   const known = new Set(documentedVersions(current));
   const clash = releases.find(({ version }) => known.has(version));
   if (clash) throw new Error(`CHANGELOG.md already has a [${clash.version}] section.`);
-
-  if (options.dryRun) {
-    for (const { sha, version } of releases) console.log(`${scope.namespace}v${version} ${sha}`);
-    console.log(`\n${sections.join("\n")}`);
-    return 0;
-  }
 
   const inserted = insertSections(changelog, sections);
   const stamped = updateFooter(
@@ -367,7 +377,11 @@ export function main(argv, root = repositoryRoot) {
         "the link footer was left as it was.",
     );
   }
-  writeFileSync(file, stamped);
+  return { scope, releases, changelogPath, stamped, sections };
+}
+
+function stage(root, { releases, changelogPath, stamped }) {
+  writeFileSync(path.join(root, changelogPath), stamped);
 
   // With no paths, `git ls-files --` lists every file: only ask about fragments actually used.
   const used = [...new Set(releases.flatMap(({ files }) => files))];
@@ -376,16 +390,54 @@ export function main(argv, root = repositoryRoot) {
   if (stale.length > 0) git(root, ["rm", "-q", "--", ...stale]);
   git(root, ["add", "--", changelogPath]);
 
-  const versions = releases.map(({ version }) => `v${version}`).join(", ");
+}
+
+function requests(root, argv) {
+  const groups = [[]];
+  for (const arg of argv) {
+    if (arg === "--product" && groups.at(-1).includes(arg)) groups.push([]);
+    groups.at(-1).push(arg);
+  }
+  const seen = new Set();
+  return groups.map((group) => {
+    const scope = releaseScope(root, group);
+    if (seen.has(scope.namespace)) throw new Error("Duplicate --product.");
+    seen.add(scope.namespace);
+    return { scope, options: parseArgs(scope.args) };
+  });
+}
+
+export function main(argv, root = repositoryRoot) {
+  const jobs = requests(root, argv);
+  const directories = jobs.map(({ options }) => options.notesDir).filter(Boolean);
+  if (directories.length > 1) throw new Error("Supply --notes-dir once for the batch.");
+  const [notesDir] = directories;
+  refreshTags(root);
+  const batches = jobs.map(({ scope, options }) => prepare(root, scope, options)).filter(Boolean);
+  if (!batches.length) {
+    console.error("stamp-changelog: nothing to stamp.");
+    return 0;
+  }
+  const releases = batches.flatMap(({ scope, releases }) =>
+    releases.map((release) => ({ ...release, tag: `${scope.namespace}v${release.version}` }))
+  );
+  if (jobs.some(({ options }) => options.dryRun)) {
+    for (const { sha, tag } of releases) console.log(`${tag} ${sha}`);
+    for (const { sections } of batches) console.log(`\n${sections.join("\n")}`);
+    return 0;
+  }
+  for (const batch of batches) stage(root, batch);
+  const versions = releases.map(({ tag }) => tag).join(", ");
   git(root, ["commit", "-q", "-m", `chore(release): ${versions} [skip ci]`, "-m", TRAILER]);
 
   for (const release of releases) {
-    const tag = `${scope.namespace}v${release.version}`;
+    const { tag } = release;
     git(root, ["tag", "-a", tag, release.sha, "-m", `Release ${tag}`]);
-    if (options.notesDir) {
-      mkdirSync(path.join(options.notesDir, scope.namespace), { recursive: true });
+    if (notesDir) {
+      const notesFile = path.join(notesDir, `${tag}.md`);
+      mkdirSync(path.dirname(notesFile), { recursive: true });
       const notes = `${renderBody(release.categories)}\n`;
-      writeFileSync(path.join(options.notesDir, `${tag}.md`), notes);
+      writeFileSync(notesFile, notes);
     }
     console.log(`${tag} ${release.sha}`);
   }

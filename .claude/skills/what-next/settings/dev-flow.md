@@ -48,7 +48,7 @@ Any other triage label, no triage label, and a `wayfinder:*` map ticket are not 
 `ready-for-agent` label on any other free-form body is a raw issue. Reading code, running tests and
 answering questions need no issue.
 
-Claim the issue by assigning it when work begins: `gh issue edit <n> --add-assignee @me`.
+Claim the issue by assigning it when work begins: `gh issue edit <n> --add-assignee '@me'`.
 
 ### Private work
 

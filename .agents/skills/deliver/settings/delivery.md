@@ -16,11 +16,14 @@ this sentence exactly, on its own in any paragraph or bullet:
 A delivery run's grant covers the pull requests it opens.
 ```
 
-Nothing else in the guide is interpreted before a run starts, so without that sentence none does.
+Write the sentence as prose. The script ignores comments, fenced code and blocks indented by
+four or more spaces (a tab counts as four). When a list item starts with a heading such as
+`10. # Example`, count those spaces from the column of the `#`. Prose aligned with the `#`
+can grant a run. An example indented four spaces further cannot.
 Where the guide lets a merge happen only when the user asks for it or names the pull request, put the
 sentence right after that rule, so the two do not contradict each other.
 
-Each value is `none` or a bulleted list, one path per bullet:
+Each value is `none` or a bulleted list, one path per bullet. Start every bullet at the left margin.
 
 ```markdown
 - `<regex>` — <reason>, continued on indented lines when long.

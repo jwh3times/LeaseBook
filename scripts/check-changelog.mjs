@@ -357,7 +357,21 @@ function checkStampOnTagRepository(root, changelog, options, { prefix, namespace
   return errors;
 }
 
+function checkRepositoryNotes(root) {
+  const text = readFileSync(path.join(root, CHANGELOG), "utf8");
+  const sections = text.split(/^##\s+/m).slice(1);
+  const valid = sections.length && sections.every((section) => {
+    const date = section.split(/\r?\n/)[0].trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const time = Date.parse(date);
+    return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) && /^- \S/m.test(section);
+  });
+  if (!valid) console.log("::error file=CHANGELOG.md::Use ## YYYY-MM-DD with a bullet per repository change.");
+  return valid ? 0 : 1;
+}
+
 export function main(argv, root = repositoryRoot) {
+  if (argv.length === 1 && argv[0] === "--repository-notes") return checkRepositoryNotes(root);
   const scope = releaseScope(root, argv);
   const options = parseArgs(scope.args);
   const scheme = readSetting(scope.dir, "releases", "Scheme");

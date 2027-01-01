@@ -53,6 +53,36 @@ node .agents/skills/deliver/deliver.mjs prove-guard
 which `<session options>` stands for below. If it runs, no guard is on in this session: say so and
 stop. In Codex, the user may still have to trust the repository's hooks.
 
+Before planning and on resume, check coordinator and worker permissions for Git index and ref
+writes, authenticated remotes, required checks and Git diagnostics. Even `git status` and other
+cleanliness checks can read the user's global ignore file. Choose the execution route separately
+from the shell. Use the host from the first attempt only where required and already authorized.
+Use existing permission information and attended fixture evidence. Never probe protected files,
+test by writing or expand permissions. If required access is missing or uncertain, or mandatory
+sandbox recovery would require retrying a refusal, stop before starting or resuming. Skip optional
+diagnostics without a verified route. Give each worker the approved route for its first attempt.
+
+Trace required checks from repository settings through npm scripts and Node helpers to any Git
+diagnostics they run. For example, `node scripts/check-docs.mjs` calls `git ls-files` with
+`--exclude-standard`, which can read the global ignore file. For each role verify that the
+authorized route covers the enclosing command and its subprocesses. Approval for Git alone
+does not authorize a wrapper. If coverage is uncertain, stop before planning or resuming.
+
+For each role and operation, identify the route allowed by current policy and the resources it
+covers, including Git configuration for both checkouts. Explicit access rules covering those
+resources suffice. Where access depends on the environment, a prior successful run or attended
+fixture without denials also establishes the route if operation, scope, environment and policy
+still match. Discard stale or conflicting evidence. History cannot authorize a route or erase a
+refusal. An established route permits one attempt and does not guarantee automatic approval.
+
+Verify inheritance from the harness's effective worker settings or an explicit inheritance rule
+with no conflicting overrides, including for delegates. Otherwise require independent evidence
+for that role. Pass each check's route and evidence in the Shell block along with those for
+other operations. Never retry a refusal, suppress warnings or override Git configuration.
+Report the role, operation and denial without paths,
+remote addresses or credentials, even on exit zero. A permission refusal from the helper stops
+preflight immediately, before shell verification or further diagnostics.
+
 Then plan. The harness is `claude` or `codex`. Read `Public repository` from
 `docs/agents/issue-tracker.md` as `.agents/skills/deliver/settings/README.md` says; where it is missing,
 use what its definition's **Discover** line finds, and tell the user:
@@ -60,6 +90,11 @@ use what its definition's **Discover** line finds, and tell the user:
 ```bash
 node .agents/skills/deliver/deliver.mjs plan <n>... --repo <Public repository> --harness <harness> <session options>
 ```
+
+Use the plan's `shell` for the **Shell** procedure in `.agents/skills/deliver/briefs.md` after
+the standalone D7 proof. Verify the shell and required tools before starting. Use the same
+procedure on resume with the freshly resolved shell before continuing. Leave the proof and
+the helper's Node calls as standalone commands. Stop on a changed or unverified route.
 
 The script reads every other setting from `main` itself. Write none here: a run needs a clean
 checkout, and what the script misses comes back as a refusal or a question.
@@ -80,13 +115,20 @@ may also lift a held path nothing asked about, as `lift:<its pattern>`.
 ## 3. Start
 
 ```bash
-node .agents/skills/deliver/deliver.mjs start <n>... --repo <Public repository> --harness <harness> <session options> --answers <file>
+node .agents/skills/deliver/deliver.mjs start <n>... --repo <Public repository> --harness <harness> <session options> --preview <ordered-numbers> --answers <file>
 ```
 
-- **Use the `helper` it returns for every later command.** The script in the checkout may be on the
+- Pass the `order` from the plan you showed, joined with commas (for example `4,7,5`), as
+  `--preview`. If it no longer matches, return to step 2 and show the fresh plan before starting.
+- If the run directory already exists without an active record, stop and report its path for
+  inspection. Leave its contents alone.
+- **Use the `helper` it returns for later commands**, except for the record check and recovery in
+  steps 7 and 8. The script in the checkout may be on the
   branch of a ticket that changes it. Below, `event …` stands for
   `node <helper> event … --session <id>`, with `--ticket <n>` for every event but `main-red`.
 - **`stillHeld`** names paths the user asked to lift that stay held: tell them.
+- Confirm the returned `next.shell` matches the verified plan before working. If it changed,
+  interrupt and report it to the user.
 - **A `setting:` answer** is written to no file during the run. Put it in every brief, use it
   yourself where a skill needs it, and name it in the final report.
 
@@ -104,24 +146,48 @@ read `next` again.
 `event problem`, `event park`, `event held` and `event denied` also need `--merge-refused yes|no`: did
 the harness refuse a merge? Write longer text to a file and pass `--text-file`.
 
+**Refusals come first.** Follow `.agents/skills/deliver/briefs.md` yourself. Embed **Shell**,
+**Refusals** and the applicable task brief in full. Include `next.denied` in every assignment,
+even when empty. Supply `next.shell` in every assignment with the verified routes and evidence,
+the owner's D7 session and guarded folder. This includes reviews, proof, delegated checks,
+continued workers and replacements after resume. Never send a worker to read a file to learn
+how to start. Verify each worker's match before accepting work. Match refused operations and
+targets across different launchers.
+Check every return against the history before reporting progress, dispatching again or landing.
+If the report is missing or ambiguous, interrupt for human review. Never assume no retry.
+
+1. Report a refused merge immediately (step 5). Otherwise report any repeated attempt first with
+   `event denied --retried yes`, even if it worked. Follow the halt immediately. Include any PR
+   and other refusals in the evidence. Leave the checkout and PR intact for human review.
+2. For a worker initialization refusal after D7, follow **No outcome of a ticket** in step 5
+   before considering a park. For each other refusal, even without a PR, give `--retried no`.
+   Use `event denied` for skipped work, then `event park --why denied` for essential work
+   before merge. After merge record the refusal and follow step 5. Only continue when the
+   returned action permits it. If an essential
+   refusal left an open PR, record its number and head in the park evidence. Keep that PR open.
+3. For both events use `--retried yes|no` and `--text` with sanitized operation, target, source,
+   disposition and any repeat outcome. Never copy credentials or private text. Treat an unavailable
+   capability under step 5, and an ordinary failed check under the skill that ran it.
+
 ### `start`
 
 Make the checkout ready: on `main`, at `origin/main`, with a clean tree, and the companion, where one
 is checked out, clean and in step: fast-forward one that is only behind. Commit what an earlier ticket
 left behind to that ticket's branch; discard nothing. Then `event started`. When that answers
-`implement` for this ticket, claim it: `gh issue edit <n> --add-assignee @me`.
+`implement` for this ticket, claim it with `gh issue edit <n> --add-assignee '@me'`.
+For both claim and removal, keep the quotes so PowerShell passes the literal login. Verify each
+write separately with `gh issue view <n> --json assignees`.
 
 ### `implement`
 
 Launch **one subagent with a fresh context and no model override**, with the **Implement** brief from
 `.agents/skills/deliver/briefs.md`, filled from `next` and the run's answers. With `next.text` null the
-issue is gone: step 5. When the subagent returns:
+issue is gone: step 5. On return, process refusals first. Only if still implementing:
 
 - **It opened a pull request:** `event opened --pr <n>`. Then report what else it returned:
-  `event bump --level minor|major --version <v>`, `event companion --commit <sha>` for each companion commit,
-  and `event denied --text <command>` for each command it was denied.
+  `event bump --level minor|major --version <v>` and `event companion --commit <sha>` for each companion commit.
 - **It opened none:** take its reason to step 5.
-- **It returned nothing usable:** `event problem --problem "no pull request"`.
+- **It accounted for refusals but gave no usable PR or reason:** `event problem --problem "no pull request"`.
 
 Where it could not launch a reviewer or a skill that needs a subagent of its own, launch that one
 yourself, and send what it finds back as a problem.
@@ -154,9 +220,15 @@ yourself, and send what it finds back as a problem.
 
 ### `fix`
 
+When `next.pr` is set and `next.fixHead` is absent, fetch the pull request branch without advancing
+the local branch. Read the full commit SHA from `refs/remotes/origin/<branch>` and report
+`event prepare-fix --head <sha>`. If the head changed during the fetch, fetch and check again.
+An outside push parks the ticket. Follow the returned action and send a worker to fix that pull
+request only when the same ticket has a verified `next.fixHead`. Pass that SHA in the brief.
+
 Give `next.problems` to a subagent with the **Fix** brief from `.agents/skills/deliver/briefs.md`:
-the ticket's own subagent where the harness can continue it, otherwise a fresh one. When it returns,
-`event fixed --text <what was done>`, then report its bumps, companion commits and denied commands as
+the ticket's own subagent where the harness can continue it, otherwise a fresh one. Check refusals
+first. If still fixing, `event fixed --text <what was done>`, then report bumps and companion commits as
 for `implement`. Answer each thread it fixed with the commit, resolve it, and report the comment. A
 fix that did not work is still `fixed`: report the problem again, under the same name. When `next`
 is then `implement` and the fix has opened the pull request, report `event opened`, and launch nobody.
@@ -168,6 +240,8 @@ merge is refused.
 
 - It merged: `event merged` at once, before the release.
 - The pull request is held: `event held`, with the `Guide`'s rule as `--text` when that is why.
+  If the head has changed since the last green report, repeat `check` for the run's own commit.
+  For someone else's push, go to step 5.
 - It stopped for anything else: step 5.
 
 ### `watch`
@@ -214,11 +288,19 @@ ends here. Take the first row that fits what came back:
   one comes back, use its name from `next.fixedBefore`.
 - **`event park` takes `--text <reason>`**: what stopped the ticket, and what the user has to decide or do.
 - **A denied command the ticket can do without** is `event denied`, and the work goes on.
-- **What blocks nothing** (a follow-up that could not be published, an issue still open after its
-  merge, a pull request opened while landing another) needs no event. Put it in the final report.
+- **What blocks nothing** (a follow-up that could not be published, a pull request opened while
+  landing another) needs no event. Include it in the final report, along with any issue still open
+  after its merge. The script checks for open blockers when each ticket starts.
 - **No outcome of a ticket:** GitHub or the network still out of reach after an hour, or a subagent
-  whose guard was not on. Do no more work. Notify the user that the run is interrupted, why, and that
-  `/deliver resume` continues it.
+  whose guard proof or shell verification failed. Stop dispatching work. For a confirmed
+  permission refusal during worker initialization after a matching D7 proof, apply step 4's
+  merge and retry halts first. Only when the worker confirms no retry and no refused merge,
+  record the refusal exactly once before interrupting. If absent from the saved history, use
+  `event denied --merge-refused no --retried no` with sanitized `--text` as in step 4.
+  Verify the entry in `next.denied`. Leave the ticket in place, without parking or acting on
+  the next action. If evidence is incomplete or the write is uncertain, interrupt for human
+  review without guessing or repeating the event. Notify the user why the run is interrupted
+  and that `/deliver resume` continues it.
 
 **After each event that leaves its ticket behind**, read `node <helper> report`. The script parks
 tickets by itself too, when a limit is reached. For each entry in `parked` whose issue has no comment
@@ -227,14 +309,14 @@ from this run yet:
 - Comment on the issue, beginning `Delivery run:`, that it was parked, why, what it needs, and its
   branch or pull request. The comment is public: where the reason touches private material or a
   security weakness, say only that the maintainer has it in the run's report.
-- With no pull request, unassign it: `gh issue edit <n> --remove-assignee @me`. Do the same for a ticket
+- With no pull request, unassign it with `gh issue edit <n> --remove-assignee '@me'`. Do the same for a ticket
   that was set aside or left out after it was claimed.
 
 ## 6. Finish or halt
 
 1. Read `node <helper> report` and `run.answers` in `node <helper> status`, which ending the run
-   deletes. Finish the comments of step 5.
-2. Put the checkout on `main`, as at `start`.
+   deletes. Finish the comments of step 5 unless a retry halted the run.
+2. Put the checkout on `main`, as at `start`, unless a retry halted the run or that action was denied.
 3. Notify the user through the harness's own notification, where it has one: finished or halted, and
    the counts.
 4. End it: `node <helper> end --session <id>`.
@@ -250,27 +332,35 @@ from this run yet:
 
 ## 7. Resume
 
-```bash
-helper="$(git rev-parse --path-format=absolute --git-common-dir)/deliver/deliver.mjs"
-ls "$helper"
-```
+**Check the record first**, also before using a saved helper in step 8. A failed start or forced
+cleanup can leave an unrelated file at the helper's path. Use a trusted installation of
+`node .agents/skills/deliver/deliver.mjs report` to check for a complete run. If the ticket
+changed that installation, use a trusted copy from the default branch. If there is no run, stop.
+If the record is damaged or the saved helper is missing, report the problem and stop. Only when the user
+confirms no run is going and asks to clear it, use that same trusted installation with
+`end --force`. Leave any remaining files for inspection.
 
-With no such file, this clone has no run to resume: say so and stop. When `node <helper> status` shows
-`run.halted`, the run stays halted: give the final report of step 6, end nothing, and ask whether to
-end it (step 8). Otherwise prove the guard as in step 2, then:
+Run `git rev-parse --path-format=absolute --git-common-dir` directly. The saved helper is
+`deliver/deliver.mjs` under that directory. When `node <helper> status` shows `run.halted`,
+the run stays halted: give the final report of step 6, end nothing, and ask whether to
+end it (step 8). Otherwise prove the guard and check capabilities as in step 2. If the saved
+helper lacks shell selection, `--retried` or Git permission warning detection, stop for human
+review. Never replace it during a run. Then:
 
 ```bash
 node <helper> resume --harness <harness> <session options>
 ```
 
-An error says why it cannot go on: give it to the user and stop. Otherwise tell the user its `changes`
-and `notes`, and go on at step 4 with its `next`. The list and the answers are the ones the run
-started with; for anything new, the user starts another.
+An error says why it cannot go on: give it to the user and stop. Before continuing work, verify
+the returned `run.shell` again as in step 2. Tell the user its `changes`
+and `notes`, and go on at step 4 with its `next`, including prior refusals. Keep the original list
+and answers. Anything new takes a new run.
 
 ## 8. End a run
 
 Only on the user's word.
 
+- Check the record as in step 7 before either route.
 - **From the run's own session:** stop the subagent at work, leave its branch and pull request as they
   are, and go through step 6.
 - **From any other**, with the `helper` of step 7: first say that another session may still be working

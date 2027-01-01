@@ -16,8 +16,9 @@
 // `setup` adds a detached worktree at the checkout's HEAD under the system's temporary folder, copies
 // the checkout's uncommitted work into it byte for byte (changed, added and untracked files; deleted
 // files are deleted), links each `--link` folder (`node_modules`) from the checkout so the tests can
-// load their dependencies, and prints the worktree's path with forward slashes. `teardown` unlinks
-// those folders first, so their contents are never deleted, then removes the worktree and prunes it.
+// load their dependencies, and creates a sibling folder for this proof's scripts and edit files.
+// It returns both paths with forward slashes: `root` (worktree) and `scratch` (proof files).
+// `teardown` unlinks the dependency folders first, then removes the worktree and scratch folder.
 // `run`, `edit`, `revert` and `teardown` act only on a worktree `setup` made: one whose parent folder
 // is named `test-prover-*` and holds the manifest `setup` wrote for it. A path through a linked
 // folder is refused, so nothing this script writes reaches the checkout's own dependencies; a test
@@ -814,7 +815,9 @@ function setup(options) {
     writeFileSync(path.join(parent, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
     linked.push(at.relative);
   }
-  return { root: slash(root), repo: slash(repo), head, copied, deleted, linked };
+  const scratch = path.join(parent, "scratch");
+  mkdirSync(scratch);
+  return { root: slash(root), scratch: slash(scratch), repo: slash(repo), head, copied, deleted, linked };
 }
 
 function teardown(options) {

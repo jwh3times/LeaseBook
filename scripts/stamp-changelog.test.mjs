@@ -198,6 +198,102 @@ function products(root) {
   return git(root, "rev-parse", "HEAD");
 }
 
+function applications(root) {
+  repository(root);
+  write(root, "docs/agents/releases.md", "## Scheme\n\nstamp-on-tag products: alpha, beta\n\n## Product directory\n\napps\n");
+  write(root, "CHANGELOG.md", "# Repository\n\n## 2026-01-01\n\n- Update CI.\n");
+  for (const [name, version] of [["alpha", "1.1.0"], ["beta", "2.1.0"]]) {
+    const dir = path.join(root, "apps", name);
+    write(dir, "docs/agents/releases.md", "## Scheme\n\nstamp-on-tag\n\n## Version file\n\npackage.json\n");
+    write(dir, "package.json", JSON.stringify({ version }));
+    write(dir, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n");
+  }
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "apps");
+  return git(root, "rev-parse", "HEAD");
+}
+
+test("application discovery isolates versions and rejects unknown selectors", () => {
+  withRepository((root, printed) => {
+    applications(root);
+    git(root, "tag", "alpha/v1.1.5");
+    predict(root, ["--product", "alpha"]);
+    predict(root, ["--product", "beta"]);
+    assert.deepEqual(printed, ["1.1.6", "2.1.0"]);
+    assert.throws(() => predict(root), /--product/);
+    assert.throws(() => predict(root, ["--product", "gamma"]), /Unknown product/);
+    write(root, "docs/agents/releases.md", "## Product directory\n\n../apps");
+    assert.throws(() => predict(root, ["--product", "alpha"]), /Invalid product directory/);
+  });
+});
+
+test("application fragments and dated repository notes are independent", () => {
+  withRepository((root) => {
+    const base = applications(root);
+    const validate = (name) => check(["--product", name, "--base", base, "--require-fragment"], root);
+    write(root, "apps/alpha/changelog.d/app.md", "### Added\n\n- Alpha.\n");
+    git(root, "add", "-A");
+    assert.equal(validate("alpha"), 0);
+    assert.equal(validate("beta"), 1);
+    assert.equal(check(["--repository-notes"], root), 0);
+    for (const heading of ["[1.2.3]", "2026-02-30", "Unreleased"]) {
+      write(root, "CHANGELOG.md", `# Repository\n\n## ${heading}\n\n- CI.\n`);
+      assert.equal(check(["--repository-notes"], root), 1);
+    }
+  });
+});
+
+test("application dependency fallback respects production scope and ignores development edits", () => {
+  withRepository((root) => {
+    const base = applications(root);
+    const lock = (packages) => JSON.stringify({ lockfileVersion: 3, packages });
+    const dev = { "node_modules/test": { version: "3", dev: true } };
+    const tools = mergePullRequest(root, 1, "tools", "Update tests", {
+      "package-lock.json": lock(dev),
+      "apps/alpha/package.json": JSON.stringify({ version: "1.1.0", devDependencies: { test: "3" } }),
+    });
+    const prod = mergePullRequest(root, 2, "runtime", "Update runtime", {
+      "package-lock.json": lock({ ...dev, "node_modules/runtime": { version: "4" } }),
+    });
+    const shared = mergePullRequest(root, 3, "shared", "Update shared", {
+      "package.json": JSON.stringify({ dependencies: { shared: "2" } }),
+    });
+    for (const name of ["alpha", "beta"]) {
+      const approved = name === "alpha" ? [tools, prod, shared] : [tools, shared];
+      main(["--product", name, "--baseline", base, ...approved.flatMap((sha) => ["--dependency-merge", sha])], root);
+    }
+    assert.equal(git(root, "tag", "--points-at", tools), "");
+    assert.equal(git(root, "tag", "--points-at", prod), "alpha/v1.1.0");
+    assert.equal(git(root, "tag", "--points-at", shared), "alpha/v1.1.1\nbeta/v2.1.0");
+  });
+});
+
+test("application batch preflights independent baselines and stamps once", () => {
+  withRepository((root) => {
+    const base = applications(root);
+    const early = mergePullRequest(root, 1, "first", "First", {
+      "apps/alpha/changelog.d/first.md": "### Added\n\n- First.\n",
+      "apps/beta/changelog.d/import.md": "### Added\n\n- Imported.\n",
+    });
+    const both = mergePullRequest(root, 2, "both", "Both", {
+      "apps/alpha/changelog.d/both.md": "### Added\n\n- Alpha.\n",
+      "apps/beta/changelog.d/both.md": "### Added\n\n- Beta.\n",
+    });
+    const args = ["--product", "alpha", "--baseline", base, "--product", "beta", "--baseline"];
+    assert.throws(() => main([...args, "0".repeat(40)], root), /first-parent/);
+    assert.equal(git(root, "status", "--porcelain"), "");
+    assert.equal(main([...args, early], root), 0);
+    assert.equal(git(root, "rev-parse", "HEAD^"), both);
+    assert.equal(git(root, "tag", "--points-at", early), "alpha/v1.1.0");
+    assert.equal(git(root, "tag", "--points-at", both), "alpha/v1.1.1\nbeta/v2.1.0");
+    assert.ok(isStampCommit(git(root, "log", "-1", "--format=%B")));
+    assert.ok(existsSync(path.join(root, "apps/beta/changelog.d/import.md")));
+    const head = git(root, "rev-parse", "HEAD");
+    main([...args, early], root);
+    assert.equal(git(root, "rev-parse", "HEAD"), head);
+  });
+});
+
 test("product prediction uses only its own tag history", () => {
   withRepository((root, printed) => {
     products(root);
