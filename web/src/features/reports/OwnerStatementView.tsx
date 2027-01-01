@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Avatar, Button, Card, Icon, Money } from '@/design';
 import { ApiErrorNotice } from '@/components/ApiErrorNotice';
 import { ErrorAction } from '@/components/ErrorAction';
@@ -227,9 +227,6 @@ const MONTHS_SHORT = [
   'Dec',
 ];
 
-const CURRENT_YEAR = new Date().getFullYear();
-const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2];
-
 interface PeriodPickerProps {
   filters: StatementFilters;
   onChange: (next: StatementFilters) => void;
@@ -237,6 +234,8 @@ interface PeriodPickerProps {
 
 function PeriodPicker({ filters, onChange }: PeriodPickerProps) {
   const [open, setOpen] = useState(false);
+  const currentYear = new Date().getFullYear();
+  const yearOptions = [currentYear, currentYear - 1, currentYear - 2];
 
   return (
     <div className="pf-filter-wrap">
@@ -253,7 +252,7 @@ function PeriodPicker({ filters, onChange }: PeriodPickerProps) {
         <div className="pf-filter-popover" role="dialog" aria-label="Select period">
           <div className="pf-period-label">Year</div>
           <div className="row gap6">
-            {YEAR_OPTIONS.map((y) => (
+            {yearOptions.map((y) => (
               <button
                 key={y}
                 className={`pf-basis-btn${filters.year === y ? ' active' : ''}`}
@@ -312,23 +311,145 @@ function PeriodPicker({ filters, onChange }: PeriodPickerProps) {
 
 export interface OwnerStatementViewProps {
   ownerId: string;
-  statement: StatementView;
+  /** The statement for `filters`, or undefined while it is loading or could not be loaded. */
+  statement: StatementView | undefined;
   filters: StatementFilters;
   onFiltersChange: (next: StatementFilters) => void;
+  /** What stands in the statement's place while there is none: its loading or error state. */
+  fallback?: ReactNode;
 }
 
+/** Where one period's delivery has got to. A period with no entry has not been delivered from here. */
+type Delivery =
+  { status: 'pending' } | { status: 'queued' } | { status: 'error'; error: ReportsError };
+
+/** A period's identity by value: every choice in the picker makes a new filters object. */
+const periodKey = (f: StatementFilters) => [f.year, f.month, f.basis, f.propertyId ?? ''].join('|');
+
+const periodLabel = (f: StatementFilters) => `${monthLabel(f.year, f.month)} · ${f.basis} basis`;
+
+/**
+ * The page header stays mounted whatever the statement read is doing, because it holds the period
+ * picker: swapping the whole view for a loading state closed the picker on the first choice (#1037).
+ * Only the body waits for the statement, so no other period's figures ever stand in for it.
+ */
 export function OwnerStatementView({
   ownerId,
   statement,
   filters,
   onFiltersChange,
+  fallback,
 }: OwnerStatementViewProps) {
-  const [deliverStatus, setDeliverStatus] = useState<'idle' | 'pending' | 'queued' | 'error'>(
-    'idle',
-  );
-  const [deliverError, setDeliverError] = useState<ReportsError | null>(null);
-  const [downloadError, setDownloadError] = useState<ReportsError | null>(null);
+  const period = periodKey(filters);
 
+  // By period, and held here rather than in the body, which unmounts while another period loads:
+  // forgetting a delivery would offer it again, and every delivery issues the statement anew.
+  const [deliveries, setDeliveries] = useState<Record<string, Delivery>>({});
+  const setDelivery = (f: StatementFilters, delivery: Delivery) =>
+    setDeliveries((all) => ({ ...all, [periodKey(f)]: delivery }));
+
+  const deliver = useMutation<void, ReportsError, StatementFilters>({
+    mutationFn: (f) => deliverStatement(ownerId, f),
+    onMutate: (f) => setDelivery(f, { status: 'pending' }),
+    onSuccess: (_, f) => setDelivery(f, { status: 'queued' }),
+    onError: (error, f) => setDelivery(f, { status: 'error', error }),
+  });
+
+  // Kept with the period it was for: it can arrive once another is on screen.
+  const [failedDownload, setFailedDownload] = useState<{
+    filters: StatementFilters;
+    error: ReportsError;
+  } | null>(null);
+
+  const handleDownload = async (format: 'pdf' | 'csv') => {
+    setFailedDownload(null);
+    try {
+      await downloadStatement(ownerId, filters, format);
+    } catch (e) {
+      setFailedDownload({ filters, error: asApiError(e, 'Download failed') });
+    }
+  };
+
+  const handleFiltersChange = (next: StatementFilters) => {
+    if (periodKey(next) !== period) setFailedDownload(null);
+    onFiltersChange(next);
+  };
+
+  return (
+    <div className="pf-fade">
+      <div className="pf-pagehd">
+        <div>
+          <h2>Owner statement</h2>
+          <p>
+            {statement ? (
+              <>
+                {statement.ownerName}
+                {statement.propertyAddress ? ` · ${statement.propertyAddress}` : ''} ·{' '}
+                {monthLabel(num(statement.year), num(statement.month))} · {statement.basis} basis
+              </>
+            ) : (
+              periodLabel(filters)
+            )}
+          </p>
+        </div>
+        <div className="row gap10" style={{ flexWrap: 'wrap' }}>
+          <PeriodPicker filters={filters} onChange={handleFiltersChange} />
+          <Button
+            icon="doc"
+            variant="default"
+            disabled={!statement}
+            onClick={() => void handleDownload('pdf')}
+          >
+            PDF
+          </Button>
+          <Button
+            icon="download"
+            variant="primary"
+            disabled={!statement}
+            onClick={() => void handleDownload('csv')}
+          >
+            Export CSV
+          </Button>
+        </div>
+      </div>
+
+      {failedDownload && (
+        <div className="col gap6" style={{ marginBottom: 'var(--gap)' }}>
+          {periodKey(failedDownload.filters) !== period && (
+            <span className="t3 fs13">
+              This export was for {periodLabel(failedDownload.filters)}, not the statement shown.
+            </span>
+          )}
+          <ApiErrorNotice error={failedDownload.error} kind="read" />
+        </div>
+      )}
+
+      {statement ? (
+        <StatementBody
+          ownerId={ownerId}
+          statement={statement}
+          filters={filters}
+          delivery={deliveries[period]}
+          onDeliver={() => deliver.mutate(filters)}
+        />
+      ) : (
+        fallback
+      )}
+    </div>
+  );
+}
+
+// ---- StatementBody ----------------------------------------------------------
+
+interface StatementBodyProps {
+  ownerId: string;
+  statement: StatementView;
+  filters: StatementFilters;
+  delivery: Delivery | undefined;
+  onDeliver: () => void;
+}
+
+function StatementBody({ ownerId, statement, filters, delivery, onDeliver }: StatementBodyProps) {
   const beginning = num(statement.beginning);
   const ending = num(statement.ending);
 
@@ -348,60 +469,8 @@ export function OwnerStatementView({
 
   const bank = statement.fiduciary.latestReconciledBank;
 
-  const deliver = useMutation<void, ReportsError>({
-    mutationFn: async () => {
-      setDeliverError(null);
-      await deliverStatement(ownerId, filters);
-    },
-    onSuccess: () => setDeliverStatus('queued'),
-    onError: (err) => {
-      setDeliverStatus('error');
-      setDeliverError(err);
-    },
-  });
-
-  const handlePdf = async () => {
-    setDownloadError(null);
-    try {
-      await downloadStatement(ownerId, filters, 'pdf');
-    } catch (e) {
-      setDownloadError(asApiError(e, 'Download failed'));
-    }
-  };
-
-  const handleCsv = async () => {
-    setDownloadError(null);
-    try {
-      await downloadStatement(ownerId, filters, 'csv');
-    } catch (e) {
-      setDownloadError(asApiError(e, 'Download failed'));
-    }
-  };
-
   return (
-    <div className="pf-fade">
-      <div className="pf-pagehd">
-        <div>
-          <h2>Owner statement</h2>
-          <p>
-            {statement.ownerName}
-            {statement.propertyAddress ? ` · ${statement.propertyAddress}` : ''} ·{' '}
-            {monthLabel(num(statement.year), num(statement.month))} · {statement.basis} basis
-          </p>
-        </div>
-        <div className="row gap10" style={{ flexWrap: 'wrap' }}>
-          <PeriodPicker filters={filters} onChange={onFiltersChange} />
-          <Button icon="doc" variant="default" onClick={() => void handlePdf()}>
-            PDF
-          </Button>
-          <Button icon="download" variant="primary" onClick={() => void handleCsv()}>
-            Export CSV
-          </Button>
-        </div>
-      </div>
-
-      <ApiErrorNotice error={downloadError} kind="read" style={{ marginBottom: 'var(--gap)' }} />
-
+    <>
       {internalNotes.isError && (
         <div className="col gap6" style={{ marginBottom: 'var(--gap)' }}>
           <span className="t3 fs13">
@@ -526,25 +595,25 @@ export function OwnerStatementView({
                 <Button
                   icon="doc"
                   variant="default"
-                  onClick={() => {
-                    setDeliverStatus('pending');
-                    deliver.mutate();
-                  }}
-                  disabled={deliver.isPending || deliverStatus === 'queued'}
+                  onClick={onDeliver}
+                  disabled={delivery?.status === 'pending' || delivery?.status === 'queued'}
                 >
-                  {deliver.isPending ? 'Sending…' : 'Deliver to owner'}
+                  {delivery?.status === 'pending' ? 'Sending…' : 'Deliver to owner'}
                 </Button>
-                {deliverStatus === 'queued' && (
+                {delivery?.status === 'queued' && (
                   <span className="pf-deliver-status ok" role="status">
                     <Icon name="check" size={13} /> Queued for delivery
                   </span>
                 )}
-                <ApiErrorNotice error={deliverError} className="pf-deliver-status error" />
+                <ApiErrorNotice
+                  error={delivery?.status === 'error' ? delivery.error : null}
+                  className="pf-deliver-status error"
+                />
               </div>
             </div>
           </Card>
         </div>
       </div>
-    </div>
+    </>
   );
 }

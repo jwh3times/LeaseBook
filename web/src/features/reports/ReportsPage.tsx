@@ -18,69 +18,49 @@ function OwnerStatementPage({ ownerId }: OwnerStatementPageProps) {
   const [filters, setFilters] = useState<StatementFilters>(currentPeriodFilters);
   const statement = useStatement(ownerId, filters);
 
-  if (statement.isPending) {
-    return (
-      <div className="pf-fade">
-        <div className="pf-pagehd">
-          <div>
-            <h2>Owner statement</h2>
-          </div>
-        </div>
-        <div className="pf-stmt-layout">
+  return (
+    <OwnerStatementView
+      key={ownerId}
+      ownerId={ownerId}
+      statement={statement.isSuccess ? statement.data : undefined}
+      filters={filters}
+      onFiltersChange={setFilters}
+      fallback={
+        statement.isError ? (
           <Card pad>
-            <div className="col gap8">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className="pf-skeleton" style={{ height: 24 }} />
-              ))}
-            </div>
-          </Card>
-          <div className="col" style={{ gap: 'var(--gap)' }}>
-            <Card pad>
-              <div className="pf-skeleton" style={{ height: 120 }} />
-            </Card>
-            <Card pad>
-              <div className="pf-skeleton" style={{ height: 80 }} />
-            </Card>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (statement.isError || !statement.data) {
-    return (
-      <div className="pf-fade">
-        <div className="pf-pagehd">
-          <div>
-            <h2>Owner statement</h2>
-          </div>
-        </div>
-        <Card pad>
-          {statement.isError ? (
             <QueryErrorState
               query={statement}
               title="Couldn't load the statement"
               fallback="Failed to load the owner statement."
             />
-          ) : (
-            <EmptyState
-              icon="alert"
-              title="Couldn't load the statement"
-              description="Please retry in a moment."
-            />
-          )}
+          </Card>
+        ) : (
+          <StatementSkeleton />
+        )
+      }
+    />
+  );
+}
+
+function StatementSkeleton() {
+  return (
+    <div className="pf-stmt-layout">
+      <Card pad>
+        <div className="col gap8">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="pf-skeleton" style={{ height: 24 }} />
+          ))}
+        </div>
+      </Card>
+      <div className="col" style={{ gap: 'var(--gap)' }}>
+        <Card pad>
+          <div className="pf-skeleton" style={{ height: 120 }} />
+        </Card>
+        <Card pad>
+          <div className="pf-skeleton" style={{ height: 80 }} />
         </Card>
       </div>
-    );
-  }
-
-  return (
-    <OwnerStatementView
-      ownerId={ownerId}
-      statement={statement.data}
-      filters={filters}
-      onFiltersChange={setFilters}
-    />
+    </div>
   );
 }
 
