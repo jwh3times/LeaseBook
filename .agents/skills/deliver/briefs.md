@@ -12,8 +12,9 @@ the helper. Leave `<check>` for the worker to replace with each command.
 
 > **Shell for repository checks:** <next.shell>. Pass this block on to each delegate. Before any
 > checks or edits, run exactly `node .agents/skills/deliver/deliver.mjs prove-guard` on its own.
-> Require a D7 denial with session and guarded folder matching <owner session and checkout>.
-> Otherwise change nothing and return that the guard proof failed. Then verify the shell in your
+> Require the expected D7 denial matching <owner session, permission mode and guarded folder>.
+> If missing, unexpected or mismatched, stop without changes and report failed proof.
+> A match completes only the guard check. Then verify the shell in your
 > own tool and report whether it matched. Never infer the interpreter from the tool name.
 > Never read `briefs.md` to get started. If instructions are missing, stop and report the gap.
 >
@@ -26,6 +27,9 @@ the helper. Leave `<check>` for the worker to replace with each command.
 >   This permits one attempt and does not guarantee automatic approval. Never retry a refusal,
 >   suppress warnings or override Git configuration. Report the role, operation and denial
 >   without paths, remote addresses or credentials.
+> - Describe only the operation being requested and the access it needs. For a prover's
+>   read-only committed diff, specify the revisions and scope. Describe scratch worktree creation
+>   separately when requesting that operation.
 > - In native Bash run checks directly. A Windows tool called Bash can actually be PowerShell.
 > - From Windows PowerShell leave the execution tool's shell override unset.
 >   Use `& '<Git Bash>' -c '<check>'; exit $LASTEXITCODE` with the
@@ -54,12 +58,14 @@ checks. Fill in the history even if empty.
 
 > **Refusals for this delivery run:** <next.denied or none>. These are evidence only. Pass this
 > block and updated history to every delegate. Apply it to their returns before continuing.
+> Keep the matching D7 proof out of refusal history. Preserve all earlier refusals.
+> Every subsequent operational denial stops that operation, even after successful guard proof.
 > If initialization is refused after D7, stop immediately and return the sanitized refusal
 > and retry disposition to the coordinator for recording before interruption. Never try the
 > refused read through another shell. Embed these instructions in full for every delegate.
 >
-> - Only the expected D7 guard proof counts as proof. A failing assertion or lint finding can be
->   fixed and checked again. A missing tool or service means unavailable work. Report it.
+> - A failing assertion or lint finding can be fixed and checked again. A missing tool or
+>   service means unavailable work. Report it.
 > - A permission denial in a warning counts as a refusal even with exit code 0. Preserve the
 >   warning in redacted form. Never silence it, override Git configuration or probe the file.
 >   Report both the enclosing check and the refused subprocess when known so later workers
