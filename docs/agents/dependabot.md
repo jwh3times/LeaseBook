@@ -95,8 +95,8 @@ Under Node 26 (`.nvmrc`) and the .NET SDK `global.json` names, the installs CI r
 - The comment above the `Microsoft.OpenApi` pin in `Directory.Packages.props`.
 - The npm `overrides`, which pin a transitive dependency to a patched release: in
   `web/package.json` (under `markdownlint-cli2`, `micromark-extension-math` and `miniflare`) and
-  in `web/codegen/package.json` (`cross-spawn`, `js-yaml`). A bump of the package that pulls one
-  in may make it unnecessary, or leave it below what that package now asks for.
+  in `web/codegen/package.json` (`cross-spawn`, `js-yaml`, `semver`). A bump of the package
+  that pulls one in may make it unnecessary, or leave it below what that package now asks for.
 - The SPA's tool configs: `web/vite.config.ts`, `web/tsconfig*.json`, `web/.oxlintrc.json`,
   `web/playwright.config.ts`, `web/.prettierrc.json`, and `cspell.json` at the root.
 
