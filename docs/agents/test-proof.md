@@ -3,7 +3,7 @@
 - **Audience:** Coding agents and maintainers configuring engineering skills
 - **Status:** Living configuration
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-15
+- **Last reviewed:** 2027-01-02
 
 How `test-prover` runs one test on its own here, and how it tells a run that tested nothing from a
 pass.
@@ -45,5 +45,16 @@ pass.
     `node --test --test-name-pattern="<name>" <file>`, with `<name>` regex-escaped.
   - The count is node's `ℹ tests N` line, which `mutate.mjs` reads already.
   - The scratch worktree needs nothing: the root `package.json` has no dependencies.
+- `web/`: the website's Worker and preflight suites, `site/*.test.mjs`, on the same runner, command
+  and count as `scripts/*.test.mjs`. Run them from `web/`, which their fixture paths assume.
+  - The scratch worktree links `web/node_modules`. `cutover.test.mjs` and `preflight.test.mjs` also
+    need `npm run site:build` run there first, because `site/dist/` is ignored by Git.
+- `web/`: the website's browser suite, `site/preview.spec.ts` (Playwright with Chromium installed).
+  - One file: `npx playwright test --config site/playwright.config.ts`; one test by name: the same
+    with `-g "<name>"`, regex-escaped. The count is Playwright's `Running N tests` line, which
+    `mutate.mjs` reads already.
+  - It links `web/node_modules` and needs `npm run site:build` first. Build again after changing or
+    reverting a page source, since the preview serves `site/dist/`.
+  - ports: 4373
 - `web/e2e/`: Playwright, `*.spec.ts`. Not provable here: it needs Postgres and a seeded host
   (`npm run e2e:fresh`, `docs/runbooks/local-dev.md`).
