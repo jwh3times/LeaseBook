@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { after, before, edge } from './fixtures/edge.ts';
+import { afterSwitch, beforeSwitch, edge } from './fixtures/edge.ts';
 import { preflight } from './preflight.mjs';
 
 const { process } = globalThis;
@@ -19,7 +19,15 @@ function records(at = now) {
     ownership: ['asuid=synthetic-ownership'],
     routes: [],
     workers: {},
-    rules: [{ hosts: ['www.leasebook.io'], priority: 1, enabled: true }],
+    rules: [
+      {
+        hosts: ['www.leasebook.io'],
+        priority: 1,
+        enabled: true,
+        target: 'https://leasebook.io',
+        status: 301,
+      },
+    ],
     proxied: { apex: false, www: true, demo: false },
     certificates: {
       apex: { binding: 'apex-synthetic', expires: time(60 * day) },
@@ -59,9 +67,10 @@ function records(at = now) {
       reachable: { application: true, website: true, demo: true },
       planned: {
         routes: ['leasebook.io/*', 'www.leasebook.io/*'],
+        removedRoutes: [],
         workerFirst: true,
         applicationFallback: false,
-        rules: [],
+        rules: [{ hosts: ['www.leasebook.io'], priority: 1, enabled: false }],
         logging: { credentials: false, queries: false },
         bindings: ['ASSETS', 'OPEN'],
       },
@@ -104,8 +113,12 @@ function refusal(change, at = now) {
 
 test('complete, matching proof passes', () => {
   const { baseline, observed } = records();
-  // Resolvers may list the same answers in another order.
-  observed.dns.resolvers.second.mx.reverse();
+  // Resolvers may list the same answers in another order, case or absolute form.
+  const { second } = observed.dns.resolvers;
+  second.mx.reverse();
+  second.mx[0] = '20 MX2.example.org.';
+  second.ns = ['Bob.ns.example.org.', 'ada.ns.example.org'];
+  second.ds = ['2371 13 2 SYNTHETIC-DS'];
   assert.deepEqual(preflight(baseline, observed, now), { status: 'passed', stops: [] });
 });
 
@@ -116,8 +129,7 @@ test('each missing piece of proof stops the switch and is named', () => {
       const all = records();
       delete parent(all[file], path)[path.at(-1)];
       const { status, stops } = preflight(all.baseline, all.observed, now);
-      // Capacity is one judgment over two numbers.
-      const name = [file, ...(path[0] === 'capacity' ? path.slice(0, 2) : path)].join('.');
+      const name = [file, ...path].join('.');
       assert.equal(status, 'refused', name);
       assert.ok(
         stops.some((stop) => stop.startsWith(name + ': ')),
@@ -127,18 +139,26 @@ test('each missing piece of proof stops the switch and is named', () => {
     }
   }
   assert.ok(checked > 80, String(checked));
-  const empty = preflight({}, {}, now);
-  assert.equal(empty.status, 'refused');
-  assert.equal(preflight(null, null, now).status, 'refused');
+  // Two empty files list every record to collect.
+  const all = ['baseline', 'observed'].flatMap((file) =>
+    leaves(records()[file]).map((path) => [file, ...path].join('.') + ': missing'),
+  );
+  for (const nothing of [{}, null]) {
+    const empty = preflight(nothing, nothing, now);
+    assert.equal(empty.status, 'refused');
+    assert.deepEqual(empty.stops.toSorted(), all.toSorted());
+  }
 });
 
 test('an unusable value recorded in both files is not proof', () => {
-  const rule = { hosts: ['www.leasebook.io'], priority: 1, enabled: true };
+  const rule = records().baseline.settings.rules[0];
   const cases = [
     ['demo.books', ' ', 'needs a value'],
     ['settings.addresses.apex', [], 'needs at least one value'],
     ['settings.proxied.www', 'yes', 'needs true or false'],
     ['settings.ttl.www', 0, 'needs a lifetime in seconds'],
+    // The provider's setting for "automatic", not a lifetime.
+    ['settings.ttl.www', 1, 'needs a lifetime in seconds'],
     ['settings.ttl.www', '300', 'needs a lifetime in seconds'],
     [
       'settings.routes',
@@ -146,10 +166,17 @@ test('an unusable value recorded in both files is not proof', () => {
       'needs a pattern and service for each route',
     ],
     ['settings.workers', { website: '' }, 'needs a version for each Worker'],
-    ...[{ hosts: [] }, { priority: '1' }, { enabled: 'yes' }].map((change) => [
+    ...[
+      { hosts: [] },
+      { priority: '1' },
+      { enabled: 'yes' },
+      { target: '' },
+      { status: 200 },
+      { status: undefined },
+    ].map((change) => [
       'settings.rules',
       [{ ...rule, ...change }],
-      'needs hosts, priority and enabled for each rule',
+      'needs hosts, priority, enabled, target and redirect status for each rule',
     ]),
   ];
   for (const [path, value, reason] of cases)
@@ -167,6 +194,16 @@ test('an unusable value recorded in both files is not proof', () => {
       refusal((observed, baseline) => (baseline.savedAt = savedAt)),
       ['baseline.savedAt: needs a UTC time'],
     );
+});
+
+test('a rollback needs two different destinations', () => {
+  assert.deepEqual(
+    refusal((observed, baseline) => {
+      for (const { settings } of [observed, baseline])
+        settings.destinations.application = settings.destinations.website;
+    }),
+    ['baseline.settings.destinations: application and website must differ'],
+  );
 });
 
 test('any unexplained change since the baseline stops the switch', () => {
@@ -214,14 +251,11 @@ test('DNS needs two external resolvers that each validated the answers', () => {
     refusal((o) => (o.dns.resolvers.second.validated = false)),
     ['observed.dns.resolvers.second.validated: did not validate DNSSEC'],
   );
-  const two = ['observed.dns.resolvers: needs exactly two external resolvers'];
+  assert.equal(refusal((o) => delete o.dns.resolvers.second).length, 8);
+  // A third could disagree unseen. Its name is the operator's own, so it is not repeated either.
   assert.deepEqual(
-    refusal((o) => delete o.dns.resolvers.second),
-    two,
-  );
-  assert.deepEqual(
-    refusal((o) => (o.dns.resolvers.third = o.dns.resolvers.first)),
-    two,
+    refusal((o) => (o.dns.resolvers['private-name'] = o.dns.resolvers.first)),
+    ['observed.dns.resolvers: must hold only first and second'],
   );
 });
 
@@ -242,13 +276,14 @@ test('old observations, future acceptance and certificates near expiry are not p
     'mailbox.replies',
     'mailbox.retention',
   ])
-    assert.deepEqual(
-      refusal((o) => {
-        const keys = path.split('.');
-        parent(o.accepted, keys)[keys.at(-1)] = new Date(now + minute).toISOString();
-      }),
-      ['observed.accepted.' + path + ': needs a UTC time in the past'],
-    );
+    for (const offset of [minute, -90 * day - minute])
+      assert.deepEqual(
+        refusal((o) => {
+          const keys = path.split('.');
+          parent(o.accepted, keys)[keys.at(-1)] = new Date(now + offset).toISOString();
+        }),
+        ['observed.accepted.' + path + ': needs a UTC time in the last 90 days'],
+      );
   // Both records agree, so only the time left can stop this.
   const expiring = (left) => (o, b) => {
     for (const record of [o, b])
@@ -271,7 +306,9 @@ test('a demo or destination that is not ready stops the switch', () => {
 });
 
 test('added cost and use beyond the account go to the owner', () => {
-  const owner = ['observed.monthlyCost: needs a decision from the owner before provisioning'];
+  const owner = [
+    'observed.monthlyCost: must be 0, so take any charge to the owner before provisioning',
+  ];
   assert.deepEqual(
     refusal((o) => (o.monthlyCost = 5)),
     owner,
@@ -280,15 +317,15 @@ test('added cost and use beyond the account go to the owner', () => {
     refusal((o) => (o.monthlyCost = '0')),
     owner,
   );
-  for (const use of [
-    { expected: 90001, available: 90000 },
-    { expected: 0, available: 90000 },
-    { expected: '9', available: 90 },
-    { expected: 9, available: '90' },
+  for (const [use, reason] of [
+    [{ expected: 90001, available: 90000 }, ': expected use is above the available capacity'],
+    [{ expected: 0, available: 90000 }, '.expected: needs a number above 0'],
+    [{ expected: '9', available: 90 }, '.expected: needs a number above 0'],
+    [{ expected: 9, available: '90' }, '.available: needs a number above 0'],
   ])
     assert.deepEqual(
       refusal((o) => (o.capacity.requestsPerDay = use)),
-      ['observed.capacity.requestsPerDay: needs expected use within the available capacity'],
+      ['observed.capacity.requestsPerDay' + reason],
     );
 });
 
@@ -320,11 +357,11 @@ test('a plan that logs or reaches beyond email-only contact is refused', () => {
 
 // Each routing mistake runs on the local edge as well, so a refusal stands for a real fault.
 test('routing mistakes that reach the application or copy a query are refused', async (t) => {
-  const site = edge(before);
+  const site = edge(beforeSwitch);
   t.after(() => site.dispose());
   const probe = '/dashboard?probe=rollback';
 
-  await site.route({ ...after, redirect: true });
+  await site.route({ ...afterSwitch, redirect: true });
   const copied = await site.visit('www.leasebook.io' + probe);
   assert.equal(copied.headers.get('location'), 'https://leasebook.io' + probe);
   const rules = 'observed.planned.rules: an enabled rule still covers the apex or www';
@@ -338,10 +375,30 @@ test('routing mistakes that reach the application or copy a query are refused', 
     [rules],
   );
   // A rule that names no host, or cannot be read as one, may cover everything.
-  for (const hosts of [[], undefined, ['https://www.leasebook.io/*'], ['WWW.leasebook.io']])
+  for (const hosts of [
+    [],
+    undefined,
+    ['https://www.leasebook.io/*'],
+    ['WWW.leasebook.io'],
+    ['www.leasebook.io.'],
+    ['.leasebook.io'],
+    ['*leasebook.io'],
+    ['www'],
+  ])
     assert.deepEqual(
       refusal((o) => o.planned.rules.push({ hosts, priority: 1, enabled: true })),
       [rules],
+    );
+  // Leaving a live rule out of the plan is not a decision to turn it off.
+  const live = ['observed.planned.rules: must turn off every live rule on the apex or www'];
+  for (const planned of [
+    [],
+    [{ hosts: ['www.leasebook.io'], priority: 2, enabled: false }],
+    [{ hosts: ['leasebook.io'], priority: 1, enabled: false }],
+  ])
+    assert.deepEqual(
+      refusal((o) => (o.planned.rules = planned)),
+      live,
     );
   const { baseline, observed } = records();
   observed.planned.rules = [
@@ -350,7 +407,38 @@ test('routing mistakes that reach the application or copy a query are refused', 
   ];
   assert.equal(preflight(baseline, observed, now).status, 'passed');
 
-  await site.route({ ...after, application: ['*.leasebook.io/*'] });
+  // A more specific route left on the apex wins over the website's own.
+  await site.route({ ...afterSwitch, application: ['leasebook.io/dashboard*'] });
+  assert.equal(await (await site.visit('leasebook.io' + probe)).text(), 'Previous application');
+  assert.deepEqual(site.books.splice(0), ['https://leasebook.io' + probe]);
+  const leftover = (pattern) => (observed, baseline) => {
+    for (const { settings } of [observed, baseline])
+      settings.routes = [{ pattern, service: 'application' }];
+  };
+  for (const pattern of [
+    'leasebook.io/dashboard*',
+    'https://www.leasebook.io/owners',
+    'leasebook.io',
+    '*.leasebook.io/*',
+    '*leasebook.io/*',
+    '*/*',
+    'LeaseBook.io/*',
+  ]) {
+    assert.deepEqual(refusal(leftover(pattern)), [
+      'observed.planned.removedRoutes: must name every live route on the apex or www',
+    ]);
+    const named = records();
+    leftover(pattern)(named.observed, named.baseline);
+    named.observed.planned.removedRoutes = [pattern];
+    assert.equal(preflight(named.baseline, named.observed, now).status, 'passed', pattern);
+  }
+  for (const pattern of ['status.leasebook.io/*', 'https://status.leasebook.io/*']) {
+    const unrelated = records();
+    leftover(pattern)(unrelated.observed, unrelated.baseline);
+    assert.equal(preflight(unrelated.baseline, unrelated.observed, now).status, 'passed', pattern);
+  }
+
+  await site.route({ ...afterSwitch, application: ['*.leasebook.io/*'] });
   assert.equal(await (await site.visit('other.leasebook.io/')).text(), 'Previous application');
   assert.deepEqual(site.books, ['https://other.leasebook.io/']);
   assert.deepEqual(
@@ -358,7 +446,7 @@ test('routing mistakes that reach the application or copy a query are refused', 
     ['observed.planned.applicationFallback: must be off'],
   );
 
-  await site.route({ ...after, website: ['leasebook.io/*', '*.leasebook.io/*'] });
+  await site.route({ ...afterSwitch, website: ['leasebook.io/*', '*.leasebook.io/*'] });
   assert.equal((await site.visit('other.leasebook.io/')).status, 404);
   const routes = ['observed.planned.routes: must be the apex and www only'];
   for (const planned of [
@@ -372,7 +460,7 @@ test('routing mistakes that reach the application or copy a query are refused', 
       routes,
     );
 
-  await site.route(after);
+  await site.route(afterSwitch);
   assert.equal((await site.visit('www.leasebook.io' + probe)).status, 404);
   assert.equal((await site.visit('other.leasebook.io/')).status, 530);
   // Custom domains name the host alone.

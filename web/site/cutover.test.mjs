@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { after, before, edge } from './fixtures/edge.ts';
+import { afterSwitch, beforeSwitch, edge } from './fixtures/edge.ts';
 
 const landings = [
   '/dashboard',
@@ -40,7 +40,7 @@ function local(t, routing) {
 }
 
 test('the Worker answers ahead of its assets on the apex and www alone', async (t) => {
-  const site = local(t, after);
+  const site = local(t, afterSwitch);
   const redirects = async (source, target) => {
     for (const method of ['GET', 'HEAD']) {
       const response = await site.visit(source, {
@@ -89,7 +89,10 @@ test('the Worker answers ahead of its assets on the apex and www alone', async (
   assert.equal((await site.visit('other.leasebook.io/')).status, 530);
 
   // Even if a demo address were routed here by mistake, the Worker must not answer for it.
-  await site.route({ ...after, website: [...after.website, 'demo.leasebook.io/dashboard'] });
+  await site.route({
+    ...afterSwitch,
+    website: [...afterSwitch.website, 'demo.leasebook.io/dashboard'],
+  });
   const misrouted = await site.visit('demo.leasebook.io/dashboard');
   assert.equal(misrouted.status, 404);
   assert.equal(misrouted.headers.has('location'), false);
@@ -97,20 +100,30 @@ test('the Worker answers ahead of its assets on the apex and www alone', async (
 });
 
 test('the independent demo is the same before, during and after a switch that is undone', async (t) => {
-  const site = local(t, before);
+  const site = local(t, beforeSwitch);
   assert.equal(await (await site.visit('leasebook.io/')).text(), 'Previous application');
   const saved = await site.evidence();
   assert.ok(saved.books && saved.statement);
 
-  await site.route(after);
+  await site.route(afterSwitch);
   assert.match(await (await site.visit('leasebook.io/')).text(), /Accounting you can trust/);
   assert.deepEqual(await site.evidence(), saved);
 
-  await site.route(before);
+  await site.route(beforeSwitch);
   assert.equal(await (await site.visit('leasebook.io/')).text(), 'Previous application');
   assert.deepEqual(await site.evidence(), saved);
 
-  // The evidence must be able to show a difference.
-  await site.visit('demo.leasebook.io/entries', { method: 'POST' });
-  assert.notEqual((await site.evidence()).books, saved.books);
+  // Each part of the evidence must be able to show a difference, and so must a lost route.
+  for (const part of Object.keys(saved)) {
+    const held = site.state[part];
+    site.state[part] = 'changed';
+    assert.notEqual((await site.evidence())[part], saved[part], part);
+    site.state[part] = held;
+  }
+  assert.equal(Object.keys(saved).length, 6);
+  await site.route({
+    ...afterSwitch,
+    website: [...afterSwitch.website, 'demo.leasebook.io/evidence'],
+  });
+  assert.equal(await site.evidence(), null);
 });

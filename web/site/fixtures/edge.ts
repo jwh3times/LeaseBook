@@ -8,12 +8,12 @@ export interface Routing {
   application: string[];
   redirect: boolean;
 }
-export const before: Routing = {
+export const beforeSwitch: Routing = {
   website: [],
   application: ['leasebook.io/*'],
   redirect: true,
 };
-export const after: Routing = {
+export const afterSwitch: Routing = {
   website: ['leasebook.io/*', 'www.leasebook.io/*'],
   application: [],
   redirect: false,
@@ -29,8 +29,15 @@ export function edge(initial: Routing, secure = false) {
   // Every request that got as far as customer books, and every request the demo saw.
   const books: string[] = [];
   const demo: { url: string; cookie: string | null; referrer: string | null }[] = [];
-  const entries = [{ id: 1, amount: '1250.00' }];
-  const statement = 'Synthetic statement for October';
+  // What the demo holds. A test can change any part to show that the evidence would notice.
+  const state = {
+    binding: 'demo-binding',
+    revision: 'demo--synthetic',
+    access: 'sign-in required',
+    books: [{ id: 1, amount: '1250.00' }],
+    jobs: 'nightly sweep succeeded',
+    statement: 'Synthetic statement for October',
+  };
 
   const options = (routing: Routing) =>
     convertV4MiniflareOptions({
@@ -97,19 +104,15 @@ export function edge(initial: Routing, secure = false) {
               const { pathname } = new URL(request.url);
               if (pathname === '/evidence')
                 return Response.json({
-                  binding: 'demo.leasebook.io',
-                  revision: 'demo--synthetic',
-                  access: 'sign-in required',
-                  books: sha(entries),
-                  jobs: 'nightly sweep succeeded',
-                  statement: sha(statement),
+                  ...state,
+                  books: sha(state.books),
+                  statement: sha(state.statement),
                 });
               demo.push({
                 url: request.url,
                 cookie: request.headers.get('cookie'),
                 referrer: request.headers.get('referer'),
               });
-              if (request.method === 'POST') entries.push({ id: 2, amount: '10.00' });
               return new Response('Demo sign-in', { headers: { 'Content-Type': 'text/html' } });
             },
           },
@@ -123,6 +126,7 @@ export function edge(initial: Routing, secure = false) {
   return {
     books,
     demo,
+    state,
     visit,
     ready: mf.ready,
     route: (routing: Routing) => mf.setOptions(options(routing)),

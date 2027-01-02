@@ -3,7 +3,7 @@
 - **Audience:** Contributors and maintainers
 - **Status:** Living runbook; canonical development command reference
 - **Owner:** Maintainers
-- **Last reviewed:** 2026-12-29
+- **Last reviewed:** 2027-01-02
 
 ## Prerequisites
 
@@ -454,9 +454,10 @@ to verify routing changes. The static preview alone bypasses these rules.
 
 The Worker tests also run a local edge with the Worker ahead of its static assets on those two
 hosts, beside stand-ins for the previous application and the demo. They check every approved
-bookmark and refused link, and compare the demo's revision, books, jobs and statement digests
-before, during and after a switch that is undone. A browser then follows the real redirects to
-confirm that the fragment, referrer and session stay behind.
+bookmark and refused link, and confirm that the stand-in demo, asked at its own address, reports
+the same records before, during and after a switch that is undone. A browser then follows the real
+redirects to confirm that the fragment and referrer stay behind. Evidence from the hosted demo is
+still the operator's to collect.
 
 Before any live change, separately approve the independent demo and the website cutover. Complete
 the [preflight](#checking-readiness-before-the-first-website-switch) below, check DNSSEC and mail
@@ -470,7 +471,8 @@ observations. It changes nothing, makes no network requests and gives no approva
 `npm run site:preflight -- baseline.local observed.local`. It prints `passed`, or `refused` with the
 name of every record that stops the switch, and exits with an error on a refusal. It never prints a
 recorded value, so the result can go in the deployment record. It trusts what was recorded: a wrong
-value copied into both files passes.
+value copied into both files passes, and only the operator can judge whether a job state or access
+rule is healthy.
 
 1. **Create the files in restricted storage.** Only the owner and the rollback operator should have
    access. Git ignores `*.local`, but that alone does not protect a file, so keep both outside the
@@ -478,11 +480,13 @@ value copied into both files passes.
    every record to collect. `web/site/preflight.test.mjs` holds a complete synthetic pair that shows
    the form. Never copy its values.
 2. **Save the baseline** from the provider's settings: `savedAt` and, under `settings`, the addresses,
-   ownership records, routes, Worker versions, redirect rules with their hosts and priority, proxy
-   modes, certificate bindings with expiry, DNS lifetimes in seconds and both destinations. Record
-   empty `routes`, `workers` or `rules` as `[]`, `{}` and `[]`. Under `dns`, save the NS, DS, DNSKEY,
-   MX, SPF, DKIM (every active selector) and DMARC answers. Under `demo`, save its binding,
-   revision, access rule, books digest, job state and statement digest.
+   ownership records, routes, Worker versions, proxy modes, certificate bindings with expiry, DNS
+   lifetimes and both destinations. Save each redirect rule with its hosts, priority, enabled state,
+   target and status, so that it can be put back. For a lifetime the provider calls automatic, record
+   the seconds an authoritative answer gives. Record empty `routes`, `workers` or `rules` as `[]`,
+   `{}` and `[]`. Under `dns`, save the NS, DS, DNSKEY, MX, SPF, DKIM (every active selector) and
+   DMARC answers. Under `demo`, save its binding, revision, access rule, books digest, job state and
+   statement digest.
 3. **Check certificate renewal.** From an external network, read the expiry date each host presents
    and record it. Cloudflare starts renewing its
    [90-day certificates 30 days before expiry](https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/).
@@ -494,15 +498,21 @@ value copied into both files passes.
    [account's limits](https://developers.cloudflare.com/workers/platform/limits/) leave after its
    other Workers, with CPU milliseconds per request and the number of files in `dist/`.
    `monthlyCost` must be `0`. Take any charge to the owner before provisioning.
-5. **Observe again within 24 hours of the switch.** Read the same `settings` and `demo` records afresh.
-   Ask an authoritative server and two external validating resolvers for the same DNS records, and
-   set `validated` only when the resolver reports authenticated data (the `ad` flag in `dig`). Record
-   the lasting plan under `planned`: routes, rules left enabled, logging, bindings and whether the
-   application still answers unmatched hostnames. Record when the demo and each mailbox check were
-   accepted under `accepted`, and under `reachable` whether both destinations and the demo respond.
-6. **Stop on a refusal.** Explain each named record, correct its cause and observe again. Save a new
-   baseline only for a change the owner understands and accepts. Keep the baseline that passed for
-   the rollback, and request approval for the switch separately.
+5. **Observe again within 24 hours of the switch.** Set `observedAt` and read the same `settings` and
+   `demo` records afresh. Ask an authoritative server for the DNS records, but take DS from the parent
+   zone's server, which is the one that holds it. Ask two external validating resolvers for all of
+   them, recorded as `first` and `second`, and set `validated` only when the resolver reports
+   authenticated data (the `ad` flag in `dig`). Under `reachable`, record whether both destinations
+   and the demo respond. Under `accepted`, record when the demo and each mailbox check were accepted,
+   within the last 90 days.
+6. **Record the lasting plan** under `planned`: the website's `routes`, its `bindings`, whether the
+   Worker runs before its assets (`workerFirst`), whether the application still answers unmatched
+   hostnames (`applicationFallback`) and what is logged. List every redirect rule under `rules`, with
+   those on the apex or `www` turned off. Name every live route on those hosts under `removedRoutes`,
+   copied exactly: a more specific one left behind would still reach the application.
+7. **Stop on a refusal.** Explain each named record, correct its cause and observe again. Save a new
+   baseline only for a change the owner understands and accepts, such as a renewed certificate. Keep
+   the baseline that passed for the rollback, and request approval for the switch separately.
 
 ### Preparing and checking a website package
 

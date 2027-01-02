@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { expect, test, type Page } from '@playwright/test';
-import { after, edge } from './fixtures/edge.ts';
+import { afterSwitch, edge } from './fixtures/edge.ts';
 
 async function restrictToPreview(page: Page, baseURL: string | undefined) {
   const unexpected: string[] = [];
@@ -229,10 +229,10 @@ test('a failed request keeps the form accessible for retry and direct contact', 
   }
 });
 
-test('a saved bookmark reaches fresh demo sign-in without its fragment, origin or session', async ({
+test('a saved bookmark reaches fresh demo sign-in without its fragment or referrer', async ({
   playwright,
 }) => {
-  const site = edge(after, true);
+  const site = edge(afterSwitch, true);
   // Real redirects, followed by a browser that can only resolve the local edge.
   const local = '127.0.0.1:' + (await site.ready).port;
   const browser = await playwright.chromium.launch({
@@ -245,7 +245,8 @@ test('a saved bookmark reaches fresh demo sign-in without its fragment, origin o
   });
   try {
     const page = await browser.newPage();
-    // A session the previous application left on each web host.
+    // A host-only session from the previous application. The browser keeps it to its own host, so
+    // its absence below is about separate hostnames, not about the Worker.
     await page.context().addCookies(
       [apex, 'https://www.leasebook.io'].map((url) => ({
         name: 'LeaseBook.Auth',
