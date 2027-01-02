@@ -19,6 +19,19 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.39] - 2027-01-02
+
+### Added
+
+- Operators can check that everything is in place before the public website first moves to its own
+  hosting. The new `npm run site:preflight` command compares a saved baseline with fresh
+  observations of routing, certificates, DNS, mail and the demo. It refuses the switch and names
+  each record that is missing, changed or unsafe, without showing recorded values. It works offline,
+  changes nothing and does not replace the owner's approval.
+- The website package rehearsal now covers the switch itself. It confirms that only approved staff
+  bookmarks are redirected from the website's two addresses, that every other link tested stops
+  there, and that a switch that is then undone leaves the stand-in demo unchanged.
+
 ## [0.52.38] - 2027-01-01
 
 ### Security
@@ -3943,7 +3956,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.38...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.39...HEAD
+[0.52.39]: https://github.com/jwh3times/LeaseBook/compare/v0.52.38...v0.52.39
 [0.52.38]: https://github.com/jwh3times/LeaseBook/compare/v0.52.37...v0.52.38
 [0.52.37]: https://github.com/jwh3times/LeaseBook/compare/v0.52.36...v0.52.37
 [0.52.36]: https://github.com/jwh3times/LeaseBook/compare/v0.52.35...v0.52.36
