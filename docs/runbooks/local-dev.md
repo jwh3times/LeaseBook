@@ -520,8 +520,8 @@ Run these commands from `web/` after `npm ci` and installing Playwright Chromium
 `4373` free during the build. Use new output paths for every run.
 
 1. Run `npm run site:package -- build website.local`. This reads the website sources and tests
-   from the current Git commit, ignoring local edits. It builds once and runs the Worker and
-   browser suites on a separate copy of the packaged modules and static files. CI exercises
+   from the current Git commit, ignoring local edits. It builds once and runs the Worker, preflight
+   and browser suites on a separate copy of the packaged modules and static files. CI exercises
    the same process in temporary storage. Keep the local package in restricted storage.
 2. Record the printed SHA-256 `id`, source revision and UTC build time separately in the trusted
    review record. The digest identifies the whole file including its test evidence. A digest

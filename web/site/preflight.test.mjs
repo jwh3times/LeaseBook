@@ -247,6 +247,15 @@ test('any unexplained change since the baseline stops the switch', () => {
 });
 
 test('DNS needs two external resolvers that each validated the answers', () => {
+  // Keys are case-sensitive, unlike names.
+  for (const record of ['dnskey', 'dkim'])
+    assert.deepEqual(
+      refusal((o) => {
+        const { first } = o.dns.resolvers;
+        first[record] = first[record].map((value) => value.toUpperCase());
+      }),
+      ['observed.dns.resolvers.first.' + record + ': differs from the baseline'],
+    );
   assert.deepEqual(
     refusal((o) => (o.dns.resolvers.second.validated = false)),
     ['observed.dns.resolvers.second.validated: did not validate DNSSEC'],
@@ -306,6 +315,11 @@ test('a demo or destination that is not ready stops the switch', () => {
 });
 
 test('added cost and use beyond the account go to the owner', () => {
+  for (const name of ['requestsPerDay', 'cpuMsPerRequest', 'assetFiles'])
+    assert.deepEqual(
+      refusal((o) => (o.capacity[name].expected = o.capacity[name].available + 1)),
+      ['observed.capacity.' + name + ': expected use is above the available capacity'],
+    );
   const owner = [
     'observed.monthlyCost: must be 0, so take any charge to the owner before provisioning',
   ];
@@ -432,6 +446,18 @@ test('routing mistakes that reach the application or copy a query are refused', 
     named.observed.planned.removedRoutes = [pattern];
     assert.equal(preflight(named.baseline, named.observed, now).status, 'passed', pattern);
   }
+  // Naming one leftover route does not excuse another.
+  assert.deepEqual(
+    refusal((o, b) => {
+      for (const { settings } of [o, b])
+        settings.routes = ['leasebook.io/dashboard*', 'leasebook.io/owners*'].map((pattern) => ({
+          pattern,
+          service: 'application',
+        }));
+      o.planned.removedRoutes = ['leasebook.io/dashboard*'];
+    }),
+    ['observed.planned.removedRoutes: must name every live route on the apex or www'],
+  );
   for (const pattern of ['status.leasebook.io/*', 'https://status.leasebook.io/*']) {
     const unrelated = records();
     leftover(pattern)(unrelated.observed, unrelated.baseline);

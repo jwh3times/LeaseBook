@@ -128,7 +128,7 @@ Key design decisions (each recorded as an ADR in [`docs/adr/`](docs/adr)):
 .
 ├─ src/                     backend: host + module projects + shared kernel
 ├─ web/                     React + TypeScript SPA (Vite), with app browser tests in web/e2e
-│  └─ site/                 standalone website preview and its browser tests
+│  └─ site/                 standalone website, its Worker, the switch preflight and their tests
 ├─ tests/                   xUnit test projects organized by module and test altitude
 ├─ infra/                   Bicep modules and environment parameters
 ├─ docs/                    architecture, accounting, ADRs, product scope, runbooks, and roadmap
