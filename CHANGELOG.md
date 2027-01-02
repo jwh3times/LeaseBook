@@ -19,6 +19,14 @@ have no section of their own: their changes are in the next section.
 
 No unreleased changes.
 
+## [0.52.38] - 2027-01-01
+
+### Security
+
+- Pin `semver` to 7.8.6 in the API client generator, whose parent package holds back an older
+  release with a moderate-severity denial-of-service advisory. It is a development-only package and
+  does not ship in the application.
+
 ## [0.52.37] - 2027-01-01
 
 ### Security
@@ -3935,7 +3943,8 @@ No unreleased changes.
 
      and add a matching link reference at the bottom. -->
 
-[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.37...HEAD
+[Unreleased]: https://github.com/jwh3times/LeaseBook/compare/v0.52.38...HEAD
+[0.52.38]: https://github.com/jwh3times/LeaseBook/compare/v0.52.37...v0.52.38
 [0.52.37]: https://github.com/jwh3times/LeaseBook/compare/v0.52.36...v0.52.37
 [0.52.36]: https://github.com/jwh3times/LeaseBook/compare/v0.52.35...v0.52.36
 [0.52.35]: https://github.com/jwh3times/LeaseBook/compare/v0.52.34...v0.52.35
