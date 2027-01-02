@@ -452,10 +452,57 @@ exact staff bookmarks to the apex. At the apex those bookmarks lead to a fixed d
 Queries, account links, record links and unknown paths return 404. Use the test command above
 to verify routing changes. The static preview alone bypasses these rules.
 
-Before any live change, separately approve the independent demo and the website cutover.
-Save the previous routing and certificate bindings, check DNSSEC and mail records before and
-after, and verify both hosts externally. Restore the saved routing if those checks fail.
-Local results cannot establish hosted acceptance.
+The Worker tests also run a local edge with the Worker ahead of its static assets on those two
+hosts, beside stand-ins for the previous application and the demo. They check every approved
+bookmark and refused link, and compare the demo's revision, books, jobs and statement digests
+before, during and after a switch that is undone. A browser then follows the real redirects to
+confirm that the fragment, referrer and session stay behind.
+
+Before any live change, separately approve the independent demo and the website cutover. Complete
+the [preflight](#checking-readiness-before-the-first-website-switch) below, check DNSSEC and mail
+records again afterwards, and verify both hosts externally. Restore the saved routing if those
+checks fail. Local results cannot establish hosted acceptance.
+
+### Checking readiness before the first website switch
+
+The preflight compares two JSON files that the operator fills in: a saved baseline and fresh
+observations. It changes nothing, makes no network requests and gives no approval. From `web/`, run
+`npm run site:preflight -- baseline.local observed.local`. It prints `passed`, or `refused` with the
+name of every record that stops the switch, and exits with an error on a refusal. It never prints a
+recorded value, so the result can go in the deployment record. It trusts what was recorded: a wrong
+value copied into both files passes.
+
+1. **Create the files in restricted storage.** Only the owner and the rollback operator should have
+   access. Git ignores `*.local`, but that alone does not protect a file, so keep both outside the
+   checkout and pass their full paths. Start each file as `{}` and run the command. The refusal lists
+   every record to collect. `web/site/preflight.test.mjs` holds a complete synthetic pair that shows
+   the form. Never copy its values.
+2. **Save the baseline** from the provider's settings: `savedAt` and, under `settings`, the addresses,
+   ownership records, routes, Worker versions, redirect rules with their hosts and priority, proxy
+   modes, certificate bindings with expiry, DNS lifetimes in seconds and both destinations. Record
+   empty `routes`, `workers` or `rules` as `[]`, `{}` and `[]`. Under `dns`, save the NS, DS, DNSKEY,
+   MX, SPF, DKIM (every active selector) and DMARC answers. Under `demo`, save its binding,
+   revision, access rule, books digest, job state and statement digest.
+3. **Check certificate renewal.** From an external network, read the expiry date each host presents
+   and record it. Cloudflare starts renewing its
+   [90-day certificates 30 days before expiry](https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/).
+   With less than that left, find out why renewal has not happened. The preflight refuses a
+   certificate with 14 days or less.
+4. **Compare expected use with the account.** The Worker runs ahead of its assets, so every page,
+   image, font and script counts as a Worker request. Multiply the requests in one visit by the
+   busiest expected day and allow for crawlers. Under `capacity`, record that against what the
+   [account's limits](https://developers.cloudflare.com/workers/platform/limits/) leave after its
+   other Workers, with CPU milliseconds per request and the number of files in `dist/`.
+   `monthlyCost` must be `0`. Take any charge to the owner before provisioning.
+5. **Observe again within 24 hours of the switch.** Read the same `settings` and `demo` records afresh.
+   Ask an authoritative server and two external validating resolvers for the same DNS records, and
+   set `validated` only when the resolver reports authenticated data (the `ad` flag in `dig`). Record
+   the lasting plan under `planned`: routes, rules left enabled, logging, bindings and whether the
+   application still answers unmatched hostnames. Record when the demo and each mailbox check were
+   accepted under `accepted`, and under `reachable` whether both destinations and the demo respond.
+6. **Stop on a refusal.** Explain each named record, correct its cause and observe again. Save a new
+   baseline only for a change the owner understands and accepts. Keep the baseline that passed for
+   the rollback, and request approval for the switch separately.
 
 ### Preparing and checking a website package
 

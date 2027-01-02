@@ -200,16 +200,25 @@ function build(file) {
       const cwd = dirname(copy);
       stage(cwd, [
         "package.json",
+        "site/cutover.test.mjs",
+        "site/fixtures/edge.ts",
         "site/fixtures/inbox.mjs",
         "site/intake.test.mjs",
         "site/mailbox-review.mjs",
         "site/playwright.config.ts",
+        "site/preflight.mjs",
+        "site/preflight.test.mjs",
         "site/preview.spec.ts",
       ]);
       const options = { cwd, stdio: "inherit" };
       execFileSync(
         process.execPath,
-        ["--test", "site/intake.test.mjs"],
+        [
+          "--test",
+          "site/intake.test.mjs",
+          "site/cutover.test.mjs",
+          "site/preflight.test.mjs",
+        ],
         options,
       );
       const result = spawnPlaywright(
